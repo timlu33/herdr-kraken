@@ -1,6 +1,6 @@
 import { View, div, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, TextView } from "gpui-base";
-import { spaces, panes, focused, exec, notify, props, run, theme, settings, window } from "herdr";
+import { spaces, panes, focused, exec, notify, props, run, theme, settings, window, checking } from "herdr";
 import { openCommitMenu, openDropMenu, initMenu, renderMenu } from "./menu.js";
 
 // Row geometry, shared by drawing and by hit-testing a press (rows can't own handlers).
@@ -124,6 +124,8 @@ export default class GitTree extends View {
     if (props()?.menu) { this.isMenu = true; return initMenu(this, cx); }
     this.rows = []; this.selected = null; this.detail = null; this.error = null; this.drag = null; this.work = null;
     this.listScroll = VirtualListScrollHandle.new(); this.xScroll = ScrollHandle.new();
+    // A check only loads and draws the view: no git calls, no timer left behind.
+    if (checking()) return;
     this.refresh(cx);
     cx.timer.every(2000, cx => this.poll(cx));
   }
@@ -147,6 +149,7 @@ export default class GitTree extends View {
   refresh(cx) {
     const { cwd, on } = location(), next = key();
     if (next !== this.key) { this.key = next; this.root = null; this.rows = []; this.selected = null; this.detail = null; this.stamp = null; }
+    if (checking()) return;
     if (!cwd || this.loading) { cx.notify(); return; }
     this.loading = true;
     cx.spawn(async cx => {
