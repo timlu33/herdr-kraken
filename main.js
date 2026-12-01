@@ -1,7 +1,7 @@
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, TextView, InputState, Input } from "gpui-base";
 import { spaces, panes, focused, exec, notify, props, run, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared } from "herdr";
-import { openCommitMenu, openDropMenu, initMenu, renderMenu } from "./menu.js";
+import { openCommitMenu, openDropMenu, openStashMenu, initMenu, renderMenu } from "./menu.js";
 import { openDiff, initDiff, renderDiff } from "./diff.js";
 
 // Row geometry, shared by drawing and by hit-testing a press (rows can't own handlers).
@@ -52,6 +52,36 @@ function parse(line) {
     hash, short: hash.slice(0, 7), parents: parents ? parents.split(" ") : [], subject, author, when,
     refs: list, head: list.some(r => r.head),
   };
+}
+
+// `git stash list`: one line per stash, newest first: its reflog name, hash, base commit, message, age.
+function parseStashes(out) {
+  return out.split("\n").filter(Boolean).map((line) => {
+    const [ref, hash, parents, subject, when] = line.split(SEP);
+    return { stash: ref, hash, short: hash.slice(0, 7), base: parents.split(" ")[0], subject: subject.replace(/^(WIP on|On) [^:]+: /, ""),
+      author: "", when, parents: [], refs: [] };
+  });
+}
+
+// Stashes sit just above the commit they were made on, in one extra lane right of the graph, joined
+// to that commit like a side branch. They're placed after the lanes are laid out, so they never
+// reshape the graph. A stash whose base isn't loaded (older than the limit, or outside a branch
+// filter) isn't shown. Returns the rows and the graph's new width.
+function withStashes(rows, stashes, width) {
+  const loaded = new Set(rows.map(r => r.hash)), shown = stashes.filter(s => loaded.has(s.base));
+  if (!shown.length) return { rows, width };
+  const lane = width, byBase = new Map();
+  for (const s of shown) byBase.set(s.base, [...(byBase.get(s.base) ?? []), s]);
+  const out = [];
+  for (const r of rows) {
+    const mine = byBase.get(r.hash) ?? [];
+    // Every lane that reaches the base from above passes by its stashes.
+    const through = [...new Set([...r.graph.through, ...r.graph.into])].sort((a, b) => a - b);
+    mine.forEach((s, n) => out.push({ ...s, graph: { col: lane, into: n ? [lane] : [], through, out: [lane], dashed: r.graph.dashed } }));
+    // The base takes the stash lane in, as it would a merged branch.
+    out.push(mine.length ? { ...r, graph: { ...r.graph, into: [...r.graph.into, lane] } } : r);
+  }
+  return { rows: out, width: width + 1 };
 }
 
 // The branch a double-click switches to: a local one first, else a remote to track.
@@ -278,15 +308,17 @@ export default class GitTree extends View {
         if (top.code !== 0) { this.root = null; this.rows = []; this.error = "Not a git repository"; return; }
         const root = top.stdout.trim(), git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
         const o = shared("git-tree.only"), only = o && o.root === root ? o.ref : null;
-        const [refs, head, branch, log, upstream, counts, work] = await Promise.all([
+        const [refs, head, branch, log, upstream, counts, work, stash] = await Promise.all([
           git(["for-each-ref", "--format=%(refname) %(objectname)"]),
           git(["rev-parse", "HEAD"]),
           git(["branch", "--show-current"]),
-          git(["log", ...(only ? [only, "--"] : ["--all"]), "--date-order", "--decorate=full", `-n${this.limit ?? LIMIT}`,
+          // Stashes are drawn on their own: as commits they'd bring their index commits along.
+          git(["log", ...(only ? [only, "--"] : ["--exclude=refs/stash", "--all"]), "--date-order", "--decorate=full", `-n${this.limit ?? LIMIT}`,
             `--format=%H${SEP}%P${SEP}%D${SEP}%s${SEP}%an${SEP}%ar`]),
           git(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]),
           git(["rev-list", "--left-right", "--count", "@{upstream}...HEAD"]),
           workState(root, on),
+          git(["stash", "list", `--format=%gd${SEP}%H${SEP}%P${SEP}%gs${SEP}%ar`]),
         ]);
         if (key() !== next) return;
         this.shownOnly = only;
@@ -310,10 +342,12 @@ export default class GitTree extends View {
         this.behind = behind; this.ahead = ahead;
         this.work = work; this.op = work?.op ?? null; this.dirty = false; this.statusAt = Date.now() + (on ? STATUS_REMOTE : STATUS_FALLBACK);
         this.watch(root, on, cx);
-        this.rows = withWork(log.stdout.replace(/\n$/, "").split("\n").filter(Boolean).map(parse), head.stdout.trim(), work);
-        this.lanes = layoutGraph(this.rows);
-        markWork(this.rows);
-        this.limited = this.rows.length - (this.rows[0]?.work ? 1 : 0) >= (this.limit ?? LIMIT);
+        const commits = withWork(log.stdout.replace(/\n$/, "").split("\n").filter(Boolean).map(parse), head.stdout.trim(), work);
+        const lanes = layoutGraph(commits);
+        markWork(commits);
+        ({ rows: this.rows, width: this.lanes } = withStashes(commits, stash.code === 0 ? parseStashes(stash.stdout) : [], lanes));
+        this.stashLane = this.lanes > lanes ? lanes : -1;
+        this.limited = commits.length - (commits[0]?.work ? 1 : 0) >= (this.limit ?? LIMIT);
         this.findHits();
         if (this.selected && !this.rows.some(r => r.hash === this.selected)) { this.selected = null; this.detail = null; }
       } catch (e) { if (key() === next) this.error = String(e?.message ?? e); }
@@ -427,8 +461,8 @@ export default class GitTree extends View {
     const now = Date.now(), double = this.lastClick?.k === k && now - this.lastClick.at < 400;
     this.lastClick = double ? null : { k, at: now };
     if (!double) return this.selected === r.hash ? this.unselect(cx) : this.pick(r.hash, cx);
-    // The first click already selected it; keep it selected.
-    this.switchTo(r, cx);
+    // The first click already selected it; keep it selected. A stash has no branch to switch to.
+    if (!r.stash) this.switchTo(r, cx);
   }
 
   // The uncommitted node opens the Changes panel beside the tree.
@@ -463,6 +497,7 @@ export default class GitTree extends View {
   // Right-click: a menu of actions for that commit.
   menu(r, e, cx) {
     if (!r || r.work || !this.root) return;
+    if (r.stash) { if (this.selected !== r.hash) this.pick(r.hash, cx); return openStashMenu(this.root, this.on, r); }
     if (this.selected !== r.hash) this.pick(r.hash, cx);
     // Branches to offer deleting: the label right-clicked, else every other local branch here.
     const size = settings().font_size ?? 13, z = settings().zoom ?? 1;
@@ -494,6 +529,8 @@ export default class GitTree extends View {
   // The label at x (script px from the row's left edge), laid out as row() draws them.
   labelAt(row, x, size) {
     let left = this.lanes * LANE_W + 4 + GAP + 7 * size * MONO + GAP;
+    // A stash row has its stash@{n} label first.
+    if (row.stash) left += LABEL_PAD + columns(row.stash) * LABEL_TEXT * MONO + GAP;
     for (const r of row.refs) {
       const w = labelWidth(r);
       if (x >= left - 3 && x <= left + w + 3) return r;
@@ -549,7 +586,7 @@ export default class GitTree extends View {
 
   retarget(size) {
     const d = this.drag, at = this.hit(d.x, d.y, size);
-    d.over = at.row && !at.row.work && at.index !== d.from && this.dropTarget(at.row, d.src).ref !== d.src ? at.index : -1;
+    d.over = at.row && !at.row.work && !at.row.stash && at.index !== d.from && this.dropTarget(at.row, d.src).ref !== d.src ? at.index : -1;
   }
 
   // -1 above, +1 below, 0 inside; with how deep into the edge band the pointer is (0..1).
@@ -590,11 +627,14 @@ export default class GitTree extends View {
   }
 
   // Dots and curves, one stroked path per lane colour. Rows join seamlessly at their edges.
-  graph(g, head, t, h, work) {
-    const LW = LANE_W, x = k => k * LW + LW / 2 + 2, mid = h / 2, color = k => t[LANES[k % LANES.length]];
+  graph(g, head, t, h, work, stash) {
+    // The stash lane (right of every branch) is drawn dashed and muted, whatever its index.
+    const sl = this.stashLane ?? -1;
+    const LW = LANE_W, x = k => k * LW + LW / 2 + 2, mid = h / 2, color = k => k === sl ? t.muted : t[LANES[k % LANES.length]];
     const pens = new Map();
-    // A dashed pen for the line from the uncommitted node down to HEAD.
+    // A dashed pen for the line from the uncommitted node down to HEAD, and for stashes.
     const pen = (k, dash) => {
+      dash = dash || k === sl;
       const c = color(k), id = `${c}${dash ? "-" : ""}`;
       if (!pens.has(id)) pens.set(id, [c, dash ? PathBuilder.stroke(1.6).dash_array([3, 3]) : PathBuilder.stroke(1.6)]);
       return pens.get(id)[1];
@@ -612,6 +652,13 @@ export default class GitTree extends View {
     const circle = b => b.move_to(cx - r, mid).arc_to(r, r, 0, false, true, cx + r, mid).arc_to(r, r, 0, false, true, cx - r, mid).close().build();
     const box = div().w(this.lanes * LANE_W + 4).h(h).flex_none().relative();
     const layers = [...pens.values()].map(([c, b]) => w.paint_path(b.build(), c).absolute().inset_0());
+    if (stash) {
+      // A stash: a hollow square.
+      const s = 3.6, sq = b => b.move_to(cx - s, mid - s).line_to(cx + s, mid - s).line_to(cx + s, mid + s).line_to(cx - s, mid + s).close().build();
+      layers.push(w.paint_path(sq(PathBuilder.fill()), t.background).absolute().inset_0());
+      layers.push(w.paint_path(sq(PathBuilder.stroke(1.6)), t.muted).absolute().inset_0());
+      return box.children(layers);
+    }
     if (work) {
       // Uncommitted: a dashed, hollow ring.
       layers.push(w.paint_path(circle(PathBuilder.fill()), t.background).absolute().inset_0());
@@ -640,12 +687,14 @@ export default class GitTree extends View {
     return h_flex().id(`g-${i}`).w_full().h(h).flex_none().pr(8).gap(GAP).items_center().cursor_pointer()
       .when(on && !over, e => e.bg(t.selected)).when(!d, e => e.hover(s => s.bg(t.hover)))
       .when(over, e => e.bg(t.accent + "33").border_1().border_color(t.accent))
-      .child(this.graph(r.graph, r.head, t, h))
+      .child(this.graph(r.graph, r.head, t, h, false, Boolean(r.stash)))
       .child(h_flex().flex_1().min_w(0).gap(GAP).items_center().when(faded, e => e.opacity(0.35))
         .child(div().flex_none().text_color(t.dim).child(r.short))
+        .when(Boolean(r.stash), e => e.child(div().flex_none().px(5).rounded(4).border_1().border_color(t.muted).text_color(t.muted)
+          .text_size(LABEL_TEXT).child(r.stash)))
         .children(r.refs.map(n => this.ref(n, t, d && i === d.from && n.kind === "local" && n.name === d.src)))
-        .child(div().flex_1().min_w(0).truncate().when(r.head, e => e.font_semibold()).child(r.subject))
-        .child(div().flex_none().text_size(11).text_color(t.dim).child(`${r.author} · ${r.when}`)));
+        .child(div().flex_1().min_w(0).truncate().when(r.head, e => e.font_semibold()).when(Boolean(r.stash), e => e.italic().text_color(t.muted)).child(r.subject))
+        .child(div().flex_none().text_size(11).text_color(t.dim).child(r.stash ? r.when : `${r.author} · ${r.when}`)));
   }
 
   // "Uncommitted changes" with how many files are added, modified, deleted and in conflict.

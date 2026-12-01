@@ -14,6 +14,8 @@ const ABORT = {
   rebase: "git rebase --continue, or git rebase --abort",
   merge: "git commit, or git merge --abort",
   revert: "git revert --continue, or git revert --abort",
+  // Apply and pop leave conflicted files; a pop that conflicts keeps the stash.
+  stash: "git add the files (a pop that conflicted keeps the stash)",
 };
 
 // Each item: a label and the git steps it runs, in order, stopping at the first failure.
@@ -26,6 +28,17 @@ function items(p) {
       // --no-edit: there is no terminal for git to open an editor in.
       { label: `Merge ${target.label} into ${src}`, op: "merge", done: `Merged ${target.label} into ${src}`,
         steps: [["switch", src], ["merge", "--no-edit", target.ref]] },
+    ];
+  }
+  if (p.menu === "stash") {
+    // stash@{n} as of the last refresh; git needs the reflog name, not the hash, to pop or drop.
+    const s = p.stash;
+    return [
+      { label: "Apply stash", op: "stash", done: `Applied ${s}`, body: p.subject, steps: [["stash", "apply", s]] },
+      { label: "Pop stash", op: "stash", done: `Popped ${s}`, body: p.subject, steps: [["stash", "pop", s]] },
+      { label: "Copy stash SHA", op: "copy", copy: p.hash, separator: true },
+      { label: "Drop stash", op: "stash", done: `Dropped ${s}`, body: p.subject, steps: [["stash", "drop", s]],
+        danger: true, separator: true, confirm: "Click again: delete this stash" },
     ];
   }
   if (p.menu === "commit") {
@@ -106,6 +119,11 @@ export function openDropMenu(root, on, src, target) {
   open({ menu: "drop", root, on, src, target });
 }
 
+/** The right-click menu for a stash row. */
+export function openStashMenu(root, on, r) {
+  open({ menu: "stash", root, on, stash: r.stash, hash: r.hash, short: r.short, subject: r.subject });
+}
+
 export function initMenu(v, cx) {
   v.at = 0; v.busy = null; v.confirming = -1; v.scroll = ScrollHandle.new();
   v.handle = cx.focus_handle();
@@ -120,7 +138,7 @@ function choose(v, i, cx) {
   if (it.prompt) return askName(v, it.prompt, cx);
   if (it.copy) {
     cx.write_to_clipboard(it.copy);
-    notify({ title: "Copied commit SHA", body: it.copy, level: "success", timeout: 2500 });
+    notify({ title: "Copied SHA", body: it.copy, level: "success", timeout: 2500 });
     return closeOverlay(p.overlay);
   }
   if (it.op === "filter") {
@@ -204,7 +222,7 @@ function renderName(v, t, p) {
 export function renderMenu(v, _cx) {
   const t = theme(), p = props() ?? {}, list = items(p);
   if (v.naming) return renderName(v, t, p);
-  const title = p.menu === "drop" ? `${p.src} → ${p.target?.label}` : `${p.short} · ${p.subject ?? ""}`;
+  const title = p.menu === "drop" ? `${p.src} → ${p.target?.label}` : p.menu === "stash" ? `${p.stash} · ${p.subject ?? ""}` : `${p.short} · ${p.subject ?? ""}`;
   return v_flex().id("git-tree-menu").track_focus(v.handle).w_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
     .on_key_down((e, cx) => {
       if (!list.length) return;
