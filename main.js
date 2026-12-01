@@ -1,7 +1,12 @@
 import { View, div, PathBuilder } from "gpui-kit";
-import { v_flex, h_flex, Scrollbar, v_virtual_list } from "gpui-base";
+import { v_flex, h_flex, Scrollbar, v_virtual_list, ScrollHandle } from "gpui-base";
 import { spaces, panes, focused, exec, notify, props, run, theme, settings, window } from "herdr";
-import { openMenu, initMenu, renderMenu } from "./menu.js";
+import { openCommitMenu, initMenu, renderMenu } from "./menu.js";
+
+// Row geometry, shared by drawing and by hit-testing a press (rows can't own handlers).
+const LANE_W = 14, GAP = 6, MONO = 0.6, LABEL_TEXT = 10, LABEL_PAD = 12;
+const labelText = (ref) => ref.head && ref.kind === "local" ? `● ${ref.name}` : ref.name;
+const labelWidth = (ref) => LABEL_PAD + labelText(ref).length * LABEL_TEXT * MONO;
 
 // Reads write nothing under .git, so polling never wakes a watcher.
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "color.ui=never"];
@@ -111,9 +116,10 @@ function markWork(rows) {
 
 export default class GitTree extends View {
   init(_props, cx) {
-    // Opened as its own right-click menu: a popup, not the tree.
+    // Opened as its own popup menu, not the tree.
     if (props()?.menu) { this.isMenu = true; return initMenu(this, cx); }
     this.rows = []; this.selected = null; this.detail = null; this.error = null; this.work = null;
+    this.xScroll = ScrollHandle.new();
     this.refresh(cx);
     cx.timer.every(2000, cx => this.poll(cx));
   }
@@ -163,6 +169,8 @@ export default class GitTree extends View {
         }
         this.root = root; this.on = on; this.error = null;
         this.stamp = `${refs.stdout}\n${head.stdout}`;
+        // Remote branches by short name ("origin/feature/x"), for offering to delete them too.
+        this.remoteRefs = new Set(refs.stdout.split("\n").map(l => l.split(" ")[0]).filter(n => n.startsWith("refs/remotes/")).map(n => n.slice(13)));
         this.branch = branch.stdout.trim() || `detached at ${head.stdout.trim().slice(0, 7)}`;
         this.detached = !branch.stdout.trim();
         // What Pull and Push would move: commits behind and ahead of the upstream.
@@ -280,16 +288,34 @@ export default class GitTree extends View {
     });
   }
 
-  // Right-click: a menu of actions for that commit. HEAD itself has none yet.
-  menu(r, cx) {
+  // Right-click: a menu of actions for that commit.
+  menu(r, e, cx) {
     if (!r || r.work || !this.root) return;
     if (this.selected !== r.hash) this.pick(r.hash, cx);
-    openMenu(this.root, this.on, r);
+    // Branches to offer deleting: the label right-clicked, else every other local branch here.
+    const size = settings().font_size ?? 13, z = settings().zoom ?? 1;
+    const under = e?.local_position ? this.labelAt(r, e.local_position.x / z + (this.xScroll.offset().x ?? 0), size) : null;
+    const locals = r.refs.filter(x => x.kind === "local" && !x.head);
+    const picked = under?.kind === "local" ? locals.filter(x => x.name === under.name) : locals;
+    const deletable = picked.map(x => ({ name: x.name, remote: this.remoteRefs?.has(`origin/${x.name}`) ? "origin" : null }));
+    // Reset moves the current branch; a detached HEAD has none to name.
+    openCommitMenu(this.root, this.on, r, this.branch?.startsWith("detached") ? null : this.branch, deletable);
+  }
+
+  // The label at x (script px from the row's left edge), laid out as row() draws them.
+  labelAt(row, x, size) {
+    let left = this.lanes * LANE_W + 4 + GAP + 7 * size * MONO + GAP;
+    for (const r of row.refs) {
+      const w = labelWidth(r);
+      if (x >= left - 3 && x <= left + w + 3) return r;
+      left += w + GAP;
+    }
+    return null;
   }
 
   // Dots and curves, one stroked path per lane colour. Rows join seamlessly at their edges.
   graph(g, head, t, h, work) {
-    const LW = 14, x = k => k * LW + LW / 2 + 2, mid = h / 2, color = k => t[LANES[k % LANES.length]];
+    const LW = LANE_W, x = k => k * LW + LW / 2 + 2, mid = h / 2, color = k => t[LANES[k % LANES.length]];
     const pens = new Map();
     // A dashed pen for the line from the uncommitted node down to HEAD.
     const pen = (k, dash) => {
@@ -308,7 +334,7 @@ export default class GitTree extends View {
     for (const j of g.out) curve(pen(Math.max(j, g.col), work), x(g.col), mid, x(j), h);
     const w = globalThis.window, cx = x(g.col), r = head ? 4.5 : 4;
     const circle = b => b.move_to(cx - r, mid).arc_to(r, r, 0, false, true, cx + r, mid).arc_to(r, r, 0, false, true, cx - r, mid).close().build();
-    const box = div().w(this.lanes * LW + 4).h(h).flex_none().relative();
+    const box = div().w(this.lanes * LANE_W + 4).h(h).flex_none().relative();
     const layers = [...pens.values()].map(([c, b]) => w.paint_path(b.build(), c).absolute().inset_0());
     if (work) {
       // Uncommitted: a dashed, hollow ring.
@@ -324,15 +350,15 @@ export default class GitTree extends View {
 
   ref(ref, t) {
     const color = ref.kind === "tag" ? t.ansi3 : ref.kind === "remote" ? t.ansi6 : ref.kind === "local" ? t.ansi2 : t.muted;
-    return div().flex_none().px(5).rounded(4).border_1().border_color(color).text_color(color).text_size(10)
-      .when(Boolean(ref.head), e => e.bg(color + "26").font_semibold()).child(ref.head && ref.kind === "local" ? `● ${ref.name}` : ref.name);
+    return div().flex_none().px(5).rounded(4).border_1().border_color(color).text_color(color).text_size(LABEL_TEXT)
+      .when(Boolean(ref.head), e => e.bg(color + "26").font_semibold()).child(labelText(ref));
   }
 
   row(r, i, t, size) {
     const h = Math.ceil(size * 1.8);
     if (r.work) return this.workRow(r, i, t, h);
     const on = this.selected === r.hash;
-    return h_flex().id(`g-${i}`).w_full().h(h).flex_none().pr(8).gap(6).items_center().cursor_pointer()
+    return h_flex().id(`g-${i}`).w_full().h(h).flex_none().pr(8).gap(GAP).items_center().cursor_pointer()
       .when(on, e => e.bg(t.selected)).hover(s => s.bg(t.hover))
       .child(this.graph(r.graph, r.head, t, h))
       .child(div().flex_none().text_color(t.dim).child(r.short))
@@ -344,8 +370,8 @@ export default class GitTree extends View {
   // "Uncommitted changes" with how many files are added, modified and deleted.
   workRow(r, i, t, h) {
     const { added, modified, deleted } = r.counts;
-    const chip = (n, sign, color) => div().flex_none().px(5).rounded(4).bg(color + "22").text_color(color).text_size(10).child(`${sign}${n}`);
-    return h_flex().id(`g-${i}`).w_full().h(h).flex_none().pr(8).gap(6).items_center().cursor_pointer()
+    const chip = (n, sign, color) => div().flex_none().px(5).rounded(4).bg(color + "22").text_color(color).text_size(LABEL_TEXT).child(`${sign}${n}`);
+    return h_flex().id(`g-${i}`).w_full().h(h).flex_none().pr(8).gap(GAP).items_center().cursor_pointer()
       .hover(s => s.bg(t.hover))
       .child(this.graph(r.graph, false, t, h, true))
       .child(div().flex_none().italic().text_color(t.muted).child("Uncommitted changes"))
@@ -378,12 +404,12 @@ export default class GitTree extends View {
           .on_click((_e, cx) => { this.stamp = null; this.refresh(cx); }).child(this.loading ? "…" : "↻")))
       .child(div().flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
         .when(rows.length > 0, e => e
-          .child(div().id("git-tree-x").size_full().overflow_x_scrollbar()
+          .child(div().id("git-tree-x").size_full().overflow_x_scrollbar().track_scroll(this.xScroll)
             .child(div().w_full().min_w(520).h_full().child(v_virtual_list("git-tree-list", rows.length, Math.ceil(size * 1.8), i => String(i),
               range => rows.slice(range.start, range.end).map((r, j) => this.row(r, range.start + j, t, size)))
               // Rows can't own handlers; the key is the row index.
               .on_item_click((k, cx) => this.click(k, cx))
-              .on_item_secondary_click((k, _e, cx) => this.menu(rows[Number(k)], cx))
+              .on_item_secondary_click((k, e, cx) => this.menu(rows[Number(k)], e, cx))
               .size_full())))
           .child(Scrollbar.vertical("git-tree-list").viewport_from_layout().absolute().inset_0()))
         .when(!rows.length, e => e.child(div().p(12).text_color(t.dim).child(this.error || (this.loading ? "Loading history…" : "No folder")))))

@@ -1,78 +1,168 @@
-// The right-click menu for a commit. Git Tree opens itself as a popup with
-// props { menu: true, root, on, hash, short, subject, merge, overlay }, and the
-// view hands init and render here. ↑/↓ move, Enter runs, Esc closes.
+// Git Tree's popups. The view opens itself as a popup with props
+// { menu: "commit", root, on, ... } and hands init and render here.
+// ↑/↓ move, Enter runs, Esc closes. "Create branch here" turns the popup into a name field.
 
 import { div, svg } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { props, closeOverlay, openOverlay, exec, notify, theme } from "herdr";
 
-function items() {
-  return [["Cherry pick commit", "cherry-pick", "mods/workspace-chrome/git-branch.svg"]];
+const ICON = "mods/workspace-chrome/git-branch.svg";
+const ABORT = {
+  "cherry-pick": "git cherry-pick --continue, or git cherry-pick --abort",
+  revert: "git revert --continue, or git revert --abort",
+};
+
+// Each item: a label and the git steps it runs, in order, stopping at the first failure.
+function items(p) {
+  if (p.menu === "commit") {
+    const on = p.branch ?? "HEAD", to = p.short;
+    // A merge commit needs a mainline: its first parent, as GitKraken does.
+    const mainline = p.merge ? ["-m", "1"] : [];
+    const list = [];
+    if (!p.head) list.push({ label: "Cherry pick commit", op: "cherry-pick", done: `Cherry-picked ${p.short}`, body: p.subject,
+      steps: [["cherry-pick", ...mainline, p.hash]] });
+    // --no-edit: there is no terminal for git to open an editor in.
+    list.push({ label: "Revert commit", op: "revert", done: `Reverted ${p.short}`, body: p.subject,
+      steps: [["revert", "--no-edit", ...mainline, p.hash]] });
+    list.push({ label: "Create branch here", op: "branch", prompt: true, separator: !p.head });
+    if (!p.head) list.push(
+      { label: `Reset ${on} to ${to} — soft`, op: "reset", done: `Reset ${on} to ${to} (soft)`,
+        body: "Later commits' changes are kept, staged.", steps: [["reset", "--soft", p.hash]], separator: true },
+      { label: `Reset ${on} to ${to} — mixed`, op: "reset", done: `Reset ${on} to ${to} (mixed)`,
+        body: "Later commits' changes are kept, unstaged.", steps: [["reset", "--mixed", p.hash]] },
+      // Hard throws away commits and uncommitted work: it asks once more.
+      { label: `Reset ${on} to ${to} — hard`, op: "reset", done: `Reset ${on} to ${to} (hard)`,
+        body: "Later commits and uncommitted changes were discarded.", steps: [["reset", "--hard", p.hash]],
+        danger: true, confirm: "Click again: discard commits and changes" });
+    // Deleting a branch that isn't checked out: -d refuses unmerged work, so it's the safe default;
+    // the remote one is gone for everyone, so it asks once more.
+    (p.deletable ?? []).forEach((b, n) => {
+      list.push({ label: `Delete ${b.name}`, op: "delete", done: `Deleted ${b.name}`, steps: [["branch", "-d", b.name]],
+        danger: true, separator: n === 0, unmerged: b.name });
+      if (b.remote) list.push({ label: `Delete ${b.name} and ${b.remote}/${b.name}`, op: "delete",
+        done: `Deleted ${b.name} and ${b.remote}/${b.name}`, remote: true,
+        steps: [["branch", "-d", b.name], ["push", b.remote, "--delete", b.name]],
+        danger: true, unmerged: b.name, confirm: `Click again: delete ${b.remote}/${b.name} for everyone` });
+    });
+    return list;
+  }
+  return [];
 }
 
-/** Opens the menu for a commit row of the tree. */
-export function openMenu(root, on, r) {
-  const list = r.head ? [] : items();
-  if (!list.length) return;
-  openOverlay({
-    mod: "git-tree", kind: "popup", width: 240, height: 34 + list.length * 31,
-    props: { menu: true, root, on, hash: r.hash, short: r.short, subject: r.subject, merge: r.parents.length > 1 },
-  });
+function open(p) {
+  const list = items(p), seps = list.filter(it => it.separator).length;
+  if (list.length) openOverlay({ mod: "git-tree", kind: "popup", width: 320, height: 34 + list.length * 31 + seps * 9, props: p });
+}
+
+/** The right-click menu for a commit row. */
+export function openCommitMenu(root, on, r, branch, deletable) {
+  open({ menu: "commit", root, on, branch, deletable, hash: r.hash, short: r.short, subject: r.subject, head: r.head, merge: r.parents.length > 1 });
 }
 
 export function initMenu(v, cx) {
-  v.at = 0; v.busy = false;
+  v.at = 0; v.busy = null; v.confirming = -1;
   v.handle = cx.focus_handle();
   v.handle.focus();
 }
 
+// Runs here, then closes: closing first would cancel the git calls.
 function choose(v, i, cx) {
-  const it = items()[i];
+  const p = props(), it = v.force && v.confirming === i ? v.force : items(p)[i];
   if (!it || v.busy) return;
-  if (it[1] === "cherry-pick") cherryPick(v, cx);
-}
-
-// Runs here, then closes: closing first would cancel the git call.
-function cherryPick(v, cx) {
-  const { root, on, hash, short, subject, merge, overlay } = props();
-  v.busy = true;
+  if (it.confirm && v.confirming !== i) { v.confirming = i; v.at = i; cx.notify(); return; }
+  if (it.prompt) return askBranchName(v, cx);
+  v.busy = it.label; v.force = null;
   cx.spawn(async (cx) => {
     try {
-      // A merge commit needs a mainline: its first parent, as GitKraken does.
-      const r = await exec("git", ["cherry-pick", ...(merge ? ["-m", "1"] : []), hash], { cwd: root, on, timeout: 120000 });
-      if (r.code === 0) notify({ title: `Cherry-picked ${short}`, body: subject, level: "success" });
-      else {
+      for (const args of it.steps) {
+        // Pushes never prompt: a credential prompt would hang with no terminal to answer it.
+        const r = await exec("env", ["GIT_TERMINAL_PROMPT=0", "git", ...args], { cwd: p.root, on: p.on, timeout: 120000 });
+        if (r.code === 0) continue;
         const out = (r.stderr || r.stdout).trim().split("\n").slice(0, 6).join("\n");
+        // -d refused: the branch has commits no other branch has. Offer -D, asked once more.
+        if (it.unmerged && args[1] === "-d" && /not fully merged/i.test(out)) {
+          v.force = { ...it, steps: it.steps.map(s => s[1] === "-d" ? ["branch", "-D", s[2]] : s),
+            confirm: `Not merged — click again to delete ${it.unmerged} anyway` };
+          v.confirming = i; v.keepOpen = true;
+          return;
+        }
         const conflict = /conflict/i.test(out);
         notify({
-          title: conflict ? `Cherry-pick ${short} has conflicts` : `Cherry-pick ${short} failed`,
-          body: conflict ? `${out}\n\nResolve and run git cherry-pick --continue, or git cherry-pick --abort.` : out,
+          title: conflict ? `${it.label}: conflicts` : `${it.label} failed`,
+          body: conflict ? `${out}\n\nResolve, then ${ABORT[it.op]}.` : out,
           level: conflict ? "warning" : "error", timeout: 15000,
         });
+        return;
       }
+      notify({ title: it.done, body: it.body, level: "success" });
     } catch (e) {
-      notify({ title: `Cherry-pick ${short} failed`, body: String(e?.message ?? e), level: "error" });
-    } finally { closeOverlay(overlay); }
+      notify({ title: `${it.label} failed`, body: String(e?.message ?? e), level: "error" });
+    } finally {
+      v.busy = null;
+      if (v.keepOpen) { v.keepOpen = false; cx.notify(); } else closeOverlay(p.overlay);
+    }
   });
   cx.notify();
 }
 
+// The popup becomes a name field; Enter creates the branch at the commit, without switching to it.
+function askBranchName(v, cx) {
+  v.naming = true; v.error = null;
+  v.input = InputState.new({ placeholder: "new-branch-name" });
+  v.input.on("submit", (_e, cx) => createBranch(v, cx));
+  v.input.on("change", (_e, cx) => { if (v.error) { v.error = null; cx.notify(); } });
+  v.input.focus();
+  cx.notify();
+}
+
+function createBranch(v, cx) {
+  const p = props(), name = v.input.value().trim();
+  if (!name || v.busy) return;
+  v.busy = name; cx.notify();
+  cx.spawn(async (cx) => {
+    try {
+      const r = await exec("git", ["branch", name, p.hash], { cwd: p.root, on: p.on });
+      if (r.code !== 0) { v.error = (r.stderr || r.stdout).trim().split("\n")[0]; return; }
+      notify({ title: `Created ${name}`, body: `At ${p.short} · double-click it to switch`, level: "success" });
+      closeOverlay(p.overlay);
+    } catch (e) { v.error = String(e?.message ?? e); }
+    finally { v.busy = null; cx.notify(); }
+  });
+}
+
+function renderName(v, t, p) {
+  return v_flex().id("git-tree-menu").track_focus(v.handle).w_full().min_h(0).p(8).gap(6).bg(t.popover).text_size(12.8)
+    .on_key_down((e, cx) => { if (e.key === "escape") { closeOverlay(p.overlay); cx.stop_propagation(); } })
+    .child(div().text_size(11).text_color(t.dim).truncate().child(`New branch at ${p.short} · ${p.subject ?? ""}`))
+    .child(div().h(30).px(9).flex().items_center().rounded(7).border_1().border_color(v.error ? t.ansi1 : t.accent)
+      .child(Input.new(v.input).w_full().h_full().text_size(12.8).text_color(t.foreground)))
+    .child(div().text_size(11).truncate().text_color(v.error ? t.ansi1 : t.dim)
+      .child(v.error ?? (v.busy ? `Creating ${v.busy}…` : "Enter creates · Esc cancels")));
+}
+
 export function renderMenu(v, _cx) {
-  const t = theme(), p = props() ?? {}, list = items();
+  const t = theme(), p = props() ?? {}, list = items(p);
+  if (v.naming) return renderName(v, t, p);
+  const title = `${p.short} · ${p.subject ?? ""}`;
   return v_flex().id("git-tree-menu").track_focus(v.handle).w_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
     .on_key_down((e, cx) => {
-      if (e.key === "down") v.at = (v.at + 1) % list.length;
-      else if (e.key === "up") v.at = (v.at + list.length - 1) % list.length;
+      if (!list.length) return;
+      // Moving away disarms a pending hard reset.
+      if (e.key === "down") { v.at = (v.at + 1) % list.length; v.confirming = -1; v.force = null; }
+      else if (e.key === "up") { v.at = (v.at + list.length - 1) % list.length; v.confirming = -1; v.force = null; }
       else if (e.key === "enter") choose(v, v.at, cx);
       else if (e.key === "escape") closeOverlay(p.overlay);
       else return;
       cx.notify();
     })
-    .child(div().px(8).pt(3).pb(5).text_size(11).text_color(t.dim).truncate().child(`${p.short} · ${p.subject ?? ""}`))
-    .children(list.map((it, i) => h_flex().id(`gm-${i}`).h(31).px(8).gap(9).rounded(7).items_center()
-      .text_color(v.busy ? t.dim : t.foreground)
-      .when(i === v.at, el => el.bg(t.selected)).hover(s => s.bg(t.hover))
-      .on_click((_e, cx) => choose(v, i, cx))
-      .child(svg(it[2]).size(14).flex_none().text_color(t.muted))
-      .child(div().flex_1().child(v.busy ? "Cherry-picking…" : it[0]))));
+    .child(div().px(8).pt(3).pb(5).text_size(11).text_color(t.dim).truncate().child(title))
+    .children(list.map((it, i) => v_flex()
+      .when(Boolean(it.separator), el => el.child(div().mx(7).my(4).h(1).bg(t.border)))
+      .child(h_flex().id(`gm-${i}`).h(31).px(8).gap(9).rounded(7).items_center()
+        .text_color(v.busy ? t.dim : it.danger ? t.ansi1 : t.foreground)
+        .when(i === v.at, el => el.bg(v.confirming === i ? t.ansi1 + "33" : t.selected)).hover(s => s.bg(t.hover))
+        .on_click((_e, cx) => choose(v, i, cx))
+        .child(svg(ICON).size(14).flex_none().text_color(it.danger ? t.ansi1 : t.muted))
+        .child(div().flex_1().min_w(0).truncate().when(v.confirming === i, el => el.font_semibold())
+          .child(v.busy === it.label ? `${it.label}…` : v.confirming === i ? (v.force?.confirm ?? it.confirm) : it.label)))));
 }
