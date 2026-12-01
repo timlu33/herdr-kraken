@@ -2,6 +2,7 @@ import { View, div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, TextView, InputState, Input } from "gpui-base";
 import { spaces, panes, focused, exec, notify, props, run, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared } from "herdr";
 import { openCommitMenu, openDropMenu, initMenu, renderMenu } from "./menu.js";
+import { openDiff, initDiff, renderDiff } from "./diff.js";
 
 // Row geometry, shared by drawing and by hit-testing a press (rows can't own handlers).
 const LANE_W = 14, GAP = 6, MONO = 0.6, LABEL_TEXT = 10, LABEL_PAD = 12;
@@ -132,10 +133,19 @@ function matches(r, q) {
     || r.refs.some(x => x.name.toLowerCase().includes(q));
 }
 
+// `git show --numstat -z`: "added\tdeleted\tpath\0" per file; "-" counts mean binary.
+function parseNumstat(out) {
+  return out.split("\0").filter(Boolean).map(e => {
+    const [add, del, ...rest] = e.split("\t");
+    return { path: rest.join("\t"), add: add === "-" ? null : Number(add), del: del === "-" ? null : Number(del) };
+  });
+}
+
 export default class GitTree extends View {
   init(_props, cx) {
-    // Opened as its own popup menu, not the tree.
+    // Opened as its own popup menu or diff window, not the tree.
     if (props()?.menu) { this.isMenu = true; return initMenu(this, cx); }
+    if (props()?.diff) { this.isDiff = true; return initDiff(this, cx); }
     this.rows = []; this.selected = null; this.detail = null; this.error = null; this.drag = null; this.work = null;
     this.listScroll = VirtualListScrollHandle.new(); this.xScroll = ScrollHandle.new(); this.focus = cx.focus_handle();
     this.query = ""; this.hits = [];
@@ -367,16 +377,22 @@ export default class GitTree extends View {
 
   pick(hash, cx) {
     if (this.selected === hash) return;
-    this.selected = hash; this.detail = null;
+    this.selected = hash; this.detail = null; this.files = null;
     const { root, on } = this;
     cx.spawn(async cx => {
-      const r = await exec("git", [...READ, "show", "--stat", "--no-patch", "--format=%H%n%an <%ae>%n%ad%n%n%B", hash], { cwd: root, on }).catch(e => ({ code: 1, stderr: String(e) }));
-      const files = await exec("git", [...READ, "show", "--stat=60", "--format=", hash], { cwd: root, on }).catch(() => null);
+      const r = await exec("git", [...READ, "show", "--no-patch", "--format=%H%n%an <%ae>%n%ad%n%n%B", hash], { cwd: root, on }).catch(e => ({ code: 1, stderr: String(e) }));
+      // Changed files against the first parent (a root commit against nothing), each opening its diff.
+      const files = await exec("git", [...READ, "show", "--numstat", "-z", "--no-renames", "--diff-merges=first-parent", "--format=", hash], { cwd: root, on }).catch(() => null);
       if (this.selected !== hash) return;
-      this.detail = r.code === 0 ? `${r.stdout.trimEnd()}\n\n${files?.stdout.trimEnd() ?? ""}`.trim() : r.stderr.trim();
+      this.detail = r.code === 0 ? r.stdout.trimEnd() : r.stderr.trim();
+      this.files = files?.code === 0 ? parseNumstat(files.stdout) : [];
       cx.notify();
     });
     cx.notify();
+  }
+
+  openDiff(file) {
+    openDiff(this.root, this.on, this.rows.find(r => r.hash === this.selected), file);
   }
 
   // Item clicks carry no click count: two on one row within 400 ms are a double-click.
@@ -645,6 +661,7 @@ export default class GitTree extends View {
 
   render(cx) {
     if (this.isMenu) return renderMenu(this, cx);
+    if (this.isDiff) return renderDiff(this, cx);
     if (key() !== this.key) this.refresh(cx);
     // The commit menu set or cleared the branch filter: reload with it.
     else if (this.root && !this.loading && this.only() !== this.shownOnly) { this.stamp = null; this.refresh(cx); }
@@ -696,9 +713,25 @@ export default class GitTree extends View {
         .on_click((_e, cx) => this.loadMore(cx))
         .child(div().flex_1().child(`Showing the latest ${this.limit ?? LIMIT} commits`))
         .child(div().text_color(this.loading ? t.dim : t.accent).child(this.loading ? "Loading…" : `Load ${LIMIT} more`))))
-      .when(Boolean(this.selected), e => e.child(div().id("git-tree-detail").flex_none().max_h(260).border_t(1).border_color(t.border).overflow_y_scrollbar()
+      .when(Boolean(this.selected), e => e.child(div().id("git-tree-detail").flex_none().max_h(300).border_t(1).border_color(t.border).overflow_y_scrollbar()
         .child(div().p(10).font_family(settings().font_family ?? "JetBrains Mono").text_size(11).text_color(t.muted)
-          // A fenced block keeps the stat's alignment; its fence outruns any backticks in the message.
-          .child(TextView.markdown(`git-tree-detail-${this.selected}`, fence(this.detail ?? "Loading…")).selectable(true)))));
+          // A fenced block keeps the message verbatim; its fence outruns any backticks in it.
+          .child(TextView.markdown(`git-tree-detail-${this.selected}`, fence(this.detail ?? "Loading…")).selectable(true)))
+        .when(Boolean(this.files?.length), e => e.child(this.fileList(t)))));
+  }
+
+  // The commit's files: a click opens that file's diff in a window.
+  fileList(t) {
+    return v_flex().px(6).pb(8).text_size(11.5).children(this.files.map((f, i) => {
+      const slash = f.path.lastIndexOf("/");
+      return h_flex().id(`gt-file-${i}`).h(24).px(6).gap(8).items_center().rounded(6).cursor_pointer().hover(s => s.bg(t.hover))
+        .on_click(() => this.openDiff(f))
+        .child(h_flex().flex_1().min_w(0)
+          .child(div().min_w(0).truncate().text_color(t.dim).child(slash < 0 ? "" : f.path.slice(0, slash + 1)))
+          .child(div().flex_none().max_w(280).truncate().text_color(t.foreground).child(f.path.slice(slash + 1))))
+        .child(f.add == null
+          ? div().flex_none().text_color(t.dim).child("binary")
+          : h_flex().flex_none().gap(6).child(div().text_color(t.ansi2).child(`+${f.add}`)).child(div().text_color(t.ansi1).child(`−${f.del}`)));
+    }));
   }
 }
