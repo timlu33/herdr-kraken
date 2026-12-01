@@ -1,5 +1,5 @@
 import { View, div, PathBuilder } from "gpui-kit";
-import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle } from "gpui-base";
+import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, TextView } from "gpui-base";
 import { spaces, panes, focused, exec, notify, props, run, theme, settings, window } from "herdr";
 import { openCommitMenu, openDropMenu, initMenu, renderMenu } from "./menu.js";
 
@@ -14,6 +14,8 @@ const labelWidth = (ref) => LABEL_PAD + labelText(ref).length * LABEL_TEXT * MON
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "color.ui=never"];
 const LIMIT = 500, SEP = "\x1f";
 const LANES = ["ansi4", "ansi2", "ansi5", "ansi3", "ansi6", "ansi1"];
+// Text as one Markdown code block, shown verbatim: the fence is longer than any backtick run inside.
+const fence = (s) => { const f = "`".repeat(Math.max(3, ...(s.match(/`+/g) ?? []).map(m => m.length + 1))); return `${f}\n${s}\n${f}`; };
 
 // The repo of the focused pane, as the Changes panel finds it.
 function location() {
@@ -514,7 +516,8 @@ export default class GitTree extends View {
           .child(this.drag.over >= 0 ? `${this.drag.src} → ${this.dropTarget(rows[this.drag.over], this.drag.src).label}` : this.drag.src)))
         .when(!rows.length, e => e.child(div().p(12).text_color(t.dim).child(this.error || (this.loading ? "Loading history…" : "No folder")))))
       .when(Boolean(this.selected), e => e.child(div().id("git-tree-detail").flex_none().max_h(260).border_t(1).border_color(t.border).overflow_y_scrollbar()
-        .child(div().p(10).font_family(settings().font_family ?? "JetBrains Mono").text_size(11).text_color(t.muted).whitespace_normal()
-          .children((this.detail ?? "Loading…").split("\n").map(l => div().min_h(14).child(l.replace(/ /g, "\u00a0") || "\u00a0"))))));
+        .child(div().p(10).font_family(settings().font_family ?? "JetBrains Mono").text_size(11).text_color(t.muted)
+          // A fenced block keeps the stat's alignment; its fence outruns any backticks in the message.
+          .child(TextView.markdown(`git-tree-detail-${this.selected}`, fence(this.detail ?? "Loading…")).selectable(true)))));
   }
 }
