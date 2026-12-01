@@ -1,0 +1,264 @@
+import { View, div, PathBuilder } from "gpui-kit";
+import { v_flex, h_flex, Scrollbar, v_virtual_list } from "gpui-base";
+import { spaces, panes, focused, exec, notify, props, theme, settings, window } from "herdr";
+import { openMenu, initMenu, renderMenu } from "./menu.js";
+
+// Reads write nothing under .git, so polling never wakes a watcher.
+const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "color.ui=never"];
+const LIMIT = 500, SEP = "\x1f";
+const LANES = ["ansi4", "ansi2", "ansi5", "ansi3", "ansi6", "ansi1"];
+
+// The repo of the focused pane, as the Changes panel finds it.
+function location() {
+  const space = spaces().find((s) => s.active), f = focused();
+  const pane = f?.pane ? panes().find(p => p.pane === f.pane) : null;
+  const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
+  return { cwd: pane?.cwd || f?.cwd || space?.folder, on };
+}
+const key = () => JSON.stringify(location());
+
+// A `--decorate=full` name, typed: a local "feature/x" and a remote "origin/x" look alike when short.
+function parseRef(s) {
+  const head = s.startsWith("HEAD -> "), n = s.replace(/^HEAD -> /, "");
+  if (n === "HEAD") return { kind: "head", name: "HEAD", head: true };
+  if (n.startsWith("tag: ")) return { kind: "tag", name: n.slice(5).replace(/^refs\/tags\//, "") };
+  if (n.startsWith("refs/heads/")) return { kind: "local", name: n.slice(11), head };
+  if (n.startsWith("refs/remotes/")) return { kind: "remote", name: n.slice(13) };
+  return { kind: "other", name: n.replace(/^refs\//, "") };
+}
+
+// One commit line: full hash, parents, refs, subject, author, relative date.
+function parse(line) {
+  const [hash, parents, refs, subject, author, when] = line.split(SEP);
+  const list = refs ? refs.split(", ").filter(Boolean).map(parseRef) : [];
+  return {
+    hash, short: hash.slice(0, 7), parents: parents ? parents.split(" ") : [], subject, author, when,
+    refs: list, head: list.some(r => r.head),
+  };
+}
+
+// The branch a double-click switches to: a local one first, else a remote to track.
+function switchTarget(row) {
+  const local = row.refs.find(r => r.kind === "local" && !r.head);
+  if (local) return { branch: local.name, label: local.name };
+  const remote = row.refs.find(r => r.kind === "remote" && !r.name.endsWith("/HEAD"));
+  // `git switch x` creates a local x tracking <remote>/x when exactly one remote has it.
+  if (remote) return { branch: remote.name.slice(remote.name.indexOf("/") + 1), label: remote.name };
+  return null;
+}
+
+// Lays commits out in lanes as Git Graph does. Commits come children-first (--date-order);
+// each lane waits for the hash it continues to. Per row: `through` lanes pass straight by,
+// `into` lanes end in the commit's dot, `out` lanes leave the dot towards its parents.
+function layoutGraph(commits) {
+  const lanes = [];
+  let width = 1;
+  const freeLane = () => { const f = lanes.indexOf(null); return f < 0 ? lanes.length : f; };
+  for (const c of commits) {
+    const before = lanes.slice();
+    let col = lanes.indexOf(c.hash);
+    if (col < 0) col = freeLane(); // A branch tip: nothing above leads here.
+    const into = [], through = [];
+    before.forEach((h, k) => {
+      if (h == null) return;
+      if (h === c.hash) { into.push(k); lanes[k] = null; } else through.push(k);
+    });
+    lanes[col] = null;
+    const out = [];
+    c.parents.forEach((p, n) => {
+      let j = lanes.indexOf(p);
+      if (j < 0) { j = n === 0 ? col : freeLane(); lanes[j] = p; }
+      out.push(j);
+    });
+    while (lanes.length && lanes[lanes.length - 1] == null) lanes.pop();
+    width = Math.max(width, before.length, lanes.length, col + 1);
+    c.graph = { col, into, through, out };
+  }
+  return width;
+}
+
+export default class GitTree extends View {
+  init(_props, cx) {
+    // Opened as its own right-click menu: a popup, not the tree.
+    if (props()?.menu) { this.isMenu = true; return initMenu(this, cx); }
+    this.rows = []; this.selected = null; this.detail = null; this.error = null;
+    this.refresh(cx);
+    cx.timer.every(2000, cx => this.poll(cx));
+  }
+
+  // Cheap check of every ref and HEAD; reload the log only when one moved.
+  poll(cx) {
+    if (window()?.active === false || this.loading) return;
+    if (key() !== this.key) return this.refresh(cx);
+    if (!this.root) return;
+    const { root, on } = this;
+    cx.spawn(async cx => {
+      const r = await exec("git", [...READ, "for-each-ref", "--format=%(refname) %(objectname)"], { cwd: root, on }).catch(() => null);
+      const head = await exec("git", [...READ, "rev-parse", "HEAD"], { cwd: root, on }).catch(() => null);
+      const stamp = `${r?.stdout}\n${head?.stdout}`;
+      if (this.root === root && stamp !== this.stamp) this.refresh(cx);
+    });
+  }
+
+  refresh(cx) {
+    const { cwd, on } = location(), next = key();
+    if (next !== this.key) { this.key = next; this.root = null; this.rows = []; this.selected = null; this.detail = null; this.stamp = null; }
+    if (!cwd || this.loading) { cx.notify(); return; }
+    this.loading = true;
+    cx.spawn(async cx => {
+      try {
+        const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
+        if (key() !== next) return;
+        if (top.code !== 0) { this.root = null; this.rows = []; this.error = "Not a git repository"; return; }
+        const root = top.stdout.trim(), git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
+        const [refs, head, branch, log] = await Promise.all([
+          git(["for-each-ref", "--format=%(refname) %(objectname)"]),
+          git(["rev-parse", "HEAD"]),
+          git(["branch", "--show-current"]),
+          git(["log", "--all", "--date-order", "--decorate=full", `-n${LIMIT}`,
+            `--format=%H${SEP}%P${SEP}%D${SEP}%s${SEP}%an${SEP}%ar`]),
+        ]);
+        if (key() !== next) return;
+        if (log.code !== 0) {
+          // A repo with no commits yet has nothing to draw.
+          this.root = root; this.on = on; this.rows = []; this.error = head.code !== 0 ? "No commits yet" : log.stderr.trim();
+          return;
+        }
+        this.root = root; this.on = on; this.error = null;
+        this.stamp = `${refs.stdout}\n${head.stdout}`;
+        this.branch = branch.stdout.trim() || `detached at ${head.stdout.trim().slice(0, 7)}`;
+        this.rows = log.stdout.replace(/\n$/, "").split("\n").filter(Boolean).map(parse);
+        this.lanes = layoutGraph(this.rows);
+        this.limited = this.rows.length >= LIMIT;
+        if (this.selected && !this.rows.some(r => r.hash === this.selected)) { this.selected = null; this.detail = null; }
+      } catch (e) { if (key() === next) this.error = String(e?.message ?? e); }
+      finally { this.loading = false; cx.notify(); }
+    });
+  }
+
+  pick(hash, cx) {
+    if (this.selected === hash) { this.selected = null; this.detail = null; cx.notify(); return; }
+    this.selected = hash; this.detail = null;
+    const { root, on } = this;
+    cx.spawn(async cx => {
+      const r = await exec("git", [...READ, "show", "--stat", "--no-patch", "--format=%H%n%an <%ae>%n%ad%n%n%B", hash], { cwd: root, on }).catch(e => ({ code: 1, stderr: String(e) }));
+      const files = await exec("git", [...READ, "show", "--stat=60", "--format=", hash], { cwd: root, on }).catch(() => null);
+      if (this.selected !== hash) return;
+      this.detail = r.code === 0 ? `${r.stdout.trimEnd()}\n\n${files?.stdout.trimEnd() ?? ""}`.trim() : r.stderr.trim();
+      cx.notify();
+    });
+    cx.notify();
+  }
+
+  // Item clicks carry no click count: two on one row within 400 ms are a double-click.
+  click(k, cx) {
+    const r = this.rows[Number(k)];
+    if (!r) return;
+    const now = Date.now(), double = this.lastClick?.k === k && now - this.lastClick.at < 400;
+    this.lastClick = double ? null : { k, at: now };
+    if (!double) return this.pick(r.hash, cx);
+    // The first click already selected it; keep it selected.
+    this.switchTo(r, cx);
+  }
+
+  switchTo(r, cx) {
+    const target = switchTarget(r);
+    if (!target) {
+      const current = r.refs.find(x => x.kind === "local" && x.head);
+      notify(current
+        ? { title: `Already on ${current.name}`, level: "info", timeout: 3000 }
+        : { title: "No branch on this commit", body: "Double-click a commit with a branch label to switch to it.", level: "info", timeout: 4000 });
+      return;
+    }
+    if (this.switching) return;
+    const { root, on } = this;
+    this.switching = target.label; cx.notify();
+    cx.spawn(async cx => {
+      try {
+        const res = await exec("git", ["switch", target.branch], { cwd: root, on, timeout: 60000 });
+        if (res.code === 0) notify({ title: `Switched to ${target.branch}`, body: target.label !== target.branch ? `Tracking ${target.label}` : undefined, level: "success", timeout: 3000 });
+        else notify({ title: `Could not switch to ${target.branch}`, body: (res.stderr || res.stdout).trim().split("\n").slice(0, 8).join("\n"), level: "error", timeout: 15000 });
+      } catch (e) {
+        notify({ title: `Could not switch to ${target.branch}`, body: String(e?.message ?? e), level: "error" });
+      } finally { this.switching = null; this.stamp = null; this.refresh(cx); }
+    });
+  }
+
+  // Right-click: a menu of actions for that commit. HEAD itself has none yet.
+  menu(r, cx) {
+    if (!r || !this.root) return;
+    if (this.selected !== r.hash) this.pick(r.hash, cx);
+    openMenu(this.root, this.on, r);
+  }
+
+  // Dots and curves, one stroked path per lane colour. Rows join seamlessly at their edges.
+  graph(g, head, t, h) {
+    const LW = 14, x = k => k * LW + LW / 2 + 2, mid = h / 2, color = k => t[LANES[k % LANES.length]];
+    const paths = new Map();
+    const pen = k => { const c = color(k); if (!paths.has(c)) paths.set(c, PathBuilder.stroke(1.6)); return paths.get(c); };
+    const curve = (b, x1, y1, x2, y2) => {
+      b.move_to(x1, y1);
+      if (x1 === x2) b.line_to(x2, y2);
+      else b.cubic_bezier_to(x2, y2, x1, (y1 + y2) / 2, x2, (y1 + y2) / 2);
+    };
+    for (const k of g.through) curve(pen(k), x(k), 0, x(k), h);
+    // A curve between two lanes belongs to the branch side (the outer lane), as in Git Graph.
+    for (const k of g.into) curve(pen(Math.max(k, g.col)), x(k), 0, x(g.col), mid);
+    for (const j of g.out) curve(pen(Math.max(j, g.col)), x(g.col), mid, x(j), h);
+    const w = globalThis.window, cx = x(g.col), r = head ? 4.5 : 4;
+    const circle = b => b.move_to(cx - r, mid).arc_to(r, r, 0, false, true, cx + r, mid).arc_to(r, r, 0, false, true, cx - r, mid).close().build();
+    const box = div().w(this.lanes * LW + 4).h(h).flex_none().relative();
+    const layers = [...paths].map(([c, b]) => w.paint_path(b.build(), c).absolute().inset_0());
+    // HEAD is a hollow ring, every other commit a solid dot.
+    layers.push(w.paint_path(circle(PathBuilder.fill()), head ? t.background : color(g.col)).absolute().inset_0());
+    if (head) layers.push(w.paint_path(circle(PathBuilder.stroke(2.2)), color(g.col)).absolute().inset_0());
+    return box.children(layers);
+  }
+
+  ref(ref, t) {
+    const color = ref.kind === "tag" ? t.ansi3 : ref.kind === "remote" ? t.ansi6 : ref.kind === "local" ? t.ansi2 : t.muted;
+    return div().flex_none().px(5).rounded(4).border_1().border_color(color).text_color(color).text_size(10)
+      .when(Boolean(ref.head), e => e.bg(color + "26").font_semibold()).child(ref.head && ref.kind === "local" ? `● ${ref.name}` : ref.name);
+  }
+
+  row(r, i, t, size) {
+    const h = Math.ceil(size * 1.8);
+    const on = this.selected === r.hash;
+    return h_flex().id(`g-${i}`).w_full().h(h).flex_none().pr(8).gap(6).items_center().cursor_pointer()
+      .when(on, e => e.bg(t.selected)).hover(s => s.bg(t.hover))
+      .child(this.graph(r.graph, r.head, t, h))
+      .child(div().flex_none().text_color(t.dim).child(r.short))
+      .children(r.refs.map(n => this.ref(n, t)))
+      .child(div().flex_1().min_w(0).truncate().when(r.head, e => e.font_semibold()).child(r.subject))
+      .child(div().flex_none().text_size(11).text_color(t.dim).child(`${r.author} · ${r.when}`));
+  }
+
+  render(cx) {
+    if (this.isMenu) return renderMenu(this, cx);
+    if (key() !== this.key) this.refresh(cx);
+    const t = theme(), size = settings().font_size ?? 13, rows = this.rows;
+    const commits = rows.length;
+    return v_flex().id("git-tree").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
+      .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
+        .child(div().font_semibold().child("Git Tree"))
+        .when(Boolean(this.root), e => e.child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(`${commits}${this.limited ? "+" : ""} commits`)))
+        .child(div().flex_1())
+        .when(Boolean(this.branch && this.root), e => e.child(div().text_size(11).text_color(this.switching ? t.dim : t.ansi2).truncate().child(this.switching ? `switching to ${this.switching}…` : this.branch)))
+        .child(div().id("git-tree-reload").px(6).rounded(4).text_size(12).text_color(t.muted).cursor_pointer().hover(s => s.bg(t.hover))
+          .on_click((_e, cx) => { this.stamp = null; this.refresh(cx); }).child(this.loading ? "…" : "↻")))
+      .child(div().flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
+        .when(rows.length > 0, e => e
+          .child(div().id("git-tree-x").size_full().overflow_x_scrollbar()
+            .child(div().w_full().min_w(520).h_full().child(v_virtual_list("git-tree-list", rows.length, Math.ceil(size * 1.8), i => String(i),
+              range => rows.slice(range.start, range.end).map((r, j) => this.row(r, range.start + j, t, size)))
+              // Rows can't own handlers; the key is the row index.
+              .on_item_click((k, cx) => this.click(k, cx))
+              .on_item_secondary_click((k, _e, cx) => this.menu(rows[Number(k)], cx))
+              .size_full())))
+          .child(Scrollbar.vertical("git-tree-list").viewport_from_layout().absolute().inset_0()))
+        .when(!rows.length, e => e.child(div().p(12).text_color(t.dim).child(this.error || (this.loading ? "Loading history…" : "No folder")))))
+      .when(Boolean(this.selected), e => e.child(div().id("git-tree-detail").flex_none().max_h(260).border_t(1).border_color(t.border).overflow_y_scrollbar()
+        .child(div().p(10).font_family(settings().font_family ?? "JetBrains Mono").text_size(11).text_color(t.muted).whitespace_normal()
+          .children((this.detail ?? "Loading…").split("\n").map(l => div().min_h(14).child(l.replace(/ /g, "\u00a0") || "\u00a0"))))));
+  }
+}
