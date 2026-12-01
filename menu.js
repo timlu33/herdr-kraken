@@ -1,6 +1,6 @@
 // Git Tree's popups. The view opens itself as a popup with props
 // { menu: "commit" | "drop", root, on, ... } and hands init and render here.
-// ↑/↓ move, Enter runs, Esc closes. "Create branch here" turns the popup into a name field.
+// ↑/↓ move, Enter runs, Esc closes. "Create branch here" and "Create tag here" turn the popup into a name field.
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
@@ -41,7 +41,8 @@ function items(p) {
     // --no-edit: there is no terminal for git to open an editor in.
     list.push({ label: "Revert commit", op: "revert", done: `Reverted ${p.short}`, body: p.subject, separator: Boolean(p.head),
       steps: [["revert", "--no-edit", ...mainline, p.hash]] });
-    list.push({ label: "Create branch here", op: "branch", prompt: true, separator: !p.head });
+    list.push({ label: "Create branch here", op: "branch", prompt: "branch", separator: !p.head });
+    list.push({ label: "Create tag here", op: "tag", prompt: "tag" });
     // Leaves every branch where it is; a later commit here belongs to no branch until one is made.
     if (!p.head) list.push({ label: `Checkout ${p.short} (detached HEAD)`, op: "checkout", done: `HEAD is now at ${p.short}`,
       body: "Detached: create a branch here before committing to keep your work.",
@@ -74,7 +75,17 @@ function items(p) {
       list.push({ label: `Delete ${b.ref} on ${b.remote}`, op: "delete", done: `Deleted ${b.ref}`,
         steps: [["push", b.remote, "--delete", b.name]], danger: true, confirm: `Click again: delete ${b.ref} for everyone` });
     });
-    return list;
+    // A tag: push it to the remote, or delete it here (and there, asked twice).
+    (p.tags ?? []).forEach((tag, n) => {
+      list.push({ label: `Push tag ${tag} to ${p.remote}`, op: "tag", done: `Pushed tag ${tag}`, separator: n === 0,
+        steps: [["push", p.remote, `refs/tags/${tag}`]], hidden: !p.remote });
+      list.push({ label: `Delete tag ${tag}`, op: "tag", done: `Deleted tag ${tag}`, steps: [["tag", "-d", tag]], danger: true,
+        separator: n === 0 && !p.remote });
+      list.push({ label: `Delete tag ${tag} and on ${p.remote}`, op: "tag", done: `Deleted tag ${tag} here and on ${p.remote}`,
+        steps: [["tag", "-d", tag], ["push", p.remote, "--delete", `refs/tags/${tag}`]], danger: true, hidden: !p.remote,
+        confirm: `Click again: delete ${tag} on ${p.remote} for everyone` });
+    });
+    return list.filter(it => !it.hidden);
   }
   return [];
 }
@@ -85,8 +96,8 @@ function open(p) {
 }
 
 /** The right-click menu for a commit row. */
-export function openCommitMenu(root, on, r, { branch, deletable, filterable, only, remotes }) {
-  open({ menu: "commit", root, on, branch, deletable, filterable, only, remotes,
+export function openCommitMenu(root, on, r, { branch, deletable, filterable, only, remotes, tags, remote }) {
+  open({ menu: "commit", root, on, branch, deletable, filterable, only, remotes, tags, remote,
     hash: r.hash, short: r.short, subject: r.subject, head: r.head, merge: r.parents.length > 1 });
 }
 
@@ -106,7 +117,7 @@ function choose(v, i, cx) {
   const p = props(), it = v.force && v.confirming === i ? v.force : items(p)[i];
   if (!it || v.busy) return;
   if (it.confirm && v.confirming !== i) { v.confirming = i; v.at = i; cx.notify(); return; }
-  if (it.prompt) return askBranchName(v, cx);
+  if (it.prompt) return askName(v, it.prompt, cx);
   if (it.copy) {
     cx.write_to_clipboard(it.copy);
     notify({ title: "Copied commit SHA", body: it.copy, level: "success", timeout: 2500 });
@@ -150,25 +161,30 @@ function choose(v, i, cx) {
   cx.notify();
 }
 
-// The popup becomes a name field; Enter creates the branch at the commit, without switching to it.
-function askBranchName(v, cx) {
-  v.naming = true; v.error = null;
-  v.input = InputState.new({ placeholder: "new-branch-name" });
-  v.input.on("submit", (_e, cx) => createBranch(v, cx));
+// The popup becomes a name field; Enter creates the branch or tag (`it.prompt`) at the commit.
+// A new branch isn't switched to; a tag is lightweight, local until pushed.
+const PROMPTS = {
+  branch: { what: "branch", placeholder: "new-branch-name", args: (n, h) => ["branch", n, h], after: "double-click it to switch" },
+  tag: { what: "tag", placeholder: "v1.2.3", args: (n, h) => ["tag", n, h], after: "right-click it to push" },
+};
+function askName(v, kind, cx) {
+  v.naming = PROMPTS[kind]; v.error = null;
+  v.input = InputState.new({ placeholder: v.naming.placeholder });
+  v.input.on("submit", (_e, cx) => createNamed(v, cx));
   v.input.on("change", (_e, cx) => { if (v.error) { v.error = null; cx.notify(); } });
   v.input.focus();
   cx.notify();
 }
 
-function createBranch(v, cx) {
-  const p = props(), name = v.input.value().trim();
+function createNamed(v, cx) {
+  const p = props(), name = v.input.value().trim(), k = v.naming;
   if (!name || v.busy) return;
   v.busy = name; cx.notify();
   cx.spawn(async (cx) => {
     try {
-      const r = await exec("git", ["branch", name, p.hash], { cwd: p.root, on: p.on });
+      const r = await exec("git", k.args(name, p.hash), { cwd: p.root, on: p.on });
       if (r.code !== 0) { v.error = (r.stderr || r.stdout).trim().split("\n")[0]; return; }
-      notify({ title: `Created ${name}`, body: `At ${p.short} · double-click it to switch`, level: "success" });
+      notify({ title: `Created ${k.what} ${name}`, body: `At ${p.short} · ${k.after}`, level: "success" });
       closeOverlay(p.overlay);
     } catch (e) { v.error = String(e?.message ?? e); }
     finally { v.busy = null; cx.notify(); }
@@ -178,7 +194,7 @@ function createBranch(v, cx) {
 function renderName(v, t, p) {
   return v_flex().id("git-tree-menu").track_focus(v.handle).w_full().min_h(0).p(8).gap(6).bg(t.popover).text_size(12.8)
     .on_key_down((e, cx) => { if (e.key === "escape") { closeOverlay(p.overlay); cx.stop_propagation(); } })
-    .child(div().text_size(11).text_color(t.dim).truncate().child(`New branch at ${p.short} · ${p.subject ?? ""}`))
+    .child(div().text_size(11).text_color(t.dim).truncate().child(`New ${v.naming.what} at ${p.short} · ${p.subject ?? ""}`))
     .child(div().h(30).px(9).flex().items_center().rounded(7).border_1().border_color(v.error ? t.ansi1 : t.accent)
       .child(Input.new(v.input).w_full().h_full().text_size(12.8).text_color(t.foreground)))
     .child(div().text_size(11).truncate().text_color(v.error ? t.ansi1 : t.dim)

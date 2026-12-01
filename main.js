@@ -480,10 +480,14 @@ export default class GitTree extends View {
     // Branches this row can filter the graph to: the label right-clicked, else every branch label here.
     const branches = r.refs.filter(x => (x.kind === "local" || x.kind === "remote") && !x.name.endsWith("/HEAD"));
     const filterable = (under && branches.includes(under) ? [under] : branches).map(x => x.name);
+    // Tags here: the label right-clicked, else every one. They push to origin, else the first remote.
+    const tags = r.refs.filter(x => x.kind === "tag" && (!under || under === x)).map(x => x.name);
+    const remoteNames = [...new Set([...(this.remoteRefs ?? [])].map(n => n.slice(0, n.indexOf("/"))))];
+    const remote = remoteNames.includes("origin") ? "origin" : remoteNames[0] ?? null;
     // Reset moves the current branch; a detached HEAD has none to name.
     openCommitMenu(this.root, this.on, r, {
       branch: this.branch?.startsWith("detached") ? null : this.branch, deletable, filterable, only: this.shownOnly,
-      remotes: remotePicked,
+      remotes: remotePicked, tags, remote,
     });
   }
 
