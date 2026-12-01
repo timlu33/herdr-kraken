@@ -15,6 +15,7 @@ const labelWidth = (ref) => LABEL_PAD + columns(labelText(ref)) * LABEL_TEXT * M
 
 // Reads write nothing under .git, so polling never wakes a watcher.
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "color.ui=never"];
+// Commits loaded at first, and how many more each "Load more" adds.
 const LIMIT = 500, SEP = "\x1f";
 // How often `git status` reruns with no change seen: a watched local repo rarely needs it,
 // a remote one (no watch) still wants to notice edits made there.
@@ -181,10 +182,16 @@ export default class GitTree extends View {
 
   async close() { this.watching?.pending?.cancel(); this.watching = null; }
 
+  loadMore(cx) {
+    if (this.loading || !this.limited) return;
+    this.limit = (this.limit ?? LIMIT) + LIMIT; this.stamp = null;
+    this.refresh(cx);
+  }
+
   refresh(cx) {
     const { cwd, on } = location(), next = key();
     if (next !== this.key) {
-      this.key = next; this.root = null; this.rows = []; this.selected = null; this.detail = null; this.stamp = null;
+      this.key = next; this.root = null; this.rows = []; this.selected = null; this.detail = null; this.stamp = null; this.limit = LIMIT;
       this.watching?.pending?.cancel(); this.watching = null;
     }
     if (checking()) return;
@@ -200,7 +207,7 @@ export default class GitTree extends View {
           git(["for-each-ref", "--format=%(refname) %(objectname)"]),
           git(["rev-parse", "HEAD"]),
           git(["branch", "--show-current"]),
-          git(["log", "--all", "--date-order", "--decorate=full", `-n${LIMIT}`,
+          git(["log", "--all", "--date-order", "--decorate=full", `-n${this.limit ?? LIMIT}`,
             `--format=%H${SEP}%P${SEP}%D${SEP}%s${SEP}%an${SEP}%ar`]),
           git(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]),
           git(["rev-list", "--left-right", "--count", "@{upstream}...HEAD"]),
@@ -227,7 +234,7 @@ export default class GitTree extends View {
         this.rows = withWork(log.stdout.replace(/\n$/, "").split("\n").filter(Boolean).map(parse), head.stdout.trim(), work);
         this.lanes = layoutGraph(this.rows);
         markWork(this.rows);
-        this.limited = this.rows.length - (this.rows[0]?.work ? 1 : 0) >= LIMIT;
+        this.limited = this.rows.length - (this.rows[0]?.work ? 1 : 0) >= (this.limit ?? LIMIT);
         if (this.selected && !this.rows.some(r => r.hash === this.selected)) { this.selected = null; this.detail = null; }
       } catch (e) { if (key() === next) this.error = String(e?.message ?? e); }
       finally { this.loading = false; cx.notify(); }
@@ -589,6 +596,12 @@ export default class GitTree extends View {
           .px(6).py(1).rounded(4).bg(t.ansi2).text_color(t.background).text_size(LABEL_TEXT).font_semibold()
           .child(this.drag.over >= 0 ? `${this.drag.src} → ${this.dropTarget(rows[this.drag.over], this.drag.src).label}` : this.drag.src)))
         .when(!rows.length, e => e.child(div().p(12).text_color(t.dim).child(this.error || (this.loading ? "Loading history…" : "No folder")))))
+      // History stops at the limit: a bar under the list loads the next batch.
+      .when(Boolean(this.limited && this.root), e => e.child(h_flex().id("git-tree-more").h(26).flex_none().px(14).gap(6).items_center()
+        .border_t(1).border_color(t.border).text_size(11).text_color(t.muted).cursor_pointer().hover(s => s.bg(t.hover))
+        .on_click((_e, cx) => this.loadMore(cx))
+        .child(div().flex_1().child(`Showing the latest ${this.limit ?? LIMIT} commits`))
+        .child(div().text_color(this.loading ? t.dim : t.accent).child(this.loading ? "Loading…" : `Load ${LIMIT} more`))))
       .when(Boolean(this.selected), e => e.child(div().id("git-tree-detail").flex_none().max_h(260).border_t(1).border_color(t.border).overflow_y_scrollbar()
         .child(div().p(10).font_family(settings().font_family ?? "JetBrains Mono").text_size(11).text_color(t.muted)
           // A fenced block keeps the stat's alignment; its fence outruns any backticks in the message.
