@@ -145,12 +145,14 @@ export default class GitTree extends View {
         if (key() !== next) return;
         if (top.code !== 0) { this.root = null; this.rows = []; this.error = "Not a git repository"; return; }
         const root = top.stdout.trim(), git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
-        const [refs, head, branch, log, work] = await Promise.all([
+        const [refs, head, branch, log, upstream, counts, work] = await Promise.all([
           git(["for-each-ref", "--format=%(refname) %(objectname)"]),
           git(["rev-parse", "HEAD"]),
           git(["branch", "--show-current"]),
           git(["log", "--all", "--date-order", "--decorate=full", `-n${LIMIT}`,
             `--format=%H${SEP}%P${SEP}%D${SEP}%s${SEP}%an${SEP}%ar`]),
+          git(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]),
+          git(["rev-list", "--left-right", "--count", "@{upstream}...HEAD"]),
           workCounts(root, on).catch(() => null),
         ]);
         if (key() !== next) return;
@@ -162,6 +164,11 @@ export default class GitTree extends View {
         this.root = root; this.on = on; this.error = null;
         this.stamp = `${refs.stdout}\n${head.stdout}`;
         this.branch = branch.stdout.trim() || `detached at ${head.stdout.trim().slice(0, 7)}`;
+        this.detached = !branch.stdout.trim();
+        // What Pull and Push would move: commits behind and ahead of the upstream.
+        this.upstream = upstream.code === 0 ? upstream.stdout.trim() : null;
+        const [behind, ahead] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
+        this.behind = behind; this.ahead = ahead;
         this.work = work;
         this.rows = withWork(log.stdout.replace(/\n$/, "").split("\n").filter(Boolean).map(parse), head.stdout.trim(), work);
         this.lanes = layoutGraph(this.rows);
@@ -171,6 +178,51 @@ export default class GitTree extends View {
       } catch (e) { if (key() === next) this.error = String(e?.message ?? e); }
       finally { this.loading = false; cx.notify(); }
     });
+  }
+
+  // Fetch, Pull and Push. Never prompts: a credential prompt would hang with no terminal to answer it.
+  remote(op, cx) {
+    if (!this.root || this.remoteOp) return;
+    if (op !== "fetch" && this.detached) { notify({ title: `Can't ${op} a detached HEAD`, body: "Switch to a branch first.", level: "info", timeout: 4000 }); return; }
+    const { root, on, branch, upstream } = this;
+    this.remoteOp = op; cx.notify();
+    cx.spawn(async cx => {
+      try {
+        let args, done;
+        if (op === "fetch") { args = ["fetch", "--all", "--prune"]; done = "Fetched all remotes"; }
+        else if (op === "pull") {
+          if (!upstream) throw new Error(`${branch} has no upstream branch to pull from. Push it first.`);
+          // Fast-forward only: a diverged branch is a rebase or merge, which drag-and-drop offers.
+          args = ["pull", "--ff-only"]; done = `Pulled ${upstream} into ${branch}`;
+        } else {
+          // A branch that was never pushed gets an upstream on the first remote, as GitKraken offers.
+          const remotes = (await exec("git", ["remote"], { cwd: root, on })).stdout.split("\n").filter(Boolean);
+          const target = remotes.includes("origin") ? "origin" : remotes[0];
+          if (!upstream && !target) throw new Error("This repository has no remote to push to.");
+          args = upstream ? ["push"] : ["push", "--set-upstream", target, branch];
+          done = upstream ? `Pushed ${branch} to ${upstream}` : `Pushed ${branch} to ${target}/${branch}`;
+        }
+        const r = await exec("env", ["GIT_TERMINAL_PROMPT=0", "git", ...args], { cwd: root, on, timeout: 180000 });
+        if (r.code !== 0) {
+          let body = (r.stderr || r.stdout).trim().split("\n").slice(-6).join("\n");
+          if (op === "pull" && /not possible to fast-forward|diverg/i.test(body)) body = `${branch} and ${upstream} have diverged. Drag ${branch} onto ${upstream} to rebase or merge.`;
+          if (op === "push" && /rejected|non-fast-forward|fetch first/i.test(body)) body = `${upstream ?? "The remote"} has commits you don't have. Pull (or rebase) first, then push.`;
+          notify({ title: `${op[0].toUpperCase()}${op.slice(1)} failed`, body, level: "error", timeout: 15000 });
+        } else notify({ title: done, level: "success", timeout: 3000 });
+      } catch (e) {
+        notify({ title: `${op[0].toUpperCase()}${op.slice(1)} failed`, body: String(e?.message ?? e), level: "error", timeout: 10000 });
+      } finally { this.remoteOp = null; this.stamp = null; this.refresh(cx); }
+    });
+  }
+
+  remoteButton(op, label, count, t) {
+    const busy = this.remoteOp === op, idle = !this.remoteOp && this.root;
+    return h_flex().id(`git-tree-${op}`).h(24).px(7).gap(4).flex_none().items_center().rounded(6).text_size(11)
+      .border_1().border_color(t.border).text_color(idle ? t.foreground : t.dim)
+      .when(Boolean(idle), e => e.cursor_pointer().hover(s => s.bg(t.hover)))
+      .on_click((_e, cx) => this.remote(op, cx))
+      .child(busy ? `${label}…` : label)
+      .when(count > 0 && !busy, e => e.child(div().px(4).rounded(4).bg(t.accent + "33").text_color(t.accent).text_size(10).child(String(count))));
   }
 
   pick(hash, cx) {
@@ -309,12 +361,19 @@ export default class GitTree extends View {
     if (key() !== this.key) this.refresh(cx);
     const t = theme(), size = settings().font_size ?? 13, rows = this.rows;
     const commits = rows.length - (rows[0]?.work ? 1 : 0);
+    // Narrow panels drop the commit count so the branch name keeps its room.
+    const wide = (this.width ?? 0) >= 480;
     return v_flex().id("git-tree").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
-      .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
-        .child(div().font_semibold().child("Git Tree"))
-        .when(Boolean(this.root), e => e.child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(`${commits}${this.limited ? "+" : ""} commits`)))
-        .child(div().flex_1())
-        .when(Boolean(this.branch && this.root), e => e.child(div().text_size(11).text_color(this.switching ? t.dim : t.ansi2).truncate().child(this.switching ? `switching to ${this.switching}…` : this.branch)))
+      .on_size_change((s, cx) => { const z = settings().zoom ?? 1; if (Math.round(s.width / z) !== this.width) { this.width = Math.round(s.width / z); cx.notify(); } })
+      .child(h_flex().h(42).flex_none().px(14).gap(6).items_center().border_b(1).border_color(t.border)
+        .child(div().flex_none().font_semibold().child("Git Tree"))
+        .when(Boolean(this.root) && wide, e => e.child(div().flex_none().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(`${commits}${this.limited ? "+" : ""} commits`)))
+        .child(h_flex().flex_1().min_w(0).justify_end()
+          .when(Boolean(this.branch && this.root), e => e.child(div().min_w(0).text_size(11).text_color(this.switching ? t.dim : t.ansi2).truncate().child(this.switching ? `switching to ${this.switching}…` : this.branch))))
+        .when(Boolean(this.root), e => e
+          .child(this.remoteButton("fetch", "Fetch", 0, t))
+          .child(this.remoteButton("pull", "Pull ↓", this.behind, t))
+          .child(this.remoteButton("push", "Push ↑", this.ahead, t)))
         .child(div().id("git-tree-reload").px(6).rounded(4).text_size(12).text_color(t.muted).cursor_pointer().hover(s => s.bg(t.hover))
           .on_click((_e, cx) => { this.stamp = null; this.refresh(cx); }).child(this.loading ? "…" : "↻")))
       .child(div().flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
