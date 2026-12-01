@@ -94,24 +94,45 @@ function layoutGraph(commits) {
   return width;
 }
 
-// Uncommitted files by kind, from `git status --porcelain -z`: added (new or untracked), deleted, modified.
+// Uncommitted files by kind, from `git status --porcelain -z`: added (new or untracked), deleted,
+// modified, and unmerged (a conflict left by a merge, rebase, cherry-pick or revert).
+const UNMERGED = new Set(["DD", "AU", "UD", "UA", "DU", "AA", "UU"]);
 async function workCounts(root, on) {
   const r = await exec("git", [...READ, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"], { cwd: root, on });
   if (r.code !== 0) return null;
-  const c = { added: 0, modified: 0, deleted: 0 };
+  const c = { added: 0, modified: 0, deleted: 0, conflicts: 0 };
   for (const e of r.stdout.split("\0")) {
     if (!e) continue;
     const xy = e.slice(0, 2);
-    if (xy === "??" || xy.includes("A")) c.added++;
+    if (UNMERGED.has(xy)) c.conflicts++;
+    else if (xy === "??" || xy.includes("A")) c.added++;
     else if (xy.includes("D")) c.deleted++;
     else c.modified++;
   }
   return c;
 }
 
+// The operation a conflict stopped, from the marker files git leaves in the git dir; null when none.
+// One shell call, so a remote repo costs one round trip.
+const OP_SCRIPT = `g=$(git rev-parse --absolute-git-dir) || exit 0
+if [ -d "$g/rebase-merge" ] || [ -d "$g/rebase-apply" ]; then echo rebase
+elif [ -f "$g/MERGE_HEAD" ]; then echo merge
+elif [ -f "$g/CHERRY_PICK_HEAD" ]; then echo cherry-pick
+elif [ -f "$g/REVERT_HEAD" ]; then echo revert; fi`;
+async function pendingOp(root, on) {
+  const r = await exec("sh", ["-c", OP_SCRIPT], { cwd: root, on });
+  return r.code === 0 ? r.stdout.trim() || null : null;
+}
+
+// The working tree's counts and any stopped operation, compared between polls as one value.
+async function workState(root, on) {
+  const [counts, op] = await Promise.all([workCounts(root, on).catch(() => null), pendingOp(root, on).catch(() => null)]);
+  return counts ? { ...counts, op } : null;
+}
+
 // The uncommitted-changes node: a row above HEAD, joined to it by a dashed line.
 function withWork(commits, headHash, counts) {
-  if (!counts || !headHash || !(counts.added + counts.modified + counts.deleted)) return commits;
+  if (!counts || !headHash || !(counts.added + counts.modified + counts.deleted + counts.conflicts)) return commits;
   return [{ work: true, hash: "WORKTREE", short: "", parents: [headHash], refs: [], counts }, ...commits];
 }
 
@@ -205,7 +226,7 @@ export default class GitTree extends View {
         const [r, head, work] = await Promise.all([
           exec("git", [...READ, "for-each-ref", "--format=%(refname) %(objectname)"], { cwd: root, on }).catch(() => null),
           exec("git", [...READ, "rev-parse", "HEAD"], { cwd: root, on }).catch(() => null),
-          status ? workCounts(root, on).catch(() => null) : this.work,
+          status ? workState(root, on) : this.work,
         ]);
         if (this.root !== root) return;
         if (status) { this.dirty = false; this.statusAt = now + (on ? STATUS_REMOTE : STATUS_FALLBACK); }
@@ -265,7 +286,7 @@ export default class GitTree extends View {
             `--format=%H${SEP}%P${SEP}%D${SEP}%s${SEP}%an${SEP}%ar`]),
           git(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]),
           git(["rev-list", "--left-right", "--count", "@{upstream}...HEAD"]),
-          workCounts(root, on).catch(() => null),
+          workState(root, on),
         ]);
         if (key() !== next) return;
         this.shownOnly = only;
@@ -284,7 +305,7 @@ export default class GitTree extends View {
         this.upstream = upstream.code === 0 ? upstream.stdout.trim() : null;
         const [behind, ahead] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
         this.behind = behind; this.ahead = ahead;
-        this.work = work; this.dirty = false; this.statusAt = Date.now() + (on ? STATUS_REMOTE : STATUS_FALLBACK);
+        this.work = work; this.op = work?.op ?? null; this.dirty = false; this.statusAt = Date.now() + (on ? STATUS_REMOTE : STATUS_FALLBACK);
         this.watch(root, on, cx);
         this.rows = withWork(log.stdout.replace(/\n$/, "").split("\n").filter(Boolean).map(parse), head.stdout.trim(), work);
         this.lanes = layoutGraph(this.rows);
@@ -612,19 +633,58 @@ export default class GitTree extends View {
         .child(div().flex_none().text_size(11).text_color(t.dim).child(`${r.author} · ${r.when}`)));
   }
 
-  // "Uncommitted changes" with how many files are added, modified and deleted.
+  // "Uncommitted changes" with how many files are added, modified, deleted and in conflict.
   workRow(r, i, t, h) {
-    const { added, modified, deleted } = r.counts;
+    const { added, modified, deleted, conflicts } = r.counts;
     const chip = (n, sign, color) => div().flex_none().px(5).rounded(4).bg(color + "22").text_color(color).text_size(LABEL_TEXT).child(`${sign}${n}`);
     return h_flex().id(`g-${i}`).w_full().h(h).flex_none().pr(8).gap(GAP).items_center().cursor_pointer()
       .when(!this.drag?.moving, e => e.hover(s => s.bg(t.hover)))
       .child(this.graph(r.graph, false, t, h, true))
       .child(div().flex_none().italic().text_color(t.muted).child("Uncommitted changes"))
+      .when(conflicts > 0, e => e.child(chip(conflicts, "! ", t.ansi1)))
       .when(added > 0, e => e.child(chip(added, "+", t.ansi2)))
       .when(modified > 0, e => e.child(chip(modified, "~", t.ansi3)))
       .when(deleted > 0, e => e.child(chip(deleted, "−", t.ansi1)))
       .child(div().flex_1())
       .child(div().flex_none().text_size(11).text_color(t.dim).child("open Changes →"));
+  }
+
+  // A merge, rebase, cherry-pick or revert stopped on conflicts: what's left, and buttons to go on or back out.
+  opBanner(t) {
+    const op = this.op, n = this.work?.conflicts ?? 0, busy = this.opBusy;
+    const name = { merge: "Merge", rebase: "Rebase", "cherry-pick": "Cherry-pick", revert: "Revert" }[op] ?? op;
+    const button = (id, label, color, enabled, onClick) => h_flex().id(id).h(24).px(9).flex_none().items_center().rounded(6).text_size(11)
+      .border_1().border_color(enabled ? color : t.border).text_color(enabled ? color : t.dim)
+      .when(enabled, e => e.cursor_pointer().hover(s => s.bg(color + "22")).on_click((_e, cx) => onClick(cx)))
+      .child(busy === id ? `${label}…` : label);
+    return h_flex().h(38).flex_none().px(12).gap(8).items_center().border_b(1).border_color(t.border).bg(t.blocked + "18").text_size(12)
+      .child(div().flex_none().font_semibold().text_color(t.blocked).child(`${name} in progress`))
+      .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.muted)
+        .child(n ? `${n} conflicted file${n === 1 ? "" : "s"}: resolve, then Continue` : "Conflicts resolved: Continue to finish"))
+      .child(button("op-changes", "Open Changes", t.muted, true, () => this.openChanges()))
+      // Continue needs every conflict resolved and staged; git says which aren't if any remain.
+      .child(button("op-continue", "Continue", t.ansi2, !busy && n === 0, cx => this.runOp("continue", cx)))
+      .child(button("op-abort", "Abort", t.ansi1, !busy, cx => this.runOp("abort", cx)));
+  }
+
+  runOp(action, cx) {
+    if (!this.op || this.opBusy) return;
+    const { root, on, op } = this;
+    this.opBusy = `op-${action}`; cx.notify();
+    cx.spawn(async cx => {
+      try {
+        // A merge has no --continue before git 2.12, and every --continue would open an editor for the
+        // message: GIT_EDITOR=true keeps the message git prepared.
+        const args = op === "merge" && action === "continue" ? ["commit", "--no-edit"] : [op, `--${action}`];
+        const r = await exec("env", ["GIT_EDITOR=true", "GIT_TERMINAL_PROMPT=0", "git", ...args], { cwd: root, on, timeout: 120000 });
+        const out = (r.stderr || r.stdout).trim().split("\n").slice(-6).join("\n");
+        if (r.code === 0) notify({ title: action === "abort" ? `${op} aborted` : `${op} continued`, level: "success", timeout: 3000 });
+        // A rebase continues into the next commit and may stop on its conflicts: the banner stays.
+        else notify({ title: `${op} --${action} failed`, body: out, level: /conflict/i.test(out) ? "warning" : "error", timeout: 15000 });
+      } catch (e) {
+        notify({ title: `${op} --${action} failed`, body: String(e?.message ?? e), level: "error" });
+      } finally { this.opBusy = null; this.stamp = null; this.dirty = true; this.refresh(cx); }
+    });
   }
 
   // Under the header: the search field with its match count, and the branch filter if one is set.
@@ -685,6 +745,7 @@ export default class GitTree extends View {
           .child(svg("mods/workspace-chrome/search.svg").size(13).text_color(this.searching ? t.accent : t.muted))))
         .child(div().id("git-tree-reload").px(6).rounded(4).text_size(12).text_color(t.muted).cursor_pointer().hover(s => s.bg(t.hover))
           .on_click((_e, cx) => { this.stamp = null; this.refresh(cx); }).child(this.loading ? "…" : "↻")))
+      .when(Boolean(this.op && this.root), e => e.child(this.opBanner(t)))
       .when(Boolean(this.searching || this.shownOnly), e => e.child(this.searchBar(t)))
       .child(div().id("git-tree-area").flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
         .track_focus(this.focus).on_key_down((e, cx) => this.onKey(e, cx))
