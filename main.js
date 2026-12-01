@@ -1,6 +1,6 @@
 import { View, div, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, TextView } from "gpui-base";
-import { spaces, panes, focused, exec, notify, props, run, theme, settings, window, checking } from "herdr";
+import { spaces, panes, focused, exec, notify, props, run, theme, settings, window, checking, watchFolder } from "herdr";
 import { openCommitMenu, openDropMenu, initMenu, renderMenu } from "./menu.js";
 
 // Row geometry, shared by drawing and by hit-testing a press (rows can't own handlers).
@@ -13,6 +13,9 @@ const labelWidth = (ref) => LABEL_PAD + labelText(ref).length * LABEL_TEXT * MON
 // Reads write nothing under .git, so polling never wakes a watcher.
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "color.ui=never"];
 const LIMIT = 500, SEP = "\x1f";
+// How often `git status` reruns with no change seen: a watched local repo rarely needs it,
+// a remote one (no watch) still wants to notice edits made there.
+const STATUS_FALLBACK = 30000, STATUS_REMOTE = 6000;
 const LANES = ["ansi4", "ansi2", "ansi5", "ansi3", "ansi6", "ansi1"];
 // Text as one Markdown code block, shown verbatim: the fence is longer than any backtick run inside.
 const fence = (s) => { const f = "`".repeat(Math.max(3, ...(s.match(/`+/g) ?? []).map(m => m.length + 1))); return `${f}\n${s}\n${f}`; };
@@ -130,25 +133,55 @@ export default class GitTree extends View {
     cx.timer.every(2000, cx => this.poll(cx));
   }
 
-  // Cheap check of every ref, HEAD and the working tree; reload when one moved.
+  // Every 2s: refs and HEAD, which are cheap. `git status` walks the whole working tree,
+  // so it runs only after the folder watch saw a change, or as a slow fallback.
   poll(cx) {
-    if (window()?.active === false || this.loading) return;
+    if (window()?.active === false || this.loading || this.polling) return;
     if (key() !== this.key) return this.refresh(cx);
     if (!this.root) return;
-    const { root, on } = this;
+    const { root, on } = this, now = Date.now(), status = this.dirty || now >= this.statusAt;
+    this.polling = true;
     cx.spawn(async cx => {
-      const r = await exec("git", [...READ, "for-each-ref", "--format=%(refname) %(objectname)"], { cwd: root, on }).catch(() => null);
-      const head = await exec("git", [...READ, "rev-parse", "HEAD"], { cwd: root, on }).catch(() => null);
-      const work = await workCounts(root, on).catch(() => null);
-      const stamp = `${r?.stdout}\n${head?.stdout}`;
-      if (this.root !== root) return;
-      if (stamp !== this.stamp || JSON.stringify(work) !== JSON.stringify(this.work)) this.refresh(cx);
+      try {
+        const [r, head, work] = await Promise.all([
+          exec("git", [...READ, "for-each-ref", "--format=%(refname) %(objectname)"], { cwd: root, on }).catch(() => null),
+          exec("git", [...READ, "rev-parse", "HEAD"], { cwd: root, on }).catch(() => null),
+          status ? workCounts(root, on).catch(() => null) : this.work,
+        ]);
+        if (this.root !== root) return;
+        if (status) { this.dirty = false; this.statusAt = now + (on ? STATUS_REMOTE : STATUS_FALLBACK); }
+        const stamp = `${r?.stdout}\n${head?.stdout}`;
+        if (stamp !== this.stamp || JSON.stringify(work) !== JSON.stringify(this.work)) this.refresh(cx);
+      } finally { this.polling = false; }
     });
   }
 
+  // A local repo is watched: any change under it marks the working tree for a recount.
+  // Remote folders can't be watched; they fall back to polling.
+  watch(root, on, cx) {
+    if (on || this.watching?.root === root) return;
+    this.watching?.pending?.cancel();
+    const w = { root };
+    this.watching = w;
+    cx.spawn(async cx => {
+      try {
+        while (this.watching === w) {
+          w.pending = watchFolder(root);
+          const paths = await w.pending;
+          if (paths.length && this.watching === w) this.dirty = true;
+        }
+      } catch { if (this.watching === w) this.watching = null; }
+    });
+  }
+
+  async close() { this.watching?.pending?.cancel(); this.watching = null; }
+
   refresh(cx) {
     const { cwd, on } = location(), next = key();
-    if (next !== this.key) { this.key = next; this.root = null; this.rows = []; this.selected = null; this.detail = null; this.stamp = null; }
+    if (next !== this.key) {
+      this.key = next; this.root = null; this.rows = []; this.selected = null; this.detail = null; this.stamp = null;
+      this.watching?.pending?.cancel(); this.watching = null;
+    }
     if (checking()) return;
     if (!cwd || this.loading) { cx.notify(); return; }
     this.loading = true;
@@ -184,7 +217,8 @@ export default class GitTree extends View {
         this.upstream = upstream.code === 0 ? upstream.stdout.trim() : null;
         const [behind, ahead] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
         this.behind = behind; this.ahead = ahead;
-        this.work = work;
+        this.work = work; this.dirty = false; this.statusAt = Date.now() + (on ? STATUS_REMOTE : STATUS_FALLBACK);
+        this.watch(root, on, cx);
         this.rows = withWork(log.stdout.replace(/\n$/, "").split("\n").filter(Boolean).map(parse), head.stdout.trim(), work);
         this.lanes = layoutGraph(this.rows);
         markWork(this.rows);
