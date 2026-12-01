@@ -4,7 +4,7 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { props, closeOverlay, openOverlay, exec, notify, theme } from "herdr";
+import { props, closeOverlay, openOverlay, exec, notify, theme, setShared } from "herdr";
 
 const ICON = "mods/workspace-chrome/git-branch.svg";
 const ABORT = {
@@ -31,6 +31,9 @@ function items(p) {
     // A merge commit needs a mainline: its first parent, as GitKraken does.
     const mainline = p.merge ? ["-m", "1"] : [];
     const list = [{ label: "Copy commit SHA", op: "copy", copy: p.hash }];
+    // Show only one branch's history (git log <branch>), or every branch again.
+    for (const b of p.filterable ?? []) if (b !== p.only) list.push({ label: `Show only ${b}`, op: "filter", filter: b });
+    if (p.only) list.push({ label: "Show all branches", op: "filter", filter: null });
     if (!p.head) list.push({ label: "Cherry pick commit", op: "cherry-pick", done: `Cherry-picked ${p.short}`, body: p.subject, separator: true,
       steps: [["cherry-pick", ...mainline, p.hash]] });
     // --no-edit: there is no terminal for git to open an editor in.
@@ -67,8 +70,9 @@ function open(p) {
 }
 
 /** The right-click menu for a commit row. */
-export function openCommitMenu(root, on, r, branch, deletable) {
-  open({ menu: "commit", root, on, branch, deletable, hash: r.hash, short: r.short, subject: r.subject, head: r.head, merge: r.parents.length > 1 });
+export function openCommitMenu(root, on, r, { branch, deletable, filterable, only }) {
+  open({ menu: "commit", root, on, branch, deletable, filterable, only,
+    hash: r.hash, short: r.short, subject: r.subject, head: r.head, merge: r.parents.length > 1 });
 }
 
 /** The menu after dropping branch `src` on `target` ({ ref, label }). */
@@ -91,6 +95,10 @@ function choose(v, i, cx) {
   if (it.copy) {
     cx.write_to_clipboard(it.copy);
     notify({ title: "Copied commit SHA", body: it.copy, level: "success", timeout: 2500 });
+    return closeOverlay(p.overlay);
+  }
+  if (it.op === "filter") {
+    setShared("git-tree.only", it.filter ? { root: p.root, ref: it.filter } : null);
     return closeOverlay(p.overlay);
   }
   v.busy = it.label; v.force = null;

@@ -1,6 +1,6 @@
-import { View, div, PathBuilder } from "gpui-kit";
-import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, TextView } from "gpui-base";
-import { spaces, panes, focused, exec, notify, props, run, theme, settings, window, checking, watchFolder, nextCommand } from "herdr";
+import { View, div, svg, PathBuilder } from "gpui-kit";
+import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, TextView, InputState, Input } from "gpui-base";
+import { spaces, panes, focused, exec, notify, props, run, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared } from "herdr";
 import { openCommitMenu, openDropMenu, initMenu, renderMenu } from "./menu.js";
 
 // Row geometry, shared by drawing and by hit-testing a press (rows can't own handlers).
@@ -125,18 +125,61 @@ function markWork(rows) {
   }
 }
 
+// Whether a commit matches a search: its subject, author, hash or any of its labels.
+function matches(r, q) {
+  if (r.work) return false;
+  return r.hash.startsWith(q) || r.subject.toLowerCase().includes(q) || r.author.toLowerCase().includes(q)
+    || r.refs.some(x => x.name.toLowerCase().includes(q));
+}
+
 export default class GitTree extends View {
   init(_props, cx) {
     // Opened as its own popup menu, not the tree.
     if (props()?.menu) { this.isMenu = true; return initMenu(this, cx); }
     this.rows = []; this.selected = null; this.detail = null; this.error = null; this.drag = null; this.work = null;
     this.listScroll = VirtualListScrollHandle.new(); this.xScroll = ScrollHandle.new(); this.focus = cx.focus_handle();
+    this.query = ""; this.hits = [];
+    this.search = InputState.new({ placeholder: "Search subject, author, hash, branch" });
+    this.search.on("change", (_e, cx) => { this.setQuery(this.search.value(), cx); });
+    this.search.on("submit", (_e, cx) => this.nextHit(1, cx));
     // A check only loads and draws the view: no git calls, no timer left behind.
     if (checking()) return;
     this.refresh(cx);
     cx.timer.every(2000, cx => this.poll(cx));
     // pane.go hands this pane the keyboard (mod.json "focusable"); so does a popup closing over it.
     cx.spawn(async cx => { for (;;) { if (await nextCommand() === "focus") { this.focus.focus(); cx.notify(); } } });
+  }
+
+  // The search bar: typing marks matching commits, Enter steps to the next one.
+  openSearch(cx) { this.searching = true; this.search.focus(); cx.notify(); }
+  closeSearch(cx) {
+    this.searching = false; this.search.set_value(""); this.setQuery("", cx);
+    this.focus.focus();
+  }
+  setQuery(text, cx) {
+    this.query = text.trim().toLowerCase();
+    this.findHits();
+    // The first match is shown as you type.
+    if (this.hits.length && !this.hits.includes(this.rows.findIndex(r => r.hash === this.selected))) this.nextHit(0, cx);
+    cx.notify();
+  }
+  findHits() {
+    const q = this.query;
+    this.hits = q ? this.rows.flatMap((r, i) => matches(r, q) ? [i] : []) : [];
+  }
+  // step 1: the next match after the selection, wrapping; 0: the first match.
+  nextHit(step, cx) {
+    if (!this.hits.length) return;
+    const at = this.rows.findIndex(r => r.hash === this.selected);
+    const i = step === 0 || at < 0 ? this.hits[0] : this.hits.find(h => h > at) ?? this.hits[0];
+    this.pick(this.rows[i].hash, cx);
+    this.listScroll.scroll_to_item(i, "center");
+  }
+
+  // A branch filter, set from the commit menu (another view) through shared state, per repo.
+  only() {
+    const o = shared("git-tree.only");
+    return o && o.root === this.root ? o.ref : null;
   }
 
   // Every 2s: refs and HEAD, which are cheap. `git status` walks the whole working tree,
@@ -203,17 +246,19 @@ export default class GitTree extends View {
         if (key() !== next) return;
         if (top.code !== 0) { this.root = null; this.rows = []; this.error = "Not a git repository"; return; }
         const root = top.stdout.trim(), git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
+        const o = shared("git-tree.only"), only = o && o.root === root ? o.ref : null;
         const [refs, head, branch, log, upstream, counts, work] = await Promise.all([
           git(["for-each-ref", "--format=%(refname) %(objectname)"]),
           git(["rev-parse", "HEAD"]),
           git(["branch", "--show-current"]),
-          git(["log", "--all", "--date-order", "--decorate=full", `-n${this.limit ?? LIMIT}`,
+          git(["log", ...(only ? [only, "--"] : ["--all"]), "--date-order", "--decorate=full", `-n${this.limit ?? LIMIT}`,
             `--format=%H${SEP}%P${SEP}%D${SEP}%s${SEP}%an${SEP}%ar`]),
           git(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]),
           git(["rev-list", "--left-right", "--count", "@{upstream}...HEAD"]),
           workCounts(root, on).catch(() => null),
         ]);
         if (key() !== next) return;
+        this.shownOnly = only;
         if (log.code !== 0) {
           // A repo with no commits yet has nothing to draw.
           this.root = root; this.on = on; this.rows = []; this.error = head.code !== 0 ? "No commits yet" : log.stderr.trim();
@@ -235,6 +280,7 @@ export default class GitTree extends View {
         this.lanes = layoutGraph(this.rows);
         markWork(this.rows);
         this.limited = this.rows.length - (this.rows[0]?.work ? 1 : 0) >= (this.limit ?? LIMIT);
+        this.findHits();
         if (this.selected && !this.rows.some(r => r.hash === this.selected)) { this.selected = null; this.detail = null; }
       } catch (e) { if (key() === next) this.error = String(e?.message ?? e); }
       finally { this.loading = false; cx.notify(); }
@@ -289,9 +335,10 @@ export default class GitTree extends View {
   unselect(cx) { this.selected = null; this.detail = null; cx.notify(); }
 
   // Keyboard: ↑/↓ (j/k) move, Home/End jump, Enter switches like a double-click,
-  // m opens the commit menu, Esc clears the selection.
+  // m opens the commit menu, / or ⌘F searches, n/N step through matches, Esc clears the selection.
   onKey(e, cx) {
-    const rows = this.rows;
+    const rows = this.rows, k = e.keystroke;
+    if ((k === "/" || k === "cmd-f") && this.root) { this.openSearch(cx); cx.stop_propagation(); return; }
     if (!rows.length || this.drag) return;
     const at = rows.findIndex(r => r.hash === this.selected);
     const go = (i) => {
@@ -303,8 +350,9 @@ export default class GitTree extends View {
       this.listScroll.scroll_to_item(i);
     };
     const page = Math.max(1, Math.floor((this.listScroll.viewport_size().height || 300) / Math.ceil((settings().font_size ?? 13) * 1.8)) - 1);
-    const k = e.keystroke;
-    if (k === "down" || k === "j") go(at < 0 ? 0 : at + 1);
+    if (k === "n" && this.query) this.nextHit(1, cx);
+    else if (k === "shift-n" && this.query) this.prevHit(cx);
+    else if (k === "down" || k === "j") go(at < 0 ? 0 : at + 1);
     else if (k === "up" || k === "k") go(at < 0 ? 0 : at - 1);
     else if (k === "pagedown") go(at + page);
     else if (k === "pageup") go(at - page);
@@ -382,8 +430,13 @@ export default class GitTree extends View {
     const locals = r.refs.filter(x => x.kind === "local" && !x.head);
     const picked = under?.kind === "local" ? locals.filter(x => x.name === under.name) : locals;
     const deletable = picked.map(x => ({ name: x.name, remote: this.remoteRefs?.has(`origin/${x.name}`) ? "origin" : null }));
+    // Branches this row can filter the graph to: the label right-clicked, else every branch label here.
+    const branches = r.refs.filter(x => (x.kind === "local" || x.kind === "remote") && !x.name.endsWith("/HEAD"));
+    const filterable = (under && branches.includes(under) ? [under] : branches).map(x => x.name);
     // Reset moves the current branch; a detached HEAD has none to name.
-    openCommitMenu(this.root, this.on, r, this.branch?.startsWith("detached") ? null : this.branch, deletable);
+    openCommitMenu(this.root, this.on, r, {
+      branch: this.branch?.startsWith("detached") ? null : this.branch, deletable, filterable, only: this.shownOnly,
+    });
   }
 
   // The label at x (script px from the row's left edge), laid out as row() draws them.
@@ -530,14 +583,17 @@ export default class GitTree extends View {
     const h = Math.ceil(size * 1.8);
     if (r.work) return this.workRow(r, i, t, h);
     const on = this.selected === r.hash, d = this.drag?.moving ? this.drag : null, over = d?.over === i;
+    // While searching, commits that don't match fade; the graph stays whole.
+    const faded = Boolean(this.query) && !matches(r, this.query);
     return h_flex().id(`g-${i}`).w_full().h(h).flex_none().pr(8).gap(GAP).items_center().cursor_pointer()
       .when(on && !over, e => e.bg(t.selected)).when(!d, e => e.hover(s => s.bg(t.hover)))
       .when(over, e => e.bg(t.accent + "33").border_1().border_color(t.accent))
       .child(this.graph(r.graph, r.head, t, h))
-      .child(div().flex_none().text_color(t.dim).child(r.short))
-      .children(r.refs.map(n => this.ref(n, t, d && i === d.from && n.kind === "local" && n.name === d.src)))
-      .child(div().flex_1().min_w(0).truncate().when(r.head, e => e.font_semibold()).child(r.subject))
-      .child(div().flex_none().text_size(11).text_color(t.dim).child(`${r.author} · ${r.when}`));
+      .child(h_flex().flex_1().min_w(0).gap(GAP).items_center().when(faded, e => e.opacity(0.35))
+        .child(div().flex_none().text_color(t.dim).child(r.short))
+        .children(r.refs.map(n => this.ref(n, t, d && i === d.from && n.kind === "local" && n.name === d.src)))
+        .child(div().flex_1().min_w(0).truncate().when(r.head, e => e.font_semibold()).child(r.subject))
+        .child(div().flex_none().text_size(11).text_color(t.dim).child(`${r.author} · ${r.when}`)));
   }
 
   // "Uncommitted changes" with how many files are added, modified and deleted.
@@ -555,9 +611,43 @@ export default class GitTree extends View {
       .child(div().flex_none().text_size(11).text_color(t.dim).child("open Changes →"));
   }
 
+  // Under the header: the search field with its match count, and the branch filter if one is set.
+  searchBar(t) {
+    const at = this.rows.findIndex(r => r.hash === this.selected), n = this.hits.indexOf(at);
+    const count = !this.query ? "" : this.hits.length ? `${n < 0 ? "–" : n + 1}/${this.hits.length}` : "no match";
+    return h_flex().h(34).flex_none().px(10).gap(8).items_center().border_b(1).border_color(t.border).text_size(12)
+      .when(Boolean(this.shownOnly), e => e.child(h_flex().id("git-tree-only").flex_none().h(22).px(7).gap(5).items_center().rounded(6)
+        .bg(t.accent + "22").text_color(t.accent).text_size(11).cursor_pointer().hover(s => s.bg(t.accent + "33"))
+        .on_click(() => setShared("git-tree.only", null))
+        .child(`only ${this.shownOnly}`).child(div().text_color(t.muted).child("×"))))
+      .when(Boolean(this.searching), e => e
+        .child(div().id("git-tree-query").flex_1().min_w(0).h(24).px(8).flex().items_center().rounded(6).border_1().border_color(t.accent)
+          // The field keeps its own presses: a press here must not start a drag or move focus to the list.
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_key_down((e, cx) => {
+            if (e.key === "escape") { this.closeSearch(cx); cx.stop_propagation(); }
+            else if (e.keystroke === "shift-enter") { this.prevHit(cx); cx.stop_propagation(); }
+            else if (e.key === "down") { this.nextHit(1, cx); cx.stop_propagation(); }
+            else if (e.key === "up") { this.prevHit(cx); cx.stop_propagation(); }
+          })
+          .child(Input.new(this.search).w_full().h_full().text_size(12).text_color(t.foreground)))
+        .child(div().flex_none().text_size(11).text_color(this.query && !this.hits.length ? t.ansi1 : t.dim).child(count)))
+      .when(!this.searching, e => e.child(div().flex_1()));
+  }
+
+  prevHit(cx) {
+    if (!this.hits.length) return;
+    const at = this.rows.findIndex(r => r.hash === this.selected);
+    const i = at < 0 ? this.hits[this.hits.length - 1] : [...this.hits].reverse().find(h => h < at) ?? this.hits[this.hits.length - 1];
+    this.pick(this.rows[i].hash, cx);
+    this.listScroll.scroll_to_item(i, "center");
+  }
+
   render(cx) {
     if (this.isMenu) return renderMenu(this, cx);
     if (key() !== this.key) this.refresh(cx);
+    // The commit menu set or cleared the branch filter: reload with it.
+    else if (this.root && !this.loading && this.only() !== this.shownOnly) { this.stamp = null; this.refresh(cx); }
     const t = theme(), size = settings().font_size ?? 13, rows = this.rows;
     const commits = rows.length - (rows[0]?.work ? 1 : 0);
     // Narrow panels drop the commit count so the branch name keeps its room.
@@ -573,8 +663,12 @@ export default class GitTree extends View {
           .child(this.remoteButton("fetch", "Fetch", 0, t))
           .child(this.remoteButton("pull", "Pull ↓", this.behind, t))
           .child(this.remoteButton("push", "Push ↑", this.ahead, t)))
+        .when(Boolean(this.root), e => e.child(div().id("git-tree-search").px(6).py(4).rounded(4).cursor_pointer().hover(s => s.bg(t.hover))
+          .on_click((_e, cx) => this.searching ? this.closeSearch(cx) : this.openSearch(cx))
+          .child(svg("mods/workspace-chrome/search.svg").size(13).text_color(this.searching ? t.accent : t.muted))))
         .child(div().id("git-tree-reload").px(6).rounded(4).text_size(12).text_color(t.muted).cursor_pointer().hover(s => s.bg(t.hover))
           .on_click((_e, cx) => { this.stamp = null; this.refresh(cx); }).child(this.loading ? "…" : "↻")))
+      .when(Boolean(this.searching || this.shownOnly), e => e.child(this.searchBar(t)))
       .child(div().id("git-tree-area").flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
         .track_focus(this.focus).on_key_down((e, cx) => this.onKey(e, cx))
         .on_mouse_down("left", (e, cx) => { this.focus.focus(); this.press(e, size, cx); })
