@@ -1,10 +1,12 @@
 import { View, div, PathBuilder } from "gpui-kit";
-import { v_flex, h_flex, Scrollbar, v_virtual_list, ScrollHandle } from "gpui-base";
+import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle } from "gpui-base";
 import { spaces, panes, focused, exec, notify, props, run, theme, settings, window } from "herdr";
-import { openCommitMenu, initMenu, renderMenu } from "./menu.js";
+import { openCommitMenu, openDropMenu, initMenu, renderMenu } from "./menu.js";
 
 // Row geometry, shared by drawing and by hit-testing a press (rows can't own handlers).
 const LANE_W = 14, GAP = 6, MONO = 0.6, LABEL_TEXT = 10, LABEL_PAD = 12;
+// Drag auto-scroll: the band at each edge of the list, and how often it scrolls.
+const EDGE = 28, EDGE_TICK = 70;
 const labelText = (ref) => ref.head && ref.kind === "local" ? `● ${ref.name}` : ref.name;
 const labelWidth = (ref) => LABEL_PAD + labelText(ref).length * LABEL_TEXT * MONO;
 
@@ -118,8 +120,8 @@ export default class GitTree extends View {
   init(_props, cx) {
     // Opened as its own popup menu, not the tree.
     if (props()?.menu) { this.isMenu = true; return initMenu(this, cx); }
-    this.rows = []; this.selected = null; this.detail = null; this.error = null; this.work = null;
-    this.xScroll = ScrollHandle.new();
+    this.rows = []; this.selected = null; this.detail = null; this.error = null; this.drag = null; this.work = null;
+    this.listScroll = VirtualListScrollHandle.new(); this.xScroll = ScrollHandle.new();
     this.refresh(cx);
     cx.timer.every(2000, cx => this.poll(cx));
   }
@@ -313,6 +315,93 @@ export default class GitTree extends View {
     return null;
   }
 
+  // Where a point in the list area lands: the row under it, and the branch label under it if any.
+  // `lx`/`ly` are script px against the list area; scroll offsets are too.
+  hit(lx, ly, size) {
+    const h = Math.ceil(size * 1.8);
+    const x = lx + (this.xScroll.offset().x ?? 0);
+    const y = ly + (this.listScroll.offset().y ?? 0);
+    const index = Math.floor(y / h), row = this.rows[index];
+    if (!row) return { index: -1, row: null, ref: null, x: lx, y: ly };
+    return { index, row, ref: this.labelAt(row, x, size), x: lx, y: ly };
+  }
+
+  // Event positions are window px; layout is script px.
+  local(e) { const z = settings().zoom ?? 1; return [e.local_position.x / z, e.local_position.y / z]; }
+
+  // A press on a local branch label may become a drag; a plain click still selects.
+  press(e, size, cx) {
+    if (e.click_count > 1) return;
+    const at = this.hit(...this.local(e), size);
+    if (at.ref?.kind !== "local") return;
+    this.drag = { src: at.ref.name, from: at.index, x0: at.x, y0: at.y, x: at.x, y: at.y, over: -1, moving: false };
+    cx.notify();
+  }
+
+  // The branch or commit a drop on this row means: a local branch, else a remote one, else the commit.
+  dropTarget(row, src) {
+    const local = row.refs.find(r => r.kind === "local" && r.name !== src);
+    if (local) return { ref: local.name, label: local.name };
+    const remote = row.refs.find(r => r.kind === "remote" && !r.name.endsWith("/HEAD"));
+    if (remote) return { ref: remote.name, label: remote.name };
+    return { ref: row.hash, label: row.short };
+  }
+
+  dragMove(e, size, cx) {
+    const d = this.drag;
+    if (!d) return;
+    if (e.pressed_button !== "left") { this.endDrag(); cx.notify(); return; } // Released outside the window.
+    [d.x, d.y] = this.local(e);
+    if (!d.moving && Math.hypot(d.x - d.x0, d.y - d.y0) < 5) return;
+    d.moving = true;
+    this.retarget(size);
+    // Near the top or bottom edge, keep scrolling while the pointer stays there.
+    if (this.edge() && !d.scroller) d.scroller = cx.timer.every(EDGE_TICK, cx => this.edgeScroll(size, cx));
+    cx.notify();
+  }
+
+  retarget(size) {
+    const d = this.drag, at = this.hit(d.x, d.y, size);
+    d.over = at.row && !at.row.work && at.index !== d.from && this.dropTarget(at.row, d.src).ref !== d.src ? at.index : -1;
+  }
+
+  // -1 above, +1 below, 0 inside; with how deep into the edge band the pointer is (0..1).
+  edge() {
+    const d = this.drag, height = this.listScroll.viewport_size().height;
+    if (!d?.moving || !height) return 0;
+    if (d.y < EDGE) return -Math.min(1, (EDGE - d.y) / EDGE);
+    if (d.y > height - EDGE) return Math.min(1, (d.y - (height - EDGE)) / EDGE);
+    return 0;
+  }
+
+  // The list scrolls by whole rows: deeper into the band (or past it) moves faster.
+  edgeScroll(size, cx) {
+    const d = this.drag, dir = this.edge();
+    if (!d?.moving || !dir) { d?.scroller?.cancel(); if (d) d.scroller = null; return; }
+    const h = Math.ceil(size * 1.8), off = this.listScroll.offset().y ?? 0;
+    const first = Math.floor(off / h), shown = Math.floor(this.listScroll.viewport_size().height / h);
+    const step = Math.max(1, Math.round(Math.abs(dir) * 3));
+    if (dir < 0) { if (first <= 0) return; this.listScroll.scroll_to_item(Math.max(0, first - step), "top"); }
+    else {
+      const last = first + shown;
+      if (last >= this.rows.length - 1) return;
+      this.listScroll.scroll_to_item(Math.min(this.rows.length - 1, last + step - 1));
+    }
+    // The rows moved under a still pointer: re-aim once the scroll has landed.
+    cx.timer.after(EDGE_TICK / 2, cx => { if (this.drag === d) { this.retarget(size); cx.notify(); } });
+    cx.notify();
+  }
+
+  endDrag() { this.drag?.scroller?.cancel(); this.drag = null; }
+
+  dragEnd(cx) {
+    const d = this.drag;
+    this.endDrag(); cx.notify();
+    if (!d?.moving || d.over < 0) return;
+    const row = this.rows[d.over];
+    if (row) openDropMenu(this.root, this.on, d.src, this.dropTarget(row, d.src));
+  }
+
   // Dots and curves, one stroked path per lane colour. Rows join seamlessly at their edges.
   graph(g, head, t, h, work) {
     const LW = LANE_W, x = k => k * LW + LW / 2 + 2, mid = h / 2, color = k => t[LANES[k % LANES.length]];
@@ -348,21 +437,23 @@ export default class GitTree extends View {
     return box.children(layers);
   }
 
-  ref(ref, t) {
+  ref(ref, t, dragging) {
     const color = ref.kind === "tag" ? t.ansi3 : ref.kind === "remote" ? t.ansi6 : ref.kind === "local" ? t.ansi2 : t.muted;
     return div().flex_none().px(5).rounded(4).border_1().border_color(color).text_color(color).text_size(LABEL_TEXT)
-      .when(Boolean(ref.head), e => e.bg(color + "26").font_semibold()).child(labelText(ref));
+      .when(Boolean(ref.head), e => e.bg(color + "26").font_semibold())
+      .when(dragging, e => e.opacity(0.4)).child(labelText(ref));
   }
 
   row(r, i, t, size) {
     const h = Math.ceil(size * 1.8);
     if (r.work) return this.workRow(r, i, t, h);
-    const on = this.selected === r.hash;
+    const on = this.selected === r.hash, d = this.drag?.moving ? this.drag : null, over = d?.over === i;
     return h_flex().id(`g-${i}`).w_full().h(h).flex_none().pr(8).gap(GAP).items_center().cursor_pointer()
-      .when(on, e => e.bg(t.selected)).hover(s => s.bg(t.hover))
+      .when(on && !over, e => e.bg(t.selected)).when(!d, e => e.hover(s => s.bg(t.hover)))
+      .when(over, e => e.bg(t.accent + "33").border_1().border_color(t.accent))
       .child(this.graph(r.graph, r.head, t, h))
       .child(div().flex_none().text_color(t.dim).child(r.short))
-      .children(r.refs.map(n => this.ref(n, t)))
+      .children(r.refs.map(n => this.ref(n, t, d && i === d.from && n.kind === "local" && n.name === d.src)))
       .child(div().flex_1().min_w(0).truncate().when(r.head, e => e.font_semibold()).child(r.subject))
       .child(div().flex_none().text_size(11).text_color(t.dim).child(`${r.author} · ${r.when}`));
   }
@@ -372,7 +463,7 @@ export default class GitTree extends View {
     const { added, modified, deleted } = r.counts;
     const chip = (n, sign, color) => div().flex_none().px(5).rounded(4).bg(color + "22").text_color(color).text_size(LABEL_TEXT).child(`${sign}${n}`);
     return h_flex().id(`g-${i}`).w_full().h(h).flex_none().pr(8).gap(GAP).items_center().cursor_pointer()
-      .hover(s => s.bg(t.hover))
+      .when(!this.drag?.moving, e => e.hover(s => s.bg(t.hover)))
       .child(this.graph(r.graph, false, t, h, true))
       .child(div().flex_none().italic().text_color(t.muted).child("Uncommitted changes"))
       .when(added > 0, e => e.child(chip(added, "+", t.ansi2)))
@@ -402,16 +493,25 @@ export default class GitTree extends View {
           .child(this.remoteButton("push", "Push ↑", this.ahead, t)))
         .child(div().id("git-tree-reload").px(6).rounded(4).text_size(12).text_color(t.muted).cursor_pointer().hover(s => s.bg(t.hover))
           .on_click((_e, cx) => { this.stamp = null; this.refresh(cx); }).child(this.loading ? "…" : "↻")))
-      .child(div().flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
+      .child(div().id("git-tree-area").flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
+        .on_mouse_down("left", (e, cx) => this.press(e, size, cx))
+        .when(Boolean(this.drag), e => e
+          .on_window_mouse_move((ev, cx) => this.dragMove(ev, size, cx))
+          .on_window_mouse_up("left", (_ev, cx) => this.dragEnd(cx)))
         .when(rows.length > 0, e => e
           .child(div().id("git-tree-x").size_full().overflow_x_scrollbar().track_scroll(this.xScroll)
             .child(div().w_full().min_w(520).h_full().child(v_virtual_list("git-tree-list", rows.length, Math.ceil(size * 1.8), i => String(i),
               range => rows.slice(range.start, range.end).map((r, j) => this.row(r, range.start + j, t, size)))
+              .track_scroll(this.listScroll)
               // Rows can't own handlers; the key is the row index.
-              .on_item_click((k, cx) => this.click(k, cx))
+              .on_item_click((k, cx) => { if (!this.drag?.moving) this.click(k, cx); })
               .on_item_secondary_click((k, e, cx) => this.menu(rows[Number(k)], e, cx))
               .size_full())))
           .child(Scrollbar.vertical("git-tree-list").viewport_from_layout().absolute().inset_0()))
+        // The dragged branch follows the pointer.
+        .when(Boolean(this.drag?.moving), e => e.child(div().absolute().left(this.drag.x + 12).top(this.drag.y - 10)
+          .px(6).py(1).rounded(4).bg(t.ansi2).text_color(t.background).text_size(LABEL_TEXT).font_semibold()
+          .child(this.drag.over >= 0 ? `${this.drag.src} → ${this.dropTarget(rows[this.drag.over], this.drag.src).label}` : this.drag.src)))
         .when(!rows.length, e => e.child(div().p(12).text_color(t.dim).child(this.error || (this.loading ? "Loading history…" : "No folder")))))
       .when(Boolean(this.selected), e => e.child(div().id("git-tree-detail").flex_none().max_h(260).border_t(1).border_color(t.border).overflow_y_scrollbar()
         .child(div().p(10).font_family(settings().font_family ?? "JetBrains Mono").text_size(11).text_color(t.muted).whitespace_normal()

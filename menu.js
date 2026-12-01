@@ -1,5 +1,5 @@
 // Git Tree's popups. The view opens itself as a popup with props
-// { menu: "commit", root, on, ... } and hands init and render here.
+// { menu: "commit" | "drop", root, on, ... } and hands init and render here.
 // ↑/↓ move, Enter runs, Esc closes. "Create branch here" turns the popup into a name field.
 
 import { div, svg } from "gpui-kit";
@@ -9,11 +9,23 @@ import { props, closeOverlay, openOverlay, exec, notify, theme } from "herdr";
 const ICON = "mods/workspace-chrome/git-branch.svg";
 const ABORT = {
   "cherry-pick": "git cherry-pick --continue, or git cherry-pick --abort",
+  rebase: "git rebase --continue, or git rebase --abort",
+  merge: "git commit, or git merge --abort",
   revert: "git revert --continue, or git revert --abort",
 };
 
 // Each item: a label and the git steps it runs, in order, stopping at the first failure.
 function items(p) {
+  if (p.menu === "drop") {
+    const { src, target } = p;
+    return [
+      { label: `Rebase ${src} on ${target.label}`, op: "rebase", done: `Rebased ${src} on ${target.label}`,
+        steps: [["rebase", target.ref, src]] },
+      // --no-edit: there is no terminal for git to open an editor in.
+      { label: `Merge ${target.label} into ${src}`, op: "merge", done: `Merged ${target.label} into ${src}`,
+        steps: [["switch", src], ["merge", "--no-edit", target.ref]] },
+    ];
+  }
   if (p.menu === "commit") {
     const on = p.branch ?? "HEAD", to = p.short;
     // A merge commit needs a mainline: its first parent, as GitKraken does.
@@ -57,6 +69,11 @@ function open(p) {
 /** The right-click menu for a commit row. */
 export function openCommitMenu(root, on, r, branch, deletable) {
   open({ menu: "commit", root, on, branch, deletable, hash: r.hash, short: r.short, subject: r.subject, head: r.head, merge: r.parents.length > 1 });
+}
+
+/** The menu after dropping branch `src` on `target` ({ ref, label }). */
+export function openDropMenu(root, on, src, target) {
+  open({ menu: "drop", root, on, src, target });
 }
 
 export function initMenu(v, cx) {
@@ -143,7 +160,7 @@ function renderName(v, t, p) {
 export function renderMenu(v, _cx) {
   const t = theme(), p = props() ?? {}, list = items(p);
   if (v.naming) return renderName(v, t, p);
-  const title = `${p.short} · ${p.subject ?? ""}`;
+  const title = p.menu === "drop" ? `${p.src} → ${p.target?.label}` : `${p.short} · ${p.subject ?? ""}`;
   return v_flex().id("git-tree-menu").track_focus(v.handle).w_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
     .on_key_down((e, cx) => {
       if (!list.length) return;
