@@ -3,10 +3,12 @@
 // ↑/↓ move, Enter runs, Esc closes. "Create branch here" turns the popup into a name field.
 
 import { div, svg } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input } from "gpui-base";
+import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { props, closeOverlay, openOverlay, exec, notify, theme, setShared } from "herdr";
 
 const ICON = "mods/workspace-chrome/git-branch.svg";
+// The tallest a menu gets; past it, its items scroll.
+const MENU_MAX = 560;
 const ABORT = {
   "cherry-pick": "git cherry-pick --continue, or git cherry-pick --abort",
   rebase: "git rebase --continue, or git rebase --abort",
@@ -63,6 +65,15 @@ function items(p) {
         steps: [["branch", "-d", b.name], ["push", b.remote, "--delete", b.name]],
         danger: true, unmerged: b.name, confirm: `Click again: delete ${b.remote}/${b.name} for everyone` });
     });
+    // A remote branch: check it out as a local branch tracking it, or delete it on the remote.
+    (p.remotes ?? []).forEach((b, n) => {
+      list.push(b.local
+        ? { label: `Switch to ${b.name}`, op: "checkout", done: `Switched to ${b.name}`, steps: [["switch", b.name]], separator: n === 0 }
+        : { label: `Checkout ${b.ref} as ${b.name}`, op: "checkout", done: `Switched to ${b.name}`, body: `Tracking ${b.ref}`,
+          steps: [["switch", "--track", "-c", b.name, b.ref]], separator: n === 0 });
+      list.push({ label: `Delete ${b.ref} on ${b.remote}`, op: "delete", done: `Deleted ${b.ref}`,
+        steps: [["push", b.remote, "--delete", b.name]], danger: true, confirm: `Click again: delete ${b.ref} for everyone` });
+    });
     return list;
   }
   return [];
@@ -70,12 +81,12 @@ function items(p) {
 
 function open(p) {
   const list = items(p), seps = list.filter(it => it.separator).length;
-  if (list.length) openOverlay({ mod: "git-tree", kind: "popup", width: 320, height: 34 + list.length * 31 + seps * 9, props: p });
+  if (list.length) openOverlay({ mod: "git-tree", kind: "popup", width: 340, height: Math.min(MENU_MAX, 34 + list.length * 31 + seps * 9), props: p });
 }
 
 /** The right-click menu for a commit row. */
-export function openCommitMenu(root, on, r, { branch, deletable, filterable, only }) {
-  open({ menu: "commit", root, on, branch, deletable, filterable, only,
+export function openCommitMenu(root, on, r, { branch, deletable, filterable, only, remotes }) {
+  open({ menu: "commit", root, on, branch, deletable, filterable, only, remotes,
     hash: r.hash, short: r.short, subject: r.subject, head: r.head, merge: r.parents.length > 1 });
 }
 
@@ -85,7 +96,7 @@ export function openDropMenu(root, on, src, target) {
 }
 
 export function initMenu(v, cx) {
-  v.at = 0; v.busy = null; v.confirming = -1;
+  v.at = 0; v.busy = null; v.confirming = -1; v.scroll = ScrollHandle.new();
   v.handle = cx.focus_handle();
   v.handle.focus();
 }
@@ -182,21 +193,22 @@ export function renderMenu(v, _cx) {
     .on_key_down((e, cx) => {
       if (!list.length) return;
       // Moving away disarms a pending hard reset.
-      if (e.key === "down") { v.at = (v.at + 1) % list.length; v.confirming = -1; v.force = null; }
-      else if (e.key === "up") { v.at = (v.at + list.length - 1) % list.length; v.confirming = -1; v.force = null; }
+      if (e.key === "down") { v.at = (v.at + 1) % list.length; v.confirming = -1; v.force = null; v.scroll.scroll_to_item(v.at); }
+      else if (e.key === "up") { v.at = (v.at + list.length - 1) % list.length; v.confirming = -1; v.force = null; v.scroll.scroll_to_item(v.at); }
       else if (e.key === "enter") choose(v, v.at, cx);
       else if (e.key === "escape") closeOverlay(p.overlay);
       else return;
       cx.notify();
     })
-    .child(div().px(8).pt(3).pb(5).text_size(11).text_color(t.dim).truncate().child(title))
-    .children(list.map((it, i) => v_flex()
+    .child(div().flex_none().px(8).pt(3).pb(5).text_size(11).text_color(t.dim).truncate().child(title))
+    // A long menu (many branches on one commit) scrolls; ↑/↓ keep the highlighted item shown.
+    .child(v_flex().id("git-tree-menu-items").max_h(MENU_MAX - 34).overflow_y_scrollbar().track_scroll(v.scroll).children(list.map((it, i) => v_flex()
       .when(Boolean(it.separator), el => el.child(div().mx(7).my(4).h(1).bg(t.border)))
-      .child(h_flex().id(`gm-${i}`).h(31).px(8).gap(9).rounded(7).items_center()
+      .child(h_flex().id(`gm-${i}`).h(31).flex_none().px(8).gap(9).rounded(7).items_center()
         .text_color(v.busy ? t.dim : it.danger ? t.ansi1 : t.foreground)
         .when(i === v.at, el => el.bg(v.confirming === i ? t.ansi1 + "33" : t.selected)).hover(s => s.bg(t.hover))
         .on_click((_e, cx) => choose(v, i, cx))
         .child(svg(ICON).size(14).flex_none().text_color(it.danger ? t.ansi1 : t.muted))
         .child(div().flex_1().min_w(0).truncate().when(v.confirming === i, el => el.font_semibold())
-          .child(v.busy === it.label ? `${it.label}…` : v.confirming === i ? (v.force?.confirm ?? it.confirm) : it.label)))));
+          .child(v.busy === it.label ? `${it.label}…` : v.confirming === i ? (v.force?.confirm ?? it.confirm) : it.label))))));
 }

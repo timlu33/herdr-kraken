@@ -297,8 +297,11 @@ export default class GitTree extends View {
         }
         this.root = root; this.on = on; this.error = null;
         this.stamp = `${refs.stdout}\n${head.stdout}`;
-        // Remote branches by short name ("origin/feature/x"), for offering to delete them too.
-        this.remoteRefs = new Set(refs.stdout.split("\n").map(l => l.split(" ")[0]).filter(n => n.startsWith("refs/remotes/")).map(n => n.slice(13)));
+        // Branches by short name: remote ones ("origin/feature/x") for offering to delete them too,
+        // local ones for telling whether a remote branch already has a local copy.
+        const names = refs.stdout.split("\n").map(l => l.split(" ")[0]);
+        this.remoteRefs = new Set(names.filter(n => n.startsWith("refs/remotes/")).map(n => n.slice(13)));
+        this.localRefs = new Set(names.filter(n => n.startsWith("refs/heads/")).map(n => n.slice(11)));
         this.branch = branch.stdout.trim() || `detached at ${head.stdout.trim().slice(0, 7)}`;
         this.detached = !branch.stdout.trim();
         // What Pull and Push would move: commits behind and ahead of the upstream.
@@ -467,12 +470,20 @@ export default class GitTree extends View {
     const locals = r.refs.filter(x => x.kind === "local" && !x.head);
     const picked = under?.kind === "local" ? locals.filter(x => x.name === under.name) : locals;
     const deletable = picked.map(x => ({ name: x.name, remote: this.remoteRefs?.has(`origin/${x.name}`) ? "origin" : null }));
+    // Remote branches to check out or delete: the label right-clicked, else every one here.
+    const remotes = r.refs.filter(x => x.kind === "remote" && !x.name.endsWith("/HEAD"));
+    const remotePicked = (under?.kind === "remote" ? remotes.filter(x => x.name === under.name) : under ? [] : remotes).map(x => {
+      const slash = x.name.indexOf("/"), remote = x.name.slice(0, slash), name = x.name.slice(slash + 1);
+      // A local branch of that name already exists: checking out the remote one would only switch to it.
+      return { ref: x.name, remote, name, local: this.localRefs?.has(name) ?? false };
+    });
     // Branches this row can filter the graph to: the label right-clicked, else every branch label here.
     const branches = r.refs.filter(x => (x.kind === "local" || x.kind === "remote") && !x.name.endsWith("/HEAD"));
     const filterable = (under && branches.includes(under) ? [under] : branches).map(x => x.name);
     // Reset moves the current branch; a detached HEAD has none to name.
     openCommitMenu(this.root, this.on, r, {
       branch: this.branch?.startsWith("detached") ? null : this.branch, deletable, filterable, only: this.shownOnly,
+      remotes: remotePicked,
     });
   }
 
