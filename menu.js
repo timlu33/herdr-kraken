@@ -30,11 +30,11 @@ function items(p) {
     const on = p.branch ?? "HEAD", to = p.short;
     // A merge commit needs a mainline: its first parent, as GitKraken does.
     const mainline = p.merge ? ["-m", "1"] : [];
-    const list = [];
-    if (!p.head) list.push({ label: "Cherry pick commit", op: "cherry-pick", done: `Cherry-picked ${p.short}`, body: p.subject,
+    const list = [{ label: "Copy commit SHA", op: "copy", copy: p.hash }];
+    if (!p.head) list.push({ label: "Cherry pick commit", op: "cherry-pick", done: `Cherry-picked ${p.short}`, body: p.subject, separator: true,
       steps: [["cherry-pick", ...mainline, p.hash]] });
     // --no-edit: there is no terminal for git to open an editor in.
-    list.push({ label: "Revert commit", op: "revert", done: `Reverted ${p.short}`, body: p.subject,
+    list.push({ label: "Revert commit", op: "revert", done: `Reverted ${p.short}`, body: p.subject, separator: Boolean(p.head),
       steps: [["revert", "--no-edit", ...mainline, p.hash]] });
     list.push({ label: "Create branch here", op: "branch", prompt: true, separator: !p.head });
     if (!p.head) list.push(
@@ -88,6 +88,11 @@ function choose(v, i, cx) {
   if (!it || v.busy) return;
   if (it.confirm && v.confirming !== i) { v.confirming = i; v.at = i; cx.notify(); return; }
   if (it.prompt) return askBranchName(v, cx);
+  if (it.copy) {
+    cx.write_to_clipboard(it.copy);
+    notify({ title: "Copied commit SHA", body: it.copy, level: "success", timeout: 2500 });
+    return closeOverlay(p.overlay);
+  }
   v.busy = it.label; v.force = null;
   cx.spawn(async (cx) => {
     try {
