@@ -40,6 +40,10 @@ function items(p) {
     list.push({ label: "Revert commit", op: "revert", done: `Reverted ${p.short}`, body: p.subject, separator: Boolean(p.head),
       steps: [["revert", "--no-edit", ...mainline, p.hash]] });
     list.push({ label: "Create branch here", op: "branch", prompt: true, separator: !p.head });
+    // Leaves every branch where it is; a later commit here belongs to no branch until one is made.
+    if (!p.head) list.push({ label: `Checkout ${p.short} (detached HEAD)`, op: "checkout", done: `HEAD is now at ${p.short}`,
+      body: "Detached: create a branch here before committing to keep your work.",
+      steps: [["switch", "--detach", p.hash]], confirm: `Click again: detach HEAD at ${p.short}` });
     if (!p.head) list.push(
       { label: `Reset ${on} to ${to} — soft`, op: "reset", done: `Reset ${on} to ${to} (soft)`,
         body: "Later commits' changes are kept, staged.", steps: [["reset", "--soft", p.hash]], separator: true },

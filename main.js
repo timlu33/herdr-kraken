@@ -440,7 +440,7 @@ export default class GitTree extends View {
       const current = r.refs.find(x => x.kind === "local" && x.head);
       notify(current
         ? { title: `Already on ${current.name}`, level: "info", timeout: 3000 }
-        : { title: "No branch on this commit", body: "Double-click a commit with a branch label to switch to it.", level: "info", timeout: 4000 });
+        : { title: "No branch on this commit", body: "Right-click it and choose Checkout (detached HEAD) to look at it, or Create branch here.", level: "info", timeout: 5000 });
       return;
     }
     if (this.switching) return;
