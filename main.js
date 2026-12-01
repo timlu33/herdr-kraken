@@ -1,6 +1,6 @@
 import { View, div, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list } from "gpui-base";
-import { spaces, panes, focused, exec, notify, props, theme, settings, window } from "herdr";
+import { spaces, panes, focused, exec, notify, props, run, theme, settings, window } from "herdr";
 import { openMenu, initMenu, renderMenu } from "./menu.js";
 
 // Reads write nothing under .git, so polling never wakes a watcher.
@@ -77,16 +77,48 @@ function layoutGraph(commits) {
   return width;
 }
 
+// Uncommitted files by kind, from `git status --porcelain -z`: added (new or untracked), deleted, modified.
+async function workCounts(root, on) {
+  const r = await exec("git", [...READ, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"], { cwd: root, on });
+  if (r.code !== 0) return null;
+  const c = { added: 0, modified: 0, deleted: 0 };
+  for (const e of r.stdout.split("\0")) {
+    if (!e) continue;
+    const xy = e.slice(0, 2);
+    if (xy === "??" || xy.includes("A")) c.added++;
+    else if (xy.includes("D")) c.deleted++;
+    else c.modified++;
+  }
+  return c;
+}
+
+// The uncommitted-changes node: a row above HEAD, joined to it by a dashed line.
+function withWork(commits, headHash, counts) {
+  if (!counts || !headHash || !(counts.added + counts.modified + counts.deleted)) return commits;
+  return [{ work: true, hash: "WORKTREE", short: "", parents: [headHash], refs: [], counts }, ...commits];
+}
+
+// Rows the dashed work line runs down, from the work row to HEAD. It stops early where
+// a real commit above HEAD joins the same lane: from there on the line is history.
+function markWork(rows) {
+  if (!rows[0]?.work) return;
+  const lane = rows[0].graph.out[0], head = rows[0].parents[0];
+  for (let i = 1; i < rows.length; i++) {
+    rows[i].graph.dashed = lane;
+    if (rows[i].hash === head || rows[i].graph.out.includes(lane)) break;
+  }
+}
+
 export default class GitTree extends View {
   init(_props, cx) {
     // Opened as its own right-click menu: a popup, not the tree.
     if (props()?.menu) { this.isMenu = true; return initMenu(this, cx); }
-    this.rows = []; this.selected = null; this.detail = null; this.error = null;
+    this.rows = []; this.selected = null; this.detail = null; this.error = null; this.work = null;
     this.refresh(cx);
     cx.timer.every(2000, cx => this.poll(cx));
   }
 
-  // Cheap check of every ref and HEAD; reload the log only when one moved.
+  // Cheap check of every ref, HEAD and the working tree; reload when one moved.
   poll(cx) {
     if (window()?.active === false || this.loading) return;
     if (key() !== this.key) return this.refresh(cx);
@@ -95,8 +127,10 @@ export default class GitTree extends View {
     cx.spawn(async cx => {
       const r = await exec("git", [...READ, "for-each-ref", "--format=%(refname) %(objectname)"], { cwd: root, on }).catch(() => null);
       const head = await exec("git", [...READ, "rev-parse", "HEAD"], { cwd: root, on }).catch(() => null);
+      const work = await workCounts(root, on).catch(() => null);
       const stamp = `${r?.stdout}\n${head?.stdout}`;
-      if (this.root === root && stamp !== this.stamp) this.refresh(cx);
+      if (this.root !== root) return;
+      if (stamp !== this.stamp || JSON.stringify(work) !== JSON.stringify(this.work)) this.refresh(cx);
     });
   }
 
@@ -111,12 +145,13 @@ export default class GitTree extends View {
         if (key() !== next) return;
         if (top.code !== 0) { this.root = null; this.rows = []; this.error = "Not a git repository"; return; }
         const root = top.stdout.trim(), git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
-        const [refs, head, branch, log] = await Promise.all([
+        const [refs, head, branch, log, work] = await Promise.all([
           git(["for-each-ref", "--format=%(refname) %(objectname)"]),
           git(["rev-parse", "HEAD"]),
           git(["branch", "--show-current"]),
           git(["log", "--all", "--date-order", "--decorate=full", `-n${LIMIT}`,
             `--format=%H${SEP}%P${SEP}%D${SEP}%s${SEP}%an${SEP}%ar`]),
+          workCounts(root, on).catch(() => null),
         ]);
         if (key() !== next) return;
         if (log.code !== 0) {
@@ -127,9 +162,11 @@ export default class GitTree extends View {
         this.root = root; this.on = on; this.error = null;
         this.stamp = `${refs.stdout}\n${head.stdout}`;
         this.branch = branch.stdout.trim() || `detached at ${head.stdout.trim().slice(0, 7)}`;
-        this.rows = log.stdout.replace(/\n$/, "").split("\n").filter(Boolean).map(parse);
+        this.work = work;
+        this.rows = withWork(log.stdout.replace(/\n$/, "").split("\n").filter(Boolean).map(parse), head.stdout.trim(), work);
         this.lanes = layoutGraph(this.rows);
-        this.limited = this.rows.length >= LIMIT;
+        markWork(this.rows);
+        this.limited = this.rows.length - (this.rows[0]?.work ? 1 : 0) >= LIMIT;
         if (this.selected && !this.rows.some(r => r.hash === this.selected)) { this.selected = null; this.detail = null; }
       } catch (e) { if (key() === next) this.error = String(e?.message ?? e); }
       finally { this.loading = false; cx.notify(); }
@@ -154,11 +191,18 @@ export default class GitTree extends View {
   click(k, cx) {
     const r = this.rows[Number(k)];
     if (!r) return;
+    if (r.work) return this.openChanges();
     const now = Date.now(), double = this.lastClick?.k === k && now - this.lastClick.at < 400;
     this.lastClick = double ? null : { k, at: now };
     if (!double) return this.pick(r.hash, cx);
     // The first click already selected it; keep it selected.
     this.switchTo(r, cx);
+  }
+
+  // The uncommitted node opens the Changes panel beside the tree.
+  openChanges() {
+    run("layout.select", { stack: "panel-body", child: "changes" });
+    run("layout.show", { id: "panel" });
   }
 
   switchTo(r, cx) {
@@ -186,29 +230,40 @@ export default class GitTree extends View {
 
   // Right-click: a menu of actions for that commit. HEAD itself has none yet.
   menu(r, cx) {
-    if (!r || !this.root) return;
+    if (!r || r.work || !this.root) return;
     if (this.selected !== r.hash) this.pick(r.hash, cx);
     openMenu(this.root, this.on, r);
   }
 
   // Dots and curves, one stroked path per lane colour. Rows join seamlessly at their edges.
-  graph(g, head, t, h) {
+  graph(g, head, t, h, work) {
     const LW = 14, x = k => k * LW + LW / 2 + 2, mid = h / 2, color = k => t[LANES[k % LANES.length]];
-    const paths = new Map();
-    const pen = k => { const c = color(k); if (!paths.has(c)) paths.set(c, PathBuilder.stroke(1.6)); return paths.get(c); };
+    const pens = new Map();
+    // A dashed pen for the line from the uncommitted node down to HEAD.
+    const pen = (k, dash) => {
+      const c = color(k), id = `${c}${dash ? "-" : ""}`;
+      if (!pens.has(id)) pens.set(id, [c, dash ? PathBuilder.stroke(1.6).dash_array([3, 3]) : PathBuilder.stroke(1.6)]);
+      return pens.get(id)[1];
+    };
     const curve = (b, x1, y1, x2, y2) => {
       b.move_to(x1, y1);
       if (x1 === x2) b.line_to(x2, y2);
       else b.cubic_bezier_to(x2, y2, x1, (y1 + y2) / 2, x2, (y1 + y2) / 2);
     };
-    for (const k of g.through) curve(pen(k), x(k), 0, x(k), h);
+    for (const k of g.through) curve(pen(k, g.dashed === k), x(k), 0, x(k), h);
     // A curve between two lanes belongs to the branch side (the outer lane), as in Git Graph.
-    for (const k of g.into) curve(pen(Math.max(k, g.col)), x(k), 0, x(g.col), mid);
-    for (const j of g.out) curve(pen(Math.max(j, g.col)), x(g.col), mid, x(j), h);
+    for (const k of g.into) curve(pen(Math.max(k, g.col), g.dashed === k), x(k), 0, x(g.col), mid);
+    for (const j of g.out) curve(pen(Math.max(j, g.col), work), x(g.col), mid, x(j), h);
     const w = globalThis.window, cx = x(g.col), r = head ? 4.5 : 4;
     const circle = b => b.move_to(cx - r, mid).arc_to(r, r, 0, false, true, cx + r, mid).arc_to(r, r, 0, false, true, cx - r, mid).close().build();
     const box = div().w(this.lanes * LW + 4).h(h).flex_none().relative();
-    const layers = [...paths].map(([c, b]) => w.paint_path(b.build(), c).absolute().inset_0());
+    const layers = [...pens.values()].map(([c, b]) => w.paint_path(b.build(), c).absolute().inset_0());
+    if (work) {
+      // Uncommitted: a dashed, hollow ring.
+      layers.push(w.paint_path(circle(PathBuilder.fill()), t.background).absolute().inset_0());
+      layers.push(w.paint_path(circle(PathBuilder.stroke(1.6).dash_array([2.5, 2])), color(g.col)).absolute().inset_0());
+      return box.children(layers);
+    }
     // HEAD is a hollow ring, every other commit a solid dot.
     layers.push(w.paint_path(circle(PathBuilder.fill()), head ? t.background : color(g.col)).absolute().inset_0());
     if (head) layers.push(w.paint_path(circle(PathBuilder.stroke(2.2)), color(g.col)).absolute().inset_0());
@@ -223,6 +278,7 @@ export default class GitTree extends View {
 
   row(r, i, t, size) {
     const h = Math.ceil(size * 1.8);
+    if (r.work) return this.workRow(r, i, t, h);
     const on = this.selected === r.hash;
     return h_flex().id(`g-${i}`).w_full().h(h).flex_none().pr(8).gap(6).items_center().cursor_pointer()
       .when(on, e => e.bg(t.selected)).hover(s => s.bg(t.hover))
@@ -233,11 +289,26 @@ export default class GitTree extends View {
       .child(div().flex_none().text_size(11).text_color(t.dim).child(`${r.author} · ${r.when}`));
   }
 
+  // "Uncommitted changes" with how many files are added, modified and deleted.
+  workRow(r, i, t, h) {
+    const { added, modified, deleted } = r.counts;
+    const chip = (n, sign, color) => div().flex_none().px(5).rounded(4).bg(color + "22").text_color(color).text_size(10).child(`${sign}${n}`);
+    return h_flex().id(`g-${i}`).w_full().h(h).flex_none().pr(8).gap(6).items_center().cursor_pointer()
+      .hover(s => s.bg(t.hover))
+      .child(this.graph(r.graph, false, t, h, true))
+      .child(div().flex_none().italic().text_color(t.muted).child("Uncommitted changes"))
+      .when(added > 0, e => e.child(chip(added, "+", t.ansi2)))
+      .when(modified > 0, e => e.child(chip(modified, "~", t.ansi3)))
+      .when(deleted > 0, e => e.child(chip(deleted, "−", t.ansi1)))
+      .child(div().flex_1())
+      .child(div().flex_none().text_size(11).text_color(t.dim).child("open Changes →"));
+  }
+
   render(cx) {
     if (this.isMenu) return renderMenu(this, cx);
     if (key() !== this.key) this.refresh(cx);
     const t = theme(), size = settings().font_size ?? 13, rows = this.rows;
-    const commits = rows.length;
+    const commits = rows.length - (rows[0]?.work ? 1 : 0);
     return v_flex().id("git-tree").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().font_semibold().child("Git Tree"))
