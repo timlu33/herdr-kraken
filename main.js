@@ -1,6 +1,6 @@
 import { View, div, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, TextView } from "gpui-base";
-import { spaces, panes, focused, exec, notify, props, run, theme, settings, window, checking, watchFolder } from "herdr";
+import { spaces, panes, focused, exec, notify, props, run, theme, settings, window, checking, watchFolder, nextCommand } from "herdr";
 import { openCommitMenu, openDropMenu, initMenu, renderMenu } from "./menu.js";
 
 // Row geometry, shared by drawing and by hit-testing a press (rows can't own handlers).
@@ -129,11 +129,13 @@ export default class GitTree extends View {
     // Opened as its own popup menu, not the tree.
     if (props()?.menu) { this.isMenu = true; return initMenu(this, cx); }
     this.rows = []; this.selected = null; this.detail = null; this.error = null; this.drag = null; this.work = null;
-    this.listScroll = VirtualListScrollHandle.new(); this.xScroll = ScrollHandle.new();
+    this.listScroll = VirtualListScrollHandle.new(); this.xScroll = ScrollHandle.new(); this.focus = cx.focus_handle();
     // A check only loads and draws the view: no git calls, no timer left behind.
     if (checking()) return;
     this.refresh(cx);
     cx.timer.every(2000, cx => this.poll(cx));
+    // pane.go hands this pane the keyboard (mod.json "focusable"); so does a popup closing over it.
+    cx.spawn(async cx => { for (;;) { if (await nextCommand() === "focus") { this.focus.focus(); cx.notify(); } } });
   }
 
   // Every 2s: refs and HEAD, which are cheap. `git status` walks the whole working tree,
@@ -277,8 +279,39 @@ export default class GitTree extends View {
       .when(count > 0 && !busy, e => e.child(div().px(4).rounded(4).bg(t.accent + "33").text_color(t.accent).text_size(10).child(String(count))));
   }
 
+  unselect(cx) { this.selected = null; this.detail = null; cx.notify(); }
+
+  // Keyboard: ↑/↓ (j/k) move, Home/End jump, Enter switches like a double-click,
+  // m opens the commit menu, Esc clears the selection.
+  onKey(e, cx) {
+    const rows = this.rows;
+    if (!rows.length || this.drag) return;
+    const at = rows.findIndex(r => r.hash === this.selected);
+    const go = (i) => {
+      i = Math.max(0, Math.min(rows.length - 1, i));
+      // The uncommitted node has no details; step over it.
+      if (rows[i].work) i = i === 0 && rows.length > 1 ? 1 : i;
+      if (rows[i].work) return;
+      this.pick(rows[i].hash, cx);
+      this.listScroll.scroll_to_item(i);
+    };
+    const page = Math.max(1, Math.floor((this.listScroll.viewport_size().height || 300) / Math.ceil((settings().font_size ?? 13) * 1.8)) - 1);
+    const k = e.keystroke;
+    if (k === "down" || k === "j") go(at < 0 ? 0 : at + 1);
+    else if (k === "up" || k === "k") go(at < 0 ? 0 : at - 1);
+    else if (k === "pagedown") go(at + page);
+    else if (k === "pageup") go(at - page);
+    else if (k === "home") go(0);
+    else if (k === "end") go(rows.length - 1);
+    else if (k === "enter" && at >= 0) this.switchTo(rows[at], cx);
+    else if ((k === "m" || k === "shift-f10") && at >= 0) this.menu(rows[at], null, cx);
+    else if (k === "escape" && at >= 0) this.unselect(cx);
+    else return;
+    cx.stop_propagation();
+  }
+
   pick(hash, cx) {
-    if (this.selected === hash) { this.selected = null; this.detail = null; cx.notify(); return; }
+    if (this.selected === hash) return;
     this.selected = hash; this.detail = null;
     const { root, on } = this;
     cx.spawn(async cx => {
@@ -298,7 +331,7 @@ export default class GitTree extends View {
     if (r.work) return this.openChanges();
     const now = Date.now(), double = this.lastClick?.k === k && now - this.lastClick.at < 400;
     this.lastClick = double ? null : { k, at: now };
-    if (!double) return this.pick(r.hash, cx);
+    if (!double) return this.selected === r.hash ? this.unselect(cx) : this.pick(r.hash, cx);
     // The first click already selected it; keep it selected.
     this.switchTo(r, cx);
   }
@@ -536,7 +569,8 @@ export default class GitTree extends View {
         .child(div().id("git-tree-reload").px(6).rounded(4).text_size(12).text_color(t.muted).cursor_pointer().hover(s => s.bg(t.hover))
           .on_click((_e, cx) => { this.stamp = null; this.refresh(cx); }).child(this.loading ? "…" : "↻")))
       .child(div().id("git-tree-area").flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
-        .on_mouse_down("left", (e, cx) => this.press(e, size, cx))
+        .track_focus(this.focus).on_key_down((e, cx) => this.onKey(e, cx))
+        .on_mouse_down("left", (e, cx) => { this.focus.focus(); this.press(e, size, cx); })
         .when(Boolean(this.drag), e => e
           .on_window_mouse_move((ev, cx) => this.dragMove(ev, size, cx))
           .on_window_mouse_up("left", (_ev, cx) => this.dragEnd(cx)))
