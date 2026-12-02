@@ -3,6 +3,7 @@ import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, Scr
 import { spaces, panes, focused, exec, notify, props, run, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared } from "herdr";
 import { openCommitMenu, openDropMenu, openStashMenu, initMenu, renderMenu } from "./menu.js";
 import { openDiff, initDiff, renderDiff } from "./diff.js";
+import { initRebase, renderRebase, closeRebase } from "./rebase.js";
 
 // Row geometry, shared by drawing and by hit-testing a press (rows can't own handlers).
 const LANE_W = 14, GAP = 6, MONO = 0.6, LABEL_TEXT = 10, LABEL_PAD = 12;
@@ -199,6 +200,7 @@ export default class GitTree extends View {
     // Opened as its own popup menu or diff window, not the tree.
     if (props()?.menu) { this.isMenu = true; return initMenu(this, cx); }
     if (props()?.diff) { this.isDiff = true; return initDiff(this, cx); }
+    if (props()?.rebase) { this.isRebase = true; return initRebase(this, cx); }
     this.rows = []; this.selected = null; this.detail = null; this.error = null; this.drag = null; this.work = null;
     this.listScroll = VirtualListScrollHandle.new(); this.xScroll = ScrollHandle.new(); this.focus = cx.focus_handle();
     this.query = ""; this.hits = [];
@@ -288,7 +290,10 @@ export default class GitTree extends View {
     });
   }
 
-  async close() { this.watching?.pending?.cancel(); this.watching = null; }
+  async close() {
+    if (this.isRebase) return closeRebase(this);
+    this.watching?.pending?.cancel(); this.watching = null;
+  }
 
   loadMore(cx) {
     if (this.loading || !this.limited) return;
@@ -564,10 +569,26 @@ export default class GitTree extends View {
     const remoteNames = [...new Set([...(this.remoteRefs ?? [])].map(n => n.slice(0, n.indexOf("/"))))];
     const remote = remoteNames.includes("origin") ? "origin" : remoteNames[0] ?? null;
     // Reset moves the current branch; a detached HEAD has none to name.
+    const branch = this.branch?.startsWith("detached") ? null : this.branch;
     openCommitMenu(this.root, this.on, r, {
-      branch: this.branch?.startsWith("detached") ? null : this.branch, deletable, filterable, only: this.shownOnly,
-      remotes: remotePicked, tags, remote,
+      branch, deletable, filterable, only: this.shownOnly, remotes: remotePicked, tags, remote,
+      // Interactive rebase rewrites the current branch after this commit: it needs a branch, an ancestor of HEAD, and no stopped operation.
+      rebase: Boolean(branch && !r.head && !this.op && this.isAncestor(r.hash)),
     });
+  }
+
+  // Whether commit `hash` is an ancestor of HEAD, as far as the loaded history shows.
+  isAncestor(hash) {
+    const byHash = new Map(this.rows.map(r => [r.hash, r]));
+    const seen = new Set(), stack = [this.headHash];
+    while (stack.length) {
+      const h = stack.pop();
+      if (h === hash) return true;
+      if (seen.has(h)) continue;
+      seen.add(h);
+      for (const p of byHash.get(h)?.parents ?? []) stack.push(p);
+    }
+    return false;
   }
 
   // The label at x (script px from the row's left edge), laid out as row() draws them.
@@ -830,6 +851,7 @@ export default class GitTree extends View {
   render(cx) {
     if (this.isMenu) return renderMenu(this, cx);
     if (this.isDiff) return renderDiff(this, cx);
+    if (this.isRebase) return renderRebase(this, cx);
     if (key() !== this.key) this.refresh(cx);
     // The commit menu set or cleared the branch filter: reload with it.
     else if (this.root && !this.loading && this.only() !== this.shownOnly) { this.stamp = null; this.refresh(cx); }

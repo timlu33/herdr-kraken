@@ -5,6 +5,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { props, closeOverlay, openOverlay, exec, notify, theme, setShared } from "herdr";
+import { openRebase } from "./rebase.js";
 
 const ICON = "mods/workspace-chrome/git-branch.svg";
 // The tallest a menu gets; past it, its items scroll.
@@ -56,6 +57,8 @@ function items(p) {
       steps: [["revert", "--no-edit", ...mainline, p.hash]] });
     list.push({ label: "Create branch here", op: "branch", prompt: "branch", separator: !p.head });
     list.push({ label: "Create tag here", op: "tag", prompt: "tag" });
+    // Rewrite the current branch's commits after this one: pick, reword, squash or drop each, in a window.
+    if (p.rebase) list.push({ label: `Interactive rebase ${on} onto ${p.short}…`, op: "rebase-i", separator: true });
     // Leaves every branch where it is; a later commit here belongs to no branch until one is made.
     if (!p.head) list.push({ label: `Checkout ${p.short} (detached HEAD)`, op: "checkout", done: `HEAD is now at ${p.short}`,
       body: "Detached: create a branch here before committing to keep your work.",
@@ -109,8 +112,8 @@ function open(p) {
 }
 
 /** The right-click menu for a commit row. */
-export function openCommitMenu(root, on, r, { branch, deletable, filterable, only, remotes, tags, remote }) {
-  open({ menu: "commit", root, on, branch, deletable, filterable, only, remotes, tags, remote,
+export function openCommitMenu(root, on, r, { branch, deletable, filterable, only, remotes, tags, remote, rebase }) {
+  open({ menu: "commit", root, on, branch, deletable, filterable, only, remotes, tags, remote, rebase,
     hash: r.hash, short: r.short, subject: r.subject, head: r.head, merge: r.parents.length > 1 });
 }
 
@@ -143,6 +146,10 @@ function choose(v, i, cx) {
   }
   if (it.op === "filter") {
     setShared("git-tree.only", it.filter ? { root: p.root, ref: it.filter } : null);
+    return closeOverlay(p.overlay);
+  }
+  if (it.op === "rebase-i") {
+    openRebase(p.root, p.on, { hash: p.hash, short: p.short, subject: p.subject }, p.branch);
     return closeOverlay(p.overlay);
   }
   v.busy = it.label; v.force = null;
