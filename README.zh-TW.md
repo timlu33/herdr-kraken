@@ -79,6 +79,7 @@ Commit：
 - Show only \<branch\> / Show all branches
 - Cherry pick（merge commit 自動加 `-m 1`）、Revert
 - Create branch here、Create tag here（在選單裡輸入名稱）
+- Interactive rebase \<branch\> onto \<sha\>…（見 [Interactive rebase](#interactive-rebase)）
 - Checkout \<sha\>（detached HEAD）
 - Reset 目前分支到這個 commit：soft、mixed、hard
 - 刪除本地分支（未合併時會再問一次改用 `-D`），或連同 origin 上的同名分支一起刪
@@ -107,6 +108,26 @@ merge、rebase、cherry-pick 或 revert 停在衝突時，標題下方會出現�
 - amend 前會再確認一次 HEAD。如果 HEAD 已經變了（例如在 terminal 裡又 commit 了），就不會 amend。
 - 其他 commit 不會顯示這個按鈕；merge、rebase、cherry-pick 或 revert 停在衝突時也不會顯示。
 - 如果這個 commit 已經在 upstream 上，完成提示會提醒你用 `--force-with-lease` push 才能取代遠端的版本。
+
+### Interactive rebase
+
+在 HEAD 以下的 commit 按右鍵，選 **Interactive rebase \<branch\> onto \<sha\>…**。視窗會列出它之後的每個 commit（新的在上），每列有一個動作下拉選單，預設是 Pick：
+
+| 動作 | 效果 |
+|---|---|
+| Pick | 保留這個 commit |
+| Reword | 保留並修改訊息，在該列下方的輸入框裡編輯 |
+| Squash | 合併進下面那個 commit，git 會保留兩者的訊息 |
+| Drop | 移除這個 commit，該列會加上刪除線 |
+
+**調整順序**：在每列動作選單以外的地方按住不放，稍等一下或一開始移動，該列就會被拿起來跟著游標走。拖曳時其他列會即時滑開讓位，畫面上的順序就是最後的結果。放開就保留；按 Esc 或在視窗外放開，所有列都回到原位。拖到列表上下邊緣會自動捲動。rebase 會照畫面上的順序重放 commit，最舊的在最下面。
+
+- **Start rebase** 依照你的選擇執行 `git rebase -i --autostash`，不會開編輯器。未提交的變更會先 stash，完成後還原。
+- 最舊的 commit 設成 Squash（下面沒有可以合併的 commit）、Reword 的訊息是空的，或範圍內有 merge commit 時，Start 不能按，並會顯示原因。
+- 有 commit 設成 Drop 時，Start 要點兩次。
+- rebase 停在衝突時，視窗會關閉，改由衝突提示列的 Continue / Abort 接手。
+- 如果其中有 commit 已經在 upstream 上，視窗和完成提示都會提醒你用 `--force-with-lease` push。
+- 只有在分支上（不是 detached HEAD）、該 commit 是已載入歷史裡 HEAD 的祖先，而且沒有停住的 merge、rebase、cherry-pick 或 revert 時，選單才會出現這個項目。
 
 ## 更新
 
@@ -148,6 +169,7 @@ herdr-app do tab.new --mod git-tree
 | `main.js` | 主 view：讀取 repo、排 lane、畫圖、搜尋、鍵盤、拖曳、Fetch/Pull/Push、衝突提示 |
 | `menu.js` | 右鍵選單與拖曳後的選單；以同一個 mod 的 popup 開啟（`props.menu`） |
 | `diff.js` | 單一檔案的 diff 視窗；以同一個 mod 的 window 開啟（`props.diff`） |
+| `rebase.js` | Interactive rebase 視窗；以同一個 mod 的 window 開啟（`props.rebase`） |
 | `mod.json` | 放置設定 |
 | `git-tree.svg` | 圖示 |
 | `screenshot/` | README 用的截圖與動態示範 |
@@ -156,6 +178,7 @@ herdr-app do tab.new --mod git-tree
 
 - 一次載入 500 筆 commit，可以用「Load 500 more」增加。基於未載入 commit 的 stash 不會畫出來。
 - diff 視窗最多顯示 5000 行，每行最多 2000 字元。
+- Interactive rebase 沒有 fixup 和 edit（停下來修改）動作；範圍內有 merge commit 時不能用。調換改到相同行的 commit 時，可能會停在衝突。
 - 右鍵在標籤上的判斷是用等寬字寬估算的（中日韓文字與 emoji 算兩格），字型差很多時可能對不準；這時選單會列出該列所有分支。
 - 「Open Changes」與點未提交節點，假設 layout 裡有 `panel` 區塊和放 Changes 的 `panel-body` stack（Herdr 預設的 main layout 是這樣）。
 - 選單與搜尋的圖示用的是 `mods/workspace-chrome/` 裡的 SVG，那是 shipped mod 的檔案。

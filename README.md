@@ -79,6 +79,7 @@ Commit:
 - Show only \<branch\> / Show all branches
 - Cherry pick (merge commits get `-m 1`), Revert
 - Create branch here, Create tag here (name typed in the menu)
+- Interactive rebase \<branch\> onto \<sha\>… (see [Interactive rebase](#interactive-rebase))
 - Checkout \<sha\> (detached HEAD)
 - Reset the current branch to this commit: soft, mixed, hard
 - Delete a local branch (asks again to use `-D` if unmerged), or delete it together with the same-named branch on origin
@@ -107,6 +108,26 @@ Select the HEAD commit and an edit button appears at the top right of its messag
 - Before amending, HEAD is checked again. If it moved (a commit made in a terminal meanwhile), nothing is amended.
 - The button is hidden on other commits and while a merge, rebase, cherry-pick or revert is stopped on conflicts.
 - If the commit was already on the upstream, the notice reminds you to push with `--force-with-lease` to replace it there.
+
+### Interactive rebase
+
+Right-click a commit below HEAD and choose **Interactive rebase \<branch\> onto \<sha\>…**. A window lists every commit after it, newest first, each with an action dropdown that starts on Pick:
+
+| Action | Effect |
+|---|---|
+| Pick | Keep the commit as it is |
+| Reword | Keep it and edit its message in the box under the row |
+| Squash | Meld it into the commit below; git keeps both messages |
+| Drop | Remove the commit; the row is struck through |
+
+**Reorder** commits by pressing and holding a row (anywhere outside its action menu): after a moment, or as soon as you move, the row lifts and follows the pointer. The other rows slide out of its way as you drag, so the list always shows the order you'll get. Release to keep it; Esc or releasing outside the window puts every row back. Near the top or bottom edge the list scrolls. The rebase replays the commits in the order shown, oldest at the bottom.
+
+- **Start rebase** runs `git rebase -i --autostash` with your choices, without opening an editor. Uncommitted changes are stashed first and restored after.
+- Start stays disabled, with the reason shown, while the oldest commit is set to Squash (nothing below it to meld into), a reworded message is empty, or the range contains a merge commit.
+- If any commit is set to Drop, Start needs a second click.
+- If the rebase stops on conflicts, the window closes and the conflict bar takes over with Continue and Abort.
+- If some of the commits are already on the upstream, the window and the success notice remind you to push with `--force-with-lease`.
+- The menu item appears only on a branch (not a detached HEAD), for a commit that is an ancestor of HEAD in the loaded history, and while no merge, rebase, cherry-pick or revert is stopped.
 
 ## Refreshing
 
@@ -148,6 +169,7 @@ Or add a block to your own layout (a clone of a shipped layout):
 | `main.js` | Main view: reads the repo, lays out lanes, draws the graph, search, keyboard, dragging, Fetch/Pull/Push, conflict bar |
 | `menu.js` | Context menu and drop menu; opened as a popup of the same mod (`props.menu`) |
 | `diff.js` | Single-file diff window; opened as a window of the same mod (`props.diff`) |
+| `rebase.js` | Interactive rebase window; opened as a window of the same mod (`props.rebase`) |
 | `mod.json` | Placement settings |
 | `git-tree.svg` | Icon |
 | `screenshot/` | Screenshots and demos for the README |
@@ -156,6 +178,7 @@ Or add a block to your own layout (a clone of a shipped layout):
 
 - Loads 500 commits at a time; "Load 500 more" adds more. Stashes based on unloaded commits are not drawn.
 - The diff window shows at most 5000 lines, 2000 characters per line.
+- Interactive rebase has no fixup or edit (stop to amend) action, and doesn't cover ranges with merge commits. Reordering commits that touch the same lines can stop on conflicts.
 - Right-click label hit-testing estimates monospace widths (CJK and emoji count as two cells). With very different fonts it may miss; the menu then lists all branches on the row.
 - "Open Changes" and clicking the uncommitted row assume the layout has a `panel` block and a `panel-body` stack holding Changes (as Herdr's default main layout does).
 - Menu and search icons use SVGs from `mods/workspace-chrome/`, a shipped mod.
