@@ -1,5 +1,5 @@
 import { View, div, svg, PathBuilder } from "gpui-kit";
-import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, TextView, InputState, Input } from "gpui-base";
+import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, TextView, InputState, Input, TextareaState, Textarea } from "gpui-base";
 import { spaces, panes, focused, exec, notify, props, run, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared } from "herdr";
 import { openCommitMenu, openDropMenu, openStashMenu, initMenu, renderMenu } from "./menu.js";
 import { openDiff, initDiff, renderDiff } from "./diff.js";
@@ -205,6 +205,8 @@ export default class GitTree extends View {
     this.search = InputState.new({ placeholder: "Search subject, author, hash, branch" });
     this.search.on("change", (_e, cx) => { this.setQuery(this.search.value(), cx); });
     this.search.on("submit", (_e, cx) => this.nextHit(1, cx));
+    // Editing HEAD's message for an amend; `this.editing` is the hash being edited.
+    this.editing = null; this.amendText = TextareaState.new({ rows: 6 }); this.amendText.set_auto_grow(3, 12);
     // A check only loads and draws the view: no git calls, no timer left behind.
     if (checking()) return;
     this.refresh(cx);
@@ -338,6 +340,8 @@ export default class GitTree extends View {
         this.remoteRefs = new Set(names.filter(n => n.startsWith("refs/remotes/")).map(n => n.slice(13)));
         this.localRefs = new Set(names.filter(n => n.startsWith("refs/heads/")).map(n => n.slice(11)));
         this.branch = branch.stdout.trim() || `detached at ${head.stdout.trim().slice(0, 7)}`;
+        this.headHash = head.stdout.trim();
+        if (this.editing && this.editing !== this.headHash) this.editing = null;
         this.detached = !branch.stdout.trim();
         // What Pull and Push would move: commits behind and ahead of the upstream.
         this.upstream = upstream.code === 0 ? upstream.stdout.trim() : null;
@@ -352,7 +356,7 @@ export default class GitTree extends View {
         this.stashLane = this.lanes > lanes ? lanes : -1;
         this.limited = commits.length - (commits[0]?.work ? 1 : 0) >= (this.limit ?? LIMIT);
         this.findHits();
-        if (this.selected && !this.rows.some(r => r.hash === this.selected)) { this.selected = null; this.detail = null; }
+        if (this.selected && !this.rows.some(r => r.hash === this.selected)) { this.selected = null; this.detail = null; this.editing = null; }
       } catch (e) { if (key() === next) this.error = String(e?.message ?? e); }
       finally { this.loading = false; cx.notify(); }
     });
@@ -403,7 +407,41 @@ export default class GitTree extends View {
       .when(count > 0 && !busy, e => e.child(div().px(4).rounded(4).bg(t.accent + "33").text_color(t.accent).text_size(10).child(String(count))));
   }
 
-  unselect(cx) { this.selected = null; this.detail = null; cx.notify(); }
+  unselect(cx) { this.selected = null; this.detail = null; this.editing = null; cx.notify(); }
+
+  // Amend works on HEAD only, and not while a merge, rebase, cherry-pick or revert is stopped.
+  canAmend() { return Boolean(this.selected && this.selected === this.headHash && this.message != null && !this.op); }
+
+  startAmend(cx) {
+    if (!this.canAmend()) return;
+    this.editing = this.selected; this.amendText.set_value(this.message); this.amendText.focus(); cx.notify();
+  }
+  cancelAmend(cx) { this.editing = null; this.amendText.blur(); this.focus.focus(); cx.notify(); }
+
+  // `--only` with no paths rewrites the message alone: anything staged stays staged.
+  saveAmend(cx) {
+    const hash = this.editing, msg = this.amendText.value().trim();
+    if (!hash || this.amending) return;
+    if (!msg) { notify({ title: "The commit message can't be empty", level: "info", timeout: 3000 }); return; }
+    if (msg === this.message.trim()) return this.cancelAmend(cx);
+    const { root, on } = this, pushed = this.upstream && this.ahead === 0;
+    this.amending = true; cx.notify();
+    cx.spawn(async cx => {
+      try {
+        // HEAD may have moved since the edit began (a commit made in a terminal): don't amend another commit.
+        const head = await exec("git", [...READ, "rev-parse", "HEAD"], { cwd: root, on });
+        if (head.stdout.trim() !== hash) throw new Error("HEAD moved since you started editing. Select the new HEAD and try again.");
+        const r = await exec("env", ["GIT_EDITOR=true", "git", "commit", "--amend", "--only", "--allow-empty", "-m", msg], { cwd: root, on, timeout: 60000 });
+        if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n").slice(-6).join("\n"));
+        const now = (await exec("git", [...READ, "rev-parse", "HEAD"], { cwd: root, on })).stdout.trim();
+        notify({ title: "Commit message amended", body: pushed ? `It was already on ${this.upstream}: push with --force-with-lease to replace it there.` : undefined, level: "success", timeout: pushed ? 8000 : 3000 });
+        this.editing = null; this.amendText.blur(); this.focus.focus();
+        if (this.selected === hash) { this.selected = null; this.pick(now, cx); }
+      } catch (e) {
+        notify({ title: "Amend failed", body: String(e?.message ?? e), level: "error", timeout: 10000 });
+      } finally { this.amending = false; this.stamp = null; this.refresh(cx); }
+    });
+  }
 
   // Keyboard: ↑/↓ (j/k) move, Home/End jump, Enter switches like a double-click,
   // m opens the commit menu, / or ⌘F searches, n/N step through matches, Esc clears the selection.
@@ -438,7 +476,7 @@ export default class GitTree extends View {
 
   pick(hash, cx) {
     if (this.selected === hash) return;
-    this.selected = hash; this.detail = null; this.files = null;
+    this.selected = hash; this.detail = null; this.files = null; this.message = null; this.editing = null;
     const { root, on } = this;
     cx.spawn(async cx => {
       const r = await exec("git", [...READ, "show", "--no-patch", "--format=%H%n%an <%ae>%n%ad%n%n%B", hash], { cwd: root, on }).catch(e => ({ code: 1, stderr: String(e) }));
@@ -446,6 +484,8 @@ export default class GitTree extends View {
       const files = await exec("git", [...READ, "show", "--numstat", "-z", "--no-renames", "--diff-merges=first-parent", "--format=", hash], { cwd: root, on }).catch(() => null);
       if (this.selected !== hash) return;
       this.detail = r.code === 0 ? r.stdout.trimEnd() : r.stderr.trim();
+      // The message alone, after the hash, author, date and blank line.
+      this.message = r.code === 0 ? r.stdout.split("\n").slice(4).join("\n").trimEnd() : null;
       this.files = files?.code === 0 ? parseNumstat(files.stdout) : [];
       cx.notify();
     });
@@ -846,12 +886,39 @@ export default class GitTree extends View {
       // A capped overflow_y_scrollbar() measures its content at the cap and never scrolls, so each area
       // is overflow_y_scroll() with its bar placed over it.
       .when(Boolean(this.selected), e => e.child(v_flex().id("git-tree-detail").flex_none().border_t(1).border_color(t.border)
-        .child(this.scrollArea("git-tree-detail-msg", this.files?.length ? 140 : 300,
-          div().p(10).font_family(settings().font_family ?? "JetBrains Mono").text_size(11).text_color(t.muted)
-            // A fenced block keeps the message verbatim; its fence outruns any backticks in it.
-            .child(TextView.markdown(`git-tree-detail-${this.selected}`, fence(this.detail ?? "Loading…")).selectable(true))))
+        .child(this.editing ? this.amendEditor(t) : div().relative().flex_none()
+          .child(this.scrollArea("git-tree-detail-msg", this.files?.length ? 140 : 300,
+            div().p(10).font_family(settings().font_family ?? "JetBrains Mono").text_size(11).text_color(t.muted)
+              // A fenced block keeps the message verbatim; its fence outruns any backticks in it.
+              .child(TextView.markdown(`git-tree-detail-${this.selected}`, fence(this.detail ?? "Loading…")).selectable(true))))
+          .when(this.canAmend(), e => e.child(div().id("git-tree-amend").absolute().top(6).right(12).p(4).rounded(5)
+            .bg(t.background).border_1().border_color(t.border).cursor_pointer().hover(s => s.bg(t.hover))
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .on_click((_e, cx) => this.startAmend(cx))
+            .child(svg("mods/workspace-chrome/square-pen.svg").size(13).text_color(t.muted)))))
         .when(Boolean(this.files?.length), e => e.child(div().flex_none().border_t(1).border_color(t.border).pt(4)
           .child(this.scrollArea("git-tree-detail-files", 160, this.fileList(t)))))));
+  }
+
+  // HEAD's message as an editable field; ⌘Enter amends, Esc cancels.
+  amendEditor(t) {
+    const button = (id, label, primary, action) => div().id(id).px(9).py(3).rounded(5).text_size(11).cursor_pointer()
+      .when(primary, e => e.bg(this.amending ? t.dim : t.solid).text_color(t.solid_foreground))
+      .when(!primary, e => e.border_1().border_color(t.border).text_color(t.foreground).hover(s => s.bg(t.hover)))
+      .on_click((_e, cx) => action(cx)).child(label);
+    return v_flex().id("git-tree-amend-edit").flex_none().p(10).gap(8)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_key_down((e, cx) => {
+        if (e.key === "escape") { this.cancelAmend(cx); cx.stop_propagation(); }
+        else if (e.keystroke === "cmd-enter" || e.keystroke === "ctrl-enter") { this.saveAmend(cx); cx.stop_propagation(); }
+      })
+      .child(div().text_size(11).text_color(t.muted).child(`Amend ${this.editing.slice(0, 7)}: edit the message`))
+      .child(div().rounded(6).border_1().border_color(t.accent).px(8).py(6)
+        .child(Textarea.new(this.amendText).w_full().font_family(settings().font_family ?? "JetBrains Mono").text_size(12).text_color(t.foreground)))
+      .child(h_flex().gap(6).justify_end()
+        .child(div().flex_1().text_size(10.5).text_color(t.dim).child("⌘Enter to amend · Esc to cancel"))
+        .child(button("git-tree-amend-cancel", "Cancel", false, cx => this.cancelAmend(cx)))
+        .child(button("git-tree-amend-save", this.amending ? "Amending…" : "Amend", true, cx => this.saveAmend(cx))));
   }
 
   // A vertical scroll area at most `max` px tall, sized to its content below that.

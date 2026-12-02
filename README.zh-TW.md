@@ -45,6 +45,7 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 |---|---|
 | 單擊一列 | 選取並在下方顯示細節（hash、作者、日期、訊息，可選取複製）與變更檔案清單；再點一次收起 |
 | 點細節裡的檔名 | 在可拖曳的視窗裡打開該檔在這個 commit 的 diff（merge commit 對第一個 parent） |
+| HEAD 訊息右上角的編輯按鈕 | 修改訊息並 amend（見[修改 commit 訊息](#修改-commit-訊息)） |
 | 雙擊一列 | `git switch` 到該列的本地分支；只有遠端分支時建立追蹤它的本地分支 |
 | 右鍵一列 | 開啟該 commit（或 stash）的選單；右鍵在某個標籤上時，選單只針對那個標籤 |
 | 拖曳本地分支標籤到另一列 | 跳出選單，選擇 rebase 到目標或把目標 merge 進來 |
@@ -95,6 +96,17 @@ merge、rebase、cherry-pick 或 revert 停在衝突時，標題下方會出現�
 - **Open Changes**：打開 Changes 面板處理衝突。
 - **Continue**：所有衝突都解決並 stage 後才能按；沿用 git 準備好的訊息，不會開編輯器。merge 用 `git commit --no-edit` 完成。
 - **Abort**：隨時可以放棄這次操作。
+
+### 修改 commit 訊息
+
+選取 HEAD commit 時，訊息右上角會出現編輯按鈕，點了就可以直接修改訊息：
+
+- ⌘Enter 或 **Amend** 儲存，Esc 或 **Cancel** 放棄修改。
+- 執行的是 `git commit --amend --only -m <訊息>`，只改訊息：已經 stage 的檔案維持 stage，不會被加進這個 commit。
+- 空白訊息不會儲存；訊息沒變時只會關閉編輯。
+- amend 前會再確認一次 HEAD。如果 HEAD 已經變了（例如在 terminal 裡又 commit 了），就不會 amend。
+- 其他 commit 不會顯示這個按鈕；merge、rebase、cherry-pick 或 revert 停在衝突時也不會顯示。
+- 如果這個 commit 已經在 upstream 上，完成提示會提醒你用 `--force-with-lease` push 才能取代遠端的版本。
 
 ## 更新
 

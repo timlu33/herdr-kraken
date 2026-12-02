@@ -45,6 +45,7 @@ The screenshots use a demo repo (`acme-api`; authors and content are fictional).
 |---|---|
 | Click a row | Select it and show details below (hash, author, date, message, selectable) and the changed files; click again to collapse |
 | Click a file name in details | Open that file's diff for this commit in a draggable window (merge commits diff against the first parent) |
+| Edit button on HEAD's message | Edit the message and amend it (see [Amending the message](#amending-the-message)) |
 | Double-click a row | `git switch` to the row's local branch; if only a remote branch exists, create a local branch tracking it |
 | Right-click a row | Open the menu for that commit (or stash); on a label, the menu targets only that label |
 | Drag a local branch label onto another row | Choose to rebase onto the target or merge the target in |
@@ -95,6 +96,17 @@ When a merge, rebase, cherry-pick or revert stops on conflicts, a bar under the 
 - **Open Changes**: opens the Changes panel to resolve them.
 - **Continue**: enabled once all conflicts are resolved and staged; uses the message git prepared, without an editor. Merges finish with `git commit --no-edit`.
 - **Abort**: abandons the operation at any time.
+
+### Amending the message
+
+Select the HEAD commit and an edit button appears at the top right of its message. Click it to edit the message in place:
+
+- ⌘Enter or **Amend** saves, Esc or **Cancel** leaves the message as it was.
+- It runs `git commit --amend --only -m <message>`, which changes the message alone: files you have staged stay staged and are not added to the commit.
+- An empty message is refused, and an unchanged one just closes the editor.
+- Before amending, HEAD is checked again. If it moved (a commit made in a terminal meanwhile), nothing is amended.
+- The button is hidden on other commits and while a merge, rebase, cherry-pick or revert is stopped on conflicts.
+- If the commit was already on the upstream, the notice reminds you to push with `--force-with-lease` to replace it there.
 
 ## Refreshing
 
