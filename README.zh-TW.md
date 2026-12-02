@@ -1,0 +1,159 @@
+# herdr-kraken
+
+[English](README.md) | 中文
+
+Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git Graph。它會把目前聚焦 pane 所在 repo 的 commit 歷史畫成分支圖，可以看 commit 細節與每個檔案的 diff、切換分支、Fetch/Pull/Push，並從右鍵選單或拖曳分支做 cherry-pick、revert、reset、rebase、merge、分支與 tag 管理和 stash 操作。
+
+![herdr-kraken 分支圖：分支、tag、遠端分支、stash 與未提交的變更](screenshot/overview.png)
+
+截圖用的是一個示範 repo（`acme-api`，作者與內容都是虛構的）。
+
+## 圖
+
+- **分支圖**：讀取 `git log --all --date-order` 的最新 500 筆 commit，依 lane 排出分支線與合併曲線，lane 顏色取自主題的 ANSI 色。HEAD 畫成空心圓環，其他 commit 畫成實心圓點。
+- **Ref 標籤**：本地分支是綠色，遠端分支是青色，tag 是黃色。目前所在的分支會加粗並標上 `●`。
+- **未提交的變更**：工作目錄有變更時，HEAD 上方多一列虛線節點「Uncommitted changes」，標出新增 `+`、修改 `~`、刪除 `−` 與衝突 `!` 的檔案數。點它會打開 Changes 面板。
+- **Stash**：每個 stash 畫成空心方塊，放在它所基於的 commit 上方，用右側一條虛線 lane 接回那個 commit。
+- **載入更多**：歷史超過目前上限時，列表下方會出現一條「Load 500 more」，點了再多載 500 筆。
+
+## 截圖
+
+| | |
+|---|---|
+| ![點一列看 commit 細節與變更檔案](screenshot/details.png) | ![點檔名在視窗裡看 diff](screenshot/diff.png) |
+| 點一列：commit 細節（可選取複製）與變更檔案 | 點檔名：在可拖曳的視窗裡看這個檔案的 diff |
+| ![commit 的右鍵選單](screenshot/menu-commit.png) | ![stash 的右鍵選單](screenshot/menu-stash.png) |
+| commit 的右鍵選單 | stash 的右鍵選單：Apply、Pop、Drop |
+| ![右鍵在遠端分支標籤上](screenshot/menu-remote.png) | ![右鍵在 tag 標籤上](screenshot/menu-tag.png) |
+| 右鍵在遠端分支標籤上：checkout 成本地分支或刪除遠端分支 | 右鍵在 tag 上：推送或刪除 |
+| ![搜尋](screenshot/search.png) | ![只顯示一個分支](screenshot/filter.png) |
+| 搜尋：不符合的 commit 變淡 | 只顯示 `feature/auth` 的歷史 |
+| ![拖曳分支](screenshot/drag.png) | ![拖曳後的選單](screenshot/drop-menu.png) |
+| 把 `feature/search` 拖到另一個 commit 上 | 放開後選擇 rebase 或 merge |
+| ![衝突提示列](screenshot/conflict.png) | |
+| merge 停在衝突：提示列與 Continue / Abort | |
+
+### 動態示範
+
+| 鍵盤移動 | 搜尋 | 拖曳 rebase / merge |
+|---|---|---|
+| ![用 ↑↓ 移動選取](screenshot/keyboard.gif) | ![邊打字邊找](screenshot/search.gif) | ![拖曳分支後跳出選單](screenshot/dragdrop.gif) |
+
+## 操作
+
+| 操作 | 效果 |
+|---|---|
+| 單擊一列 | 選取並在下方顯示細節（hash、作者、日期、訊息，可選取複製）與變更檔案清單；再點一次收起 |
+| 點細節裡的檔名 | 在可拖曳的視窗裡打開該檔在這個 commit 的 diff（merge commit 對第一個 parent） |
+| 雙擊一列 | `git switch` 到該列的本地分支；只有遠端分支時建立追蹤它的本地分支 |
+| 右鍵一列 | 開啟該 commit（或 stash）的選單；右鍵在某個標籤上時，選單只針對那個標籤 |
+| 拖曳本地分支標籤到另一列 | 跳出選單，選擇 rebase 到目標或把目標 merge 進來 |
+| 標題列 Fetch / Pull ↓ / Push ↑ | `fetch --all --prune`、`pull --ff-only`、`push`（沒有 upstream 時會設定）；按鈕上的數字是落後與超前 upstream 的 commit 數 |
+| 標題列放大鏡、`/` 或 ⌘F | 打開搜尋列 |
+
+### 鍵盤
+
+點一下列表（或用 `pane.go` 移到它）後可以用鍵盤：
+
+| 鍵 | 效果 |
+|---|---|
+| ↑ ↓ / `k` `j` | 上下移動選取 |
+| PageUp / PageDown、Home / End | 跳頁、跳到頭尾 |
+| Enter | 切換到選取列的分支（同雙擊） |
+| `m` / Shift-F10 | 開啟選取列的右鍵選單 |
+| `/`、⌘F | 搜尋 |
+| `n` / `N` | 下一個／上一個搜尋結果 |
+| Esc | 取消選取 |
+
+### 搜尋與篩選
+
+- 搜尋比對訊息、作者、hash 開頭與標籤名稱；不符合的 commit 會變淡，打字時自動跳到第一筆。Enter/↓ 下一筆，Shift-Enter/↑ 上一筆，Esc 關閉。
+- 右鍵選單的「Show only \<branch\>」會只顯示那個分支的歷史；標題下方的 chip 可以取消。
+
+### 右鍵選單
+
+Commit：
+
+- Copy commit SHA
+- Show only \<branch\> / Show all branches
+- Cherry pick（merge commit 自動加 `-m 1`）、Revert
+- Create branch here、Create tag here（在選單裡輸入名稱）
+- Checkout \<sha\>（detached HEAD）
+- Reset 目前分支到這個 commit：soft、mixed、hard
+- 刪除本地分支（未合併時會再問一次改用 `-D`），或連同 origin 上的同名分支一起刪
+- 遠端分支：checkout 成追蹤它的本地分支（已有同名本地分支時改成切過去），或刪除遠端上的分支
+- Tag：推到 origin（沒有 origin 時用第一個 remote）、刪除本地 tag、連同遠端一起刪
+
+Stash：Apply、Pop、Copy stash SHA、Drop。
+
+選單裡可以用 ↑/↓ 移動、Enter 執行、Esc 關閉。會丟失資料或影響別人的動作（hard reset、detached checkout、刪除遠端分支或 tag、drop stash）要點兩次才會執行。
+
+### 衝突
+
+merge、rebase、cherry-pick 或 revert 停在衝突時，標題下方會出現一條提示，寫出是哪種操作、還有幾個衝突檔案：
+
+- **Open Changes**：打開 Changes 面板處理衝突。
+- **Continue**：所有衝突都解決並 stage 後才能按；沿用 git 準備好的訊息，不會開編輯器。merge 用 `git commit --no-edit` 完成。
+- **Abort**：隨時可以放棄這次操作。
+
+## 更新
+
+- repo 取自聚焦 pane 的 cwd，取不到時改用 space 的 folder。遠端 machine 上的 space 也可以用，git 指令會在那台機器上執行。
+- 視窗在前景時每 2 秒檢查 refs 和 HEAD，有變動才重新載入 log。`git status` 只在 `watchFolder` 看到檔案變動後才跑，另外每 30 秒保底一次；遠端 repo 無法監看，改成每 6 秒一次。
+- 所有讀取都加上 `--no-optional-locks`，不會寫入 `.git`。會連到遠端的 git 指令設定 `GIT_TERMINAL_PROMPT=0`，需要帳密時直接失敗，不會卡住。
+- 標題列的 `↻` 可以手動重新整理。
+
+## 安裝
+
+mod 內部以 `git-tree` 這個名稱開啟自己的選單與 diff 視窗，所以資料夾必須叫 `git-tree`：
+
+```sh
+git clone https://github.com/timlu33/herdr-kraken.git ~/.config/herdr-app/mods/git-tree
+```
+
+## 開啟
+
+`mod.json` 是 `{ "place": "none", "focusable": true }`，所以 Herdr 不會自動把它放進 layout，需要自己開：
+
+```sh
+# 當成 pane 開在目前 pane 右邊
+herdr-app do pane.split --direction right --mod git-tree
+
+# 或開成一個新 tab
+herdr-app do tab.new --mod git-tree
+```
+
+也可以在自己的 layout（從 shipped layout clone 出來的那份）加一個 block：
+
+```json
+{ "id": "git-tree", "type": "block", "content": { "mod": "git-tree" } }
+```
+
+## 檔案
+
+| 檔案 | 用途 |
+|---|---|
+| `main.js` | 主 view：讀取 repo、排 lane、畫圖、搜尋、鍵盤、拖曳、Fetch/Pull/Push、衝突提示 |
+| `menu.js` | 右鍵選單與拖曳後的選單；以同一個 mod 的 popup 開啟（`props.menu`） |
+| `diff.js` | 單一檔案的 diff 視窗；以同一個 mod 的 window 開啟（`props.diff`） |
+| `mod.json` | 放置設定 |
+| `git-tree.svg` | 圖示 |
+| `screenshot/` | README 用的截圖與動態示範 |
+
+## 限制
+
+- 一次載入 500 筆 commit，可以用「Load 500 more」增加。基於未載入 commit 的 stash 不會畫出來。
+- diff 視窗最多顯示 5000 行，每行最多 2000 字元。
+- 右鍵在標籤上的判斷是用等寬字寬估算的（中日韓文字與 emoji 算兩格），字型差很多時可能對不準；這時選單會列出該列所有分支。
+- 「Open Changes」與點未提交節點，假設 layout 裡有 `panel` 區塊和放 Changes 的 `panel-body` stack（Herdr 預設的 main layout 是這樣）。
+- 選單與搜尋的圖示用的是 `mods/workspace-chrome/` 裡的 SVG，那是 shipped mod 的檔案。
+
+## 檢查
+
+```sh
+herdr-app check ~/.config/herdr-app/mods/git-tree
+```
+
+## 授權
+
+[MIT](LICENSE)
