@@ -506,7 +506,8 @@ export default class GitTree extends View {
     const size = settings().font_size ?? 13, z = settings().zoom ?? 1;
     const under = e?.local_position ? this.labelAt(r, e.local_position.x / z + (this.xScroll.offset().x ?? 0), size) : null;
     const locals = r.refs.filter(x => x.kind === "local" && !x.head);
-    const picked = under?.kind === "local" ? locals.filter(x => x.name === under.name) : locals;
+    // A right-click on another kind of label (remote, tag) offers no local deletes.
+    const picked = under?.kind === "local" ? locals.filter(x => x.name === under.name) : under ? [] : locals;
     const deletable = picked.map(x => ({ name: x.name, remote: this.remoteRefs?.has(`origin/${x.name}`) ? "origin" : null }));
     // Remote branches to check out or delete: the label right-clicked, else every one here.
     const remotes = r.refs.filter(x => x.kind === "remote" && !x.name.endsWith("/HEAD"));
