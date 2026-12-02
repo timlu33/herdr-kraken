@@ -2,6 +2,10 @@
 
 Herdr app 的 mod，作用類似 GitKraken 的 Git Graph。它會把目前聚焦 pane 所在 repo 的 commit 歷史畫成分支圖，可以看 commit 細節與每個檔案的 diff、切換分支、Fetch/Pull/Push，並從右鍵選單或拖曳分支做 cherry-pick、revert、reset、rebase、merge、分支與 tag 管理和 stash 操作。
 
+![Git Tree 分支圖：分支、tag、遠端分支、stash 與未提交的變更](screenshot/overview.png)
+
+截圖用的是一個示範 repo（`acme-api`，作者與內容都是虛構的）。
+
 ## 圖
 
 - **分支圖**：讀取 `git log --all --date-order` 的最新 500 筆 commit，依 lane 排出分支線與合併曲線，lane 顏色取自主題的 ANSI 色。HEAD 畫成空心圓環，其他 commit 畫成實心圓點。
@@ -9,6 +13,29 @@ Herdr app 的 mod，作用類似 GitKraken 的 Git Graph。它會把目前聚焦
 - **未提交的變更**：工作目錄有變更時，HEAD 上方多一列虛線節點「Uncommitted changes」，標出新增 `+`、修改 `~`、刪除 `−` 與衝突 `!` 的檔案數。點它會打開 Changes 面板。
 - **Stash**：每個 stash 畫成空心方塊，放在它所基於的 commit 上方，用右側一條虛線 lane 接回那個 commit。
 - **載入更多**：歷史超過目前上限時，列表下方會出現一條「Load 500 more」，點了再多載 500 筆。
+
+## 截圖
+
+| | |
+|---|---|
+| ![點一列看 commit 細節與變更檔案](screenshot/details.png) | ![點檔名在視窗裡看 diff](screenshot/diff.png) |
+| 點一列：commit 細節（可選取複製）與變更檔案 | 點檔名：在可拖曳的視窗裡看這個檔案的 diff |
+| ![commit 的右鍵選單](screenshot/menu-commit.png) | ![stash 的右鍵選單](screenshot/menu-stash.png) |
+| commit 的右鍵選單 | stash 的右鍵選單：Apply、Pop、Drop |
+| ![右鍵在遠端分支標籤上](screenshot/menu-remote.png) | ![右鍵在 tag 標籤上](screenshot/menu-tag.png) |
+| 右鍵在遠端分支標籤上：checkout 成本地分支或刪除遠端分支 | 右鍵在 tag 上：推送或刪除 |
+| ![搜尋](screenshot/search.png) | ![只顯示一個分支](screenshot/filter.png) |
+| 搜尋：不符合的 commit 變淡 | 只顯示 `feature/auth` 的歷史 |
+| ![拖曳分支](screenshot/drag.png) | ![拖曳後的選單](screenshot/drop-menu.png) |
+| 把 `feature/search` 拖到另一個 commit 上 | 放開後選擇 rebase 或 merge |
+| ![衝突提示列](screenshot/conflict.png) | |
+| merge 停在衝突：提示列與 Continue / Abort | |
+
+### 動態示範
+
+| 鍵盤移動 | 搜尋 | 拖曳 rebase / merge |
+|---|---|---|
+| ![用 ↑↓ 移動選取](screenshot/keyboard.gif) | ![邊打字邊找](screenshot/search.gif) | ![拖曳分支後跳出選單](screenshot/dragdrop.gif) |
 
 ## 操作
 
@@ -101,6 +128,7 @@ herdr-app do tab.new --mod git-tree
 | `diff.js` | 單一檔案的 diff 視窗；以同一個 mod 的 window 開啟（`props.diff`） |
 | `mod.json` | 放置設定 |
 | `git-tree.svg` | 圖示 |
+| `screenshot/` | README 用的截圖與動態示範 |
 
 ## 限制
 
