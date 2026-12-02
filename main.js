@@ -842,11 +842,23 @@ export default class GitTree extends View {
         .on_click((_e, cx) => this.loadMore(cx))
         .child(div().flex_1().child(`Showing the latest ${this.limit ?? LIMIT} commits`))
         .child(div().text_color(this.loading ? t.dim : t.accent).child(this.loading ? "Loading…" : `Load ${LIMIT} more`))))
-      .when(Boolean(this.selected), e => e.child(div().id("git-tree-detail").flex_none().max_h(300).border_t(1).border_color(t.border).overflow_y_scrollbar()
-        .child(div().p(10).font_family(settings().font_family ?? "JetBrains Mono").text_size(11).text_color(t.muted)
-          // A fenced block keeps the message verbatim; its fence outruns any backticks in it.
-          .child(TextView.markdown(`git-tree-detail-${this.selected}`, fence(this.detail ?? "Loading…")).selectable(true)))
-        .when(Boolean(this.files?.length), e => e.child(this.fileList(t)))));
+      // Message and files each scroll within their own cap, so a long message never hides the files.
+      // A capped overflow_y_scrollbar() measures its content at the cap and never scrolls, so each area
+      // is overflow_y_scroll() with its bar placed over it.
+      .when(Boolean(this.selected), e => e.child(v_flex().id("git-tree-detail").flex_none().border_t(1).border_color(t.border)
+        .child(this.scrollArea("git-tree-detail-msg", this.files?.length ? 140 : 300,
+          div().p(10).font_family(settings().font_family ?? "JetBrains Mono").text_size(11).text_color(t.muted)
+            // A fenced block keeps the message verbatim; its fence outruns any backticks in it.
+            .child(TextView.markdown(`git-tree-detail-${this.selected}`, fence(this.detail ?? "Loading…")).selectable(true))))
+        .when(Boolean(this.files?.length), e => e.child(div().flex_none().border_t(1).border_color(t.border).pt(4)
+          .child(this.scrollArea("git-tree-detail-files", 160, this.fileList(t)))))));
+  }
+
+  // A vertical scroll area at most `max` px tall, sized to its content below that.
+  scrollArea(id, max, content) {
+    return div().relative().flex_none()
+      .child(div().id(id).max_h(max).overflow_y_scroll().child(content))
+      .child(Scrollbar.vertical(id).absolute().inset_0());
   }
 
   // The commit's files: a click opens that file's diff in a window.
