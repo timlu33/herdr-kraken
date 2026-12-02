@@ -313,8 +313,9 @@ export default class GitTree extends View {
           git(["rev-parse", "HEAD"]),
           git(["branch", "--show-current"]),
           // Stashes are drawn on their own: as commits they'd bring their index commits along.
-          git(["log", ...(only ? [only, "--"] : ["--exclude=refs/stash", "--all"]), "--date-order", "--decorate=full", `-n${this.limit ?? LIMIT}`,
-            `--format=%H${SEP}%P${SEP}%D${SEP}%s${SEP}%an${SEP}%ar`]),
+          // `--` ends the revisions last: options after it would be read as paths.
+          git(["log", ...(only ? [only] : ["--exclude=refs/stash", "--all"]), "--date-order", "--decorate=full", `-n${this.limit ?? LIMIT}`,
+            `--format=%H${SEP}%P${SEP}%D${SEP}%s${SEP}%an${SEP}%ar`, "--"]),
           git(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]),
           git(["rev-list", "--left-right", "--count", "@{upstream}...HEAD"]),
           workState(root, on),
