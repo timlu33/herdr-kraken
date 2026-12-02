@@ -1,8 +1,10 @@
-# Git Tree
+# herdr-kraken
 
-Herdr app 的 mod，作用類似 GitKraken 的 Git Graph。它會把目前聚焦 pane 所在 repo 的 commit 歷史畫成分支圖，可以看 commit 細節與每個檔案的 diff、切換分支、Fetch/Pull/Push，並從右鍵選單或拖曳分支做 cherry-pick、revert、reset、rebase、merge、分支與 tag 管理和 stash 操作。
+[English](README.en.md) | 中文
 
-![Git Tree 分支圖：分支、tag、遠端分支、stash 與未提交的變更](screenshot/overview.png)
+Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git Graph。它會把目前聚焦 pane 所在 repo 的 commit 歷史畫成分支圖，可以看 commit 細節與每個檔案的 diff、切換分支、Fetch/Pull/Push，並從右鍵選單或拖曳分支做 cherry-pick、revert、reset、rebase、merge、分支與 tag 管理和 stash 操作。
+
+![herdr-kraken 分支圖：分支、tag、遠端分支、stash 與未提交的變更](screenshot/overview.png)
 
 截圖用的是一個示範 repo（`acme-api`，作者與內容都是虛構的）。
 
@@ -101,6 +103,14 @@ merge、rebase、cherry-pick 或 revert 停在衝突時，標題下方會出現�
 - 所有讀取都加上 `--no-optional-locks`，不會寫入 `.git`。會連到遠端的 git 指令設定 `GIT_TERMINAL_PROMPT=0`，需要帳密時直接失敗，不會卡住。
 - 標題列的 `↻` 可以手動重新整理。
 
+## 安裝
+
+mod 內部以 `git-tree` 這個名稱開啟自己的選單與 diff 視窗，所以資料夾必須叫 `git-tree`：
+
+```sh
+git clone https://github.com/timlu33/herdr-kraken.git ~/.config/herdr-app/mods/git-tree
+```
+
 ## 開啟
 
 `mod.json` 是 `{ "place": "none", "focusable": true }`，所以 Herdr 不會自動把它放進 layout，需要自己開：
@@ -143,3 +153,7 @@ herdr-app do tab.new --mod git-tree
 ```sh
 herdr-app check ~/.config/herdr-app/mods/git-tree
 ```
+
+## 授權
+
+[MIT](LICENSE)

@@ -1,0 +1,159 @@
+# herdr-kraken
+
+English | [中文](README.md)
+
+A Herdr app mod (mod name `git-tree`) that works like GitKraken's Git Graph. It draws the commit history of the focused pane's repo as a branch graph. You can view commit details and per-file diffs, switch branches, Fetch/Pull/Push, and use the context menu or branch dragging to cherry-pick, revert, reset, rebase, merge, manage branches and tags, and work with stashes.
+
+![herdr-kraken branch graph: branches, tags, remote branches, stashes and uncommitted changes](screenshot/overview.png)
+
+The screenshots use a demo repo (`acme-api`; authors and content are fictional).
+
+## The graph
+
+- **Branch graph**: reads the latest 500 commits of `git log --all --date-order` and lays out branch lines and merge curves in lanes. Lane colors come from the theme's ANSI colors. HEAD is a hollow ring; other commits are solid dots.
+- **Ref labels**: local branches are green, remote branches cyan, tags yellow. The current branch is bold and marked with `●`.
+- **Uncommitted changes**: when the working tree has changes, a dashed "Uncommitted changes" row appears above HEAD with counts of added `+`, modified `~`, deleted `−` and conflicted `!` files. Clicking it opens the Changes panel.
+- **Stashes**: each stash is a hollow square above the commit it is based on, joined to that commit by a dashed lane on the right.
+- **Load more**: when history exceeds the current limit, a "Load 500 more" row appears at the bottom.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Click a row to see commit details and changed files](screenshot/details.png) | ![Click a file name to see its diff](screenshot/diff.png) |
+| Click a row: commit details (selectable) and changed files | Click a file name: its diff in a draggable window |
+| ![Commit context menu](screenshot/menu-commit.png) | ![Stash context menu](screenshot/menu-stash.png) |
+| Commit context menu | Stash context menu: Apply, Pop, Drop |
+| ![Right-click on a remote branch label](screenshot/menu-remote.png) | ![Right-click on a tag label](screenshot/menu-tag.png) |
+| Remote branch label: check out as a local branch or delete the remote branch | Tag: push or delete |
+| ![Search](screenshot/search.png) | ![Show a single branch](screenshot/filter.png) |
+| Search: non-matching commits are dimmed | Showing only `feature/auth` history |
+| ![Dragging a branch](screenshot/drag.png) | ![Menu after dropping](screenshot/drop-menu.png) |
+| Drag `feature/search` onto another commit | On release, choose rebase or merge |
+| ![Conflict bar](screenshot/conflict.png) | |
+| A merge stopped on conflicts: notice bar with Continue / Abort | |
+
+### Demos
+
+| Keyboard navigation | Search | Drag to rebase / merge |
+|---|---|---|
+| ![Move the selection with ↑↓](screenshot/keyboard.gif) | ![Search as you type](screenshot/search.gif) | ![Menu after dragging a branch](screenshot/dragdrop.gif) |
+
+## Usage
+
+| Action | Effect |
+|---|---|
+| Click a row | Select it and show details below (hash, author, date, message, selectable) and the changed files; click again to collapse |
+| Click a file name in details | Open that file's diff for this commit in a draggable window (merge commits diff against the first parent) |
+| Double-click a row | `git switch` to the row's local branch; if only a remote branch exists, create a local branch tracking it |
+| Right-click a row | Open the menu for that commit (or stash); on a label, the menu targets only that label |
+| Drag a local branch label onto another row | Choose to rebase onto the target or merge the target in |
+| Title bar Fetch / Pull ↓ / Push ↑ | `fetch --all --prune`, `pull --ff-only`, `push` (sets upstream if missing); the numbers are commits behind and ahead of upstream |
+| Title bar magnifier, `/` or ⌘F | Open the search bar |
+
+### Keyboard
+
+After clicking the list (or reaching it with `pane.go`):
+
+| Key | Effect |
+|---|---|
+| ↑ ↓ / `k` `j` | Move the selection |
+| PageUp / PageDown, Home / End | Jump a page, jump to start or end |
+| Enter | Switch to the selected row's branch (same as double-click) |
+| `m` / Shift-F10 | Open the selected row's context menu |
+| `/`, ⌘F | Search |
+| `n` / `N` | Next / previous search result |
+| Esc | Clear the selection |
+
+### Search and filter
+
+- Search matches messages, authors, hash prefixes and label names. Non-matching commits are dimmed, and typing jumps to the first match. Enter/↓ goes to the next match, Shift-Enter/↑ to the previous, Esc closes.
+- "Show only \<branch\>" in the context menu shows only that branch's history; the chip under the title removes the filter.
+
+### Context menu
+
+Commit:
+
+- Copy commit SHA
+- Show only \<branch\> / Show all branches
+- Cherry pick (merge commits get `-m 1`), Revert
+- Create branch here, Create tag here (name typed in the menu)
+- Checkout \<sha\> (detached HEAD)
+- Reset the current branch to this commit: soft, mixed, hard
+- Delete a local branch (asks again to use `-D` if unmerged), or delete it together with the same-named branch on origin
+- Remote branches: check out as a tracking local branch (switches to it if a local branch of that name exists), or delete the branch on the remote
+- Tags: push to origin (the first remote if there is no origin), delete the local tag, or delete it on the remote too
+
+Stash: Apply, Pop, Copy stash SHA, Drop.
+
+In the menu, ↑/↓ move, Enter runs, Esc closes. Actions that lose data or affect others (hard reset, detached checkout, deleting remote branches or tags, dropping a stash) need two clicks.
+
+### Conflicts
+
+When a merge, rebase, cherry-pick or revert stops on conflicts, a bar under the title names the operation and the number of conflicted files:
+
+- **Open Changes**: opens the Changes panel to resolve them.
+- **Continue**: enabled once all conflicts are resolved and staged; uses the message git prepared, without an editor. Merges finish with `git commit --no-edit`.
+- **Abort**: abandons the operation at any time.
+
+## Refreshing
+
+- The repo comes from the focused pane's cwd, falling back to the space's folder. Spaces on remote machines work too; git runs on that machine.
+- While the window is in front, refs and HEAD are checked every 2 seconds, and the log reloads only when they change. `git status` runs only after `watchFolder` sees file changes, plus every 30 seconds as a fallback; remote repos can't be watched and are polled every 6 seconds.
+- All reads use `--no-optional-locks` and never write to `.git`. Git commands that reach a remote set `GIT_TERMINAL_PROMPT=0`, so they fail instead of hanging when credentials are needed.
+- `↻` in the title bar refreshes manually.
+
+## Install
+
+The mod opens its own menus and diff windows under the name `git-tree`, so the folder must be named `git-tree`:
+
+```sh
+git clone https://github.com/timlu33/herdr-kraken.git ~/.config/herdr-app/mods/git-tree
+```
+
+## Opening
+
+`mod.json` is `{ "place": "none", "focusable": true }`, so Herdr doesn't add it to a layout automatically. Open it yourself:
+
+```sh
+# As a pane to the right of the current pane
+herdr-app do pane.split --direction right --mod git-tree
+
+# Or as a new tab
+herdr-app do tab.new --mod git-tree
+```
+
+Or add a block to your own layout (a clone of a shipped layout):
+
+```json
+{ "id": "git-tree", "type": "block", "content": { "mod": "git-tree" } }
+```
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `main.js` | Main view: reads the repo, lays out lanes, draws the graph, search, keyboard, dragging, Fetch/Pull/Push, conflict bar |
+| `menu.js` | Context menu and drop menu; opened as a popup of the same mod (`props.menu`) |
+| `diff.js` | Single-file diff window; opened as a window of the same mod (`props.diff`) |
+| `mod.json` | Placement settings |
+| `git-tree.svg` | Icon |
+| `screenshot/` | Screenshots and demos for the README |
+
+## Limits
+
+- Loads 500 commits at a time; "Load 500 more" adds more. Stashes based on unloaded commits are not drawn.
+- The diff window shows at most 5000 lines, 2000 characters per line.
+- Right-click label hit-testing estimates monospace widths (CJK and emoji count as two cells). With very different fonts it may miss; the menu then lists all branches on the row.
+- "Open Changes" and clicking the uncommitted row assume the layout has a `panel` block and a `panel-body` stack holding Changes (as Herdr's default main layout does).
+- Menu and search icons use SVGs from `mods/workspace-chrome/`, a shipped mod.
+
+## Check
+
+```sh
+herdr-app check ~/.config/herdr-app/mods/git-tree
+```
+
+## License
+
+[MIT](LICENSE)
