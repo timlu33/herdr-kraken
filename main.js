@@ -161,8 +161,10 @@ async function workState(root, on) {
 }
 
 // The uncommitted-changes node: a row above HEAD, joined to it by a dashed line.
+// Not drawn when HEAD isn't loaded (a branch filter without it), since the line would lead nowhere.
 function withWork(commits, headHash, counts) {
   if (!counts || !headHash || !(counts.added + counts.modified + counts.deleted + counts.conflicts)) return commits;
+  if (!commits.some(c => c.hash === headHash)) return commits;
   return [{ work: true, hash: "WORKTREE", short: "", parents: [headHash], refs: [], counts }, ...commits];
 }
 
