@@ -407,7 +407,12 @@ export default class GitTree extends View {
         // A selected WIP row's files follow the worktree.
         else if (sel?.work) this.loadWork(sel, cx);
       } catch (e) { if (key() === next) this.error = String(e?.message ?? e); }
-      finally { this.loading = false; cx.notify(); }
+      finally {
+        this.loading = false; cx.notify();
+        // The location moved while this load ran (switching space, tab and pane in a row):
+        // the refresh for the new one was skipped as busy, so load it now.
+        if (this.key !== next) this.refresh(cx);
+      }
     });
   }
 
