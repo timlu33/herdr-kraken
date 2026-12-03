@@ -197,6 +197,16 @@ function choose(v, i, cx) {
     return closeOverlay(p.overlay);
   }
   if (it.op === "ai") return askAgent(v, p, it, cx);
+  // The shipped worktree dialog removes it (closing its space, warning about uncommitted work); Delete runs again after.
+  // It closes the space it's given: only one that is that worktree's (its first terminal is there).
+  if (it.worktree) {
+    const dir = it.worktree, all = panes();
+    const space = spaces().find(s => (s.machine ?? null) === (p.on ?? null) && (c => c === dir || Boolean(c?.startsWith(dir + "/")))(
+      all.find(q => q.terminal && s.tabs.some(t => t.id === q.tab))?.cwd));
+    openOverlay({ mod: "worktree", kind: "dialog", width: 440, height: 260,
+      props: { space: space?.id, folder: dir, machine: p.on ?? null, action: "remove" } });
+    return closeOverlay(p.overlay);
+  }
   v.busy = it.label; v.force = null;
   cx.spawn(async (cx) => {
     try {
@@ -209,6 +219,13 @@ function choose(v, i, cx) {
         if (it.unmerged && args[1] === "-d" && /not fully merged/i.test(out)) {
           v.force = { ...it, steps: it.steps.map(s => s[1] === "-d" ? ["branch", "-D", s[2]] : s),
             confirm: `Not merged — click again to delete ${it.unmerged} anyway` };
+          v.confirming = i; v.keepOpen = true;
+          return;
+        }
+        // The branch is checked out in another worktree: offer to remove that worktree first.
+        const used = /(?:used by worktree|checked out) at '([^']+)'/.exec(out);
+        if (it.unmerged && args[0] === "branch" && used) {
+          v.force = { ...it, worktree: used[1], confirm: `Checked out in ${used[1].split("/").pop()} — click again to remove that worktree` };
           v.confirming = i; v.keepOpen = true;
           return;
         }
