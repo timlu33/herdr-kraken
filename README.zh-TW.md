@@ -12,7 +12,7 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 
 - **分支圖**：讀取 `git log --all --date-order` 的最新 500 筆 commit，依 lane 排出分支線與合併曲線，lane 顏色取自主題的 ANSI 色。HEAD 畫成空心圓環，其他 commit 畫成實心圓點。
 - **Ref 標籤**：本地分支是綠色，遠端分支是青色，tag 是黃色。目前所在的分支會加粗並標上 `●`。
-- **未提交的變更**：工作目錄有變更時，HEAD 上方多一列虛線節點「Uncommitted changes」，標出新增 `+`、修改 `~`、刪除 `−` 與衝突 `!` 的檔案數。點它會打開 Changes 面板；右鍵可以 Stash 或 Discard。
+- **未提交的變更**：工作目錄有變更時，HEAD 上方多一列虛線節點「Uncommitted changes」，標出新增 `+`、修改 `~`、刪除 `−` 與衝突 `!` 的檔案數。點它會打開 Changes 面板；右鍵可以 Ask *agent* to commit、Stash 或 Discard。
 - **Stash**：每個 stash 畫成空心方塊，放在它所基於的 commit 上方，用右側一條虛線 lane 接回那個 commit。
 - **載入更多**：歷史超過目前上限時，列表下方會出現一條「Load 500 more」，點了再多載 500 筆。
 
@@ -90,7 +90,9 @@ Commit：
 
 Stash：Apply、Pop、Copy stash SHA、Drop。
 
-未提交的變更：Stash all changes（`git stash push --include-untracked`）、Discard all changes（`git reset --hard HEAD` 再 `git clean -fd`：未追蹤的檔案會被刪除，被 ignore 的檔案保留）。
+未提交的變更：Ask *agent* to commit、Stash all changes（`git stash push --include-untracked`）、Discard all changes（`git reset --hard HEAD` 再 `git clean -fd`：未追蹤的檔案會被刪除，被 ignore 的檔案保留）。
+
+**Ask *agent* to commit**（會顯示 agent 的名稱，例如「Ask Claude Code to commit」）會用 `hc send` 把一段 prompt 送進那個 agent 的終端機並切過去。prompt 要它用 `git status` 和 `git diff HEAD` 看變更、stage 屬於這次工作的檔案、照 `git log` 的風格與語言寫 commit message，而且不要 push。送給的 agent 是目前聚焦 pane 裡的那個；沒有的話，選這個 space 裡資料夾在 repo 內、最近有動靜的 agent。都沒有就不顯示這個項目。
 
 選單裡可以用 ↑/↓ 移動、Enter 執行、Esc 關閉。會丟失資料或影響別人的動作（hard reset、discard 變更、detached checkout、刪除遠端分支或 tag、drop stash）要點兩次才會執行。
 

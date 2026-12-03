@@ -4,7 +4,7 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { props, closeOverlay, openOverlay, exec, notify, theme, setShared } from "herdr";
+import { props, closeOverlay, openOverlay, exec, hc, notify, theme, setShared, run } from "herdr";
 import { openRebase } from "./rebase.js";
 import { DEL } from "./diff.js";
 
@@ -45,12 +45,15 @@ function items(p) {
   if (p.menu === "work") {
     // Untracked files count as changes here, so both actions take them too; ignored files are left alone.
     return [
+      // Hands the commit to an agent working in this repo (main.js picks it): the prompt is typed into its terminal.
+      { label: `Ask ${p.agent?.name} to commit`, op: "ai", hidden: !p.agent },
       { label: "Stash all changes", op: "stash", done: "Stashed uncommitted changes", body: "Pop it from the stash row to bring them back.",
-        steps: [["stash", "push", "--include-untracked"]] },
+        steps: [["stash", "push", "--include-untracked"]], separator: Boolean(p.agent) },
+    ].filter(it => !it.hidden).concat([
       { label: "Discard all changes", op: "discard", done: "Discarded uncommitted changes", body: "Tracked files reset to HEAD; untracked files deleted.",
         steps: [["reset", "--hard", "HEAD"], ["clean", "-fd"]], danger: true, separator: true,
         confirm: "Click again: discard every change, untracked files too" },
-    ];
+    ]);
   }
   if (p.menu === "commit") {
     const on = p.branch ?? "HEAD", to = p.short;
@@ -137,9 +140,9 @@ export function openStashMenu(root, on, r) {
   open({ menu: "stash", root, on, stash: r.stash, hash: r.hash, short: r.short, subject: r.subject });
 }
 
-/** The right-click menu for the uncommitted-changes row. */
-export function openWorkMenu(root, on, counts) {
-  open({ menu: "work", root, on, counts });
+/** The right-click menu for the uncommitted-changes row; `agent` ({ address, name }) can be asked to commit. */
+export function openWorkMenu(root, on, counts, agent) {
+  open({ menu: "work", root, on, counts, agent });
 }
 
 export function initMenu(v, cx) {
@@ -167,6 +170,7 @@ function choose(v, i, cx) {
     openRebase(p.root, p.on, { hash: p.hash, short: p.short, subject: p.subject }, p.branch);
     return closeOverlay(p.overlay);
   }
+  if (it.op === "ai") return askAgent(v, p, cx);
   v.busy = it.label; v.force = null;
   cx.spawn(async (cx) => {
     try {
@@ -197,6 +201,30 @@ function choose(v, i, cx) {
       v.busy = null;
       if (v.keepOpen) { v.keepOpen = false; cx.notify(); } else closeOverlay(p.overlay);
     }
+  });
+  cx.notify();
+}
+
+// The prompt an agent gets: it reads the changes itself and follows the repo's own commit style.
+const commitPrompt = (root) => `Commit the uncommitted changes in ${root}: read them with git status and git diff HEAD, ` +
+  "stage what belongs to this work, and write a commit message that matches the style and language of git log. Do not push.";
+
+// Typed into the agent's terminal and submitted; hc send waits for a draft someone is still typing there.
+function askAgent(v, p, cx) {
+  const a = p.agent, repo = p.root.split("/").pop();
+  v.busy = `Ask ${a.name} to commit`;
+  cx.spawn(async (cx) => {
+    try {
+      const r = await hc(["send", a.address, commitPrompt(p.root)]);
+      if (r.code !== 0) {
+        notify({ title: `Couldn't reach ${a.name}`, body: (r.stderr || r.stdout).trim() || `hc send exited ${r.code}`, level: "error", timeout: 15000 });
+        return;
+      }
+      notify({ title: `Sent to ${a.name}`, body: `It stages and commits ${repo}; it won't push.`, level: "success" });
+      run("pane.focus", { terminal: a.address });
+    } catch (e) {
+      notify({ title: `Couldn't reach ${a.name}`, body: String(e?.message ?? e), level: "error" });
+    } finally { v.busy = null; closeOverlay(p.overlay); }
   });
   cx.notify();
 }

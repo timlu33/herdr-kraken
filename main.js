@@ -1,6 +1,6 @@
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, TextView, InputState, Input, TextareaState, Textarea } from "gpui-base";
-import { spaces, panes, focused, exec, notify, props, run, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared } from "herdr";
+import { spaces, panes, agents, focused, exec, notify, props, run, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared } from "herdr";
 import { openCommitMenu, openDropMenu, openStashMenu, openWorkMenu, initMenu, renderMenu } from "./menu.js";
 import { openDiff, initDiff, renderDiff, ADD, DEL } from "./diff.js";
 import { initRebase, renderRebase, closeRebase } from "./rebase.js";
@@ -33,6 +33,14 @@ function location() {
   const pane = f?.pane ? panes().find(p => p.pane === f.pane) : null;
   const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
   return { cwd: pane?.cwd || f?.cwd || space?.folder, on };
+}
+
+// The agent to hand a commit to: the focused pane's, else this space's most recent one in `root`.
+function commitAgent(root) {
+  const f = focused(), list = agents(), cwd = new Map(panes().map(p => [p.pane, p.cwd]));
+  const inRepo = (a) => { const c = cwd.get(a.pane); return c === root || Boolean(c?.startsWith(root + "/")); };
+  const a = list.find(a => a.pane === f?.pane) ?? list.filter(a => a.space === f?.space && inRepo(a)).sort((x, y) => y.seq - x.seq)[0];
+  return a ? { address: a.address, name: a.program?.name ?? a.app ?? a.address } : null;
 }
 const key = () => JSON.stringify(location());
 
@@ -550,7 +558,7 @@ export default class GitTree extends View {
   // Right-click: a menu of actions for that commit, stash or the uncommitted changes.
   menu(r, e, cx) {
     if (!r || !this.root) return;
-    if (r.work) return openWorkMenu(this.root, this.on, r.counts);
+    if (r.work) return openWorkMenu(this.root, this.on, r.counts, commitAgent(this.root));
     if (r.stash) { if (this.selected !== r.hash) this.pick(r.hash, cx); return openStashMenu(this.root, this.on, r); }
     if (this.selected !== r.hash) this.pick(r.hash, cx);
     // Branches to offer deleting: the label right-clicked, else every other local branch here.

@@ -12,7 +12,7 @@ The screenshots use a demo repo (`acme-api`; authors and content are fictional).
 
 - **Branch graph**: reads the latest 500 commits of `git log --all --date-order` and lays out branch lines and merge curves in lanes. Lane colors come from the theme's ANSI colors. HEAD is a hollow ring; other commits are solid dots.
 - **Ref labels**: local branches are green, remote branches cyan, tags yellow. The current branch is bold and marked with `●`.
-- **Uncommitted changes**: when the working tree has changes, a dashed "Uncommitted changes" row appears above HEAD with counts of added `+`, modified `~`, deleted `−` and conflicted `!` files. Clicking it opens the Changes panel; right-clicking it offers Stash and Discard.
+- **Uncommitted changes**: when the working tree has changes, a dashed "Uncommitted changes" row appears above HEAD with counts of added `+`, modified `~`, deleted `−` and conflicted `!` files. Clicking it opens the Changes panel; right-clicking it offers Ask *agent* to commit, Stash and Discard.
 - **Stashes**: each stash is a hollow square above the commit it is based on, joined to that commit by a dashed lane on the right.
 - **Load more**: when history exceeds the current limit, a "Load 500 more" row appears at the bottom.
 
@@ -90,7 +90,9 @@ Commit:
 
 Stash: Apply, Pop, Copy stash SHA, Drop.
 
-Uncommitted changes: Stash all changes (`git stash push --include-untracked`), Discard all changes (`git reset --hard HEAD` then `git clean -fd`: untracked files are deleted, ignored files are kept).
+Uncommitted changes: Ask *agent* to commit, Stash all changes (`git stash push --include-untracked`), Discard all changes (`git reset --hard HEAD` then `git clean -fd`: untracked files are deleted, ignored files are kept).
+
+**Ask *agent* to commit** (named after the agent, e.g. "Ask Claude Code to commit") types a prompt into that agent's terminal (with `hc send`) and moves focus there. The prompt asks it to read the changes with `git status` and `git diff HEAD`, stage what belongs to the work, commit with a message in the style and language of `git log`, and not push. The agent is the focused pane's, else the most recently active agent in this space whose folder is inside the repo. Without one, the item isn't shown.
 
 In the menu, ↑/↓ move, Enter runs, Esc closes. Actions that lose data or affect others (hard reset, discarding changes, detached checkout, deleting remote branches or tags, dropping a stash) need two clicks.
 
