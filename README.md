@@ -131,8 +131,9 @@ Right-click a commit below HEAD and choose **Interactive rebase \<branch\> onto 
 - **Start rebase** runs `git rebase -i --autostash` with your choices, without opening an editor. Uncommitted changes are stashed first and restored after.
 - Start stays disabled, with the reason shown, while the oldest commit is set to Squash (nothing below it to meld into), a reworded message is empty, or the range contains a merge commit.
 - If any commit is set to Drop, Start needs a second click.
+- When the rebase succeeds, the window stays open: a green line at the top reports the result, and the list reloads with the rewritten commits, all set back to Pick, ready for another pass. Close it with Close, × or Esc.
 - If the rebase stops on conflicts, the window closes and the conflict bar takes over with Continue and Abort.
-- If some of the commits are already on the upstream, the window and the success notice say so; Push then offers a [force push](#force-push).
+- If some of the commits are already on the upstream, the window says so before and after the rebase; Push then offers a [force push](#force-push).
 - The menu item appears only on a branch (not a detached HEAD), for a commit that is an ancestor of HEAD in the loaded history, and while no merge, rebase, cherry-pick or revert is stopped.
 
 ### Force push

@@ -34,12 +34,17 @@ export function openRebase(root, on, r, branch) {
 }
 
 export function initRebase(v, cx) {
-  v.commits = []; v.order = []; v.note = "Loading commits…"; v.blocked = null; v.menu = null; v.busy = false; v.confirm = false; v.drag = null;
+  v.commits = []; v.order = []; v.note = "Loading commits…"; v.blocked = null; v.menu = null; v.busy = false; v.confirm = false; v.drag = null; v.done = null;
   // Each row's height by hash, from layout: a reworded row is taller, so hit-testing can't assume one height.
   v.heights = new Map(); v.scroll = ScrollHandle.new();
   v.messages = new Map();
   v.handle = cx.focus_handle();
   v.handle.focus();
+  load(v, cx);
+}
+
+// The commits after the base, newest first, each starting as pick. Rerun after a rebase: the base stays, HEAD moved.
+function load(v, cx) {
   const p = props();
   cx.spawn(async (cx) => {
     try {
@@ -55,10 +60,11 @@ export function initRebase(v, cx) {
         return { hash, short, author, when, merge: parents.split(" ").length > 1, message, subject: message.split("\n")[0], action: "pick" };
       });
       // A rebase replays a straight line of commits: git would drop merges and flatten their branches.
-      if (v.commits.some(c => c.merge)) v.blocked = "These commits include a merge. Interactive rebase here only rewrites a straight line of commits.";
-      else if (!v.commits.length) v.blocked = "No commits after this one on the current branch.";
+      v.blocked = v.commits.some(c => c.merge) ? "These commits include a merge. Interactive rebase here only rewrites a straight line of commits."
+        : !v.commits.length ? "No commits after this one on the current branch." : null;
       // Rewriting commits the upstream already has means a force push afterwards.
       const oldest = v.commits[v.commits.length - 1];
+      v.pushed = false;
       if (oldest && upstream.code === 0) {
         const r = await git(["merge-base", "--is-ancestor", oldest.hash, upstream.stdout.trim()]);
         v.pushed = r.code === 0;
@@ -91,7 +97,7 @@ function problem(v) {
 }
 
 function setAction(v, c, id, cx) {
-  c.action = id; v.menu = null; v.confirm = false;
+  c.action = id; v.menu = null; v.confirm = false; v.done = null;
   if (id === "reword" && !v.messages.has(c.hash)) {
     const s = TextareaState.new({ value: c.message, rows: 4 });
     s.set_auto_grow(2, 10);
@@ -130,9 +136,12 @@ function start(v, cx) {
         "git", "rebase", "-i", "--autostash", p.base], { timeout: 180000 });
       const out = (r.stderr || r.stdout).trim().split("\n").slice(-6).join("\n");
       if (r.code === 0) {
-        notify({ title: `Rebased ${p.branch}`, level: "success", timeout: v.pushed ? 8000 : 3000,
-          body: v.pushed ? "Some of these commits were already pushed: Push offers a force push (--force-with-lease) to replace them." : undefined });
-        closeOverlay(p.overlay);
+        // The window stays: it shows the result and the rewritten commits, ready for another pass.
+        const n = v.commits.filter(c => c.action !== "drop").length;
+        v.done = `Rebased ${p.branch}: ${n} commit${n === 1 ? "" : "s"} after ${p.short}.${v.pushed ? " Some were already pushed: Push offers a force push (--force-with-lease)." : ""}`;
+        for (const s of v.messages.values()) s.release();
+        v.messages.clear(); v.heights.clear(); v.menu = null;
+        v.note = "Loading commits…"; load(v, cx);
       } else {
         // Stopped on a conflict: the banner in Git Tree continues or aborts it; the message files are still needed.
         const conflict = /conflict/i.test(out);
@@ -198,7 +207,7 @@ function reorder(v, d) {
   if (to === from) return;
   v.commits.splice(from, 1);
   v.commits.splice(to, 0, dragged);
-  v.confirm = false;
+  v.confirm = false; v.done = null;
 }
 
 // -1 above, +1 below, 0 inside; with how deep into the edge band the pointer is (0..1).
@@ -317,6 +326,8 @@ export function renderRebase(v, _cx) {
       .child(div().id("git-tree-rebase-close").flex_none().px(7).py(2).rounded(5).text_color(t.muted).cursor_pointer().hover(s => s.bg(t.hover))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => closeOverlay(p.overlay)).child("×")))
+    .when(Boolean(v.done), e => e.child(div().flex_none().px(12).py(7).border_b(1).border_color(t.border).bg(t.done + "1f").text_size(11.5).text_color(t.done)
+      .child(`✓ ${v.done}`)))
     .child(div().flex_none().px(12).py(7).border_b(1).border_color(t.border).text_size(11).text_color(t.dim)
       .child(v.note ?? `${v.commits.length} commit${v.commits.length === 1 ? "" : "s"} after ${p.short}, newest first. Hold a row, or drag it, to move it; squash melds a commit into the one below it.`))
     .child(div().flex_1().min_h(0).relative()
@@ -330,7 +341,7 @@ export function renderRebase(v, _cx) {
     .child(h_flex().h(48).flex_none().px(12).gap(8).items_center().border_t(1).border_color(t.border)
       .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(why ? t.ansi3 : t.dim)
         .child(why ?? (v.pushed ? "Some of these commits are already pushed: you'll need to force push." : `Changes you haven't committed are stashed and restored.`)))
-      .child(button("git-tree-rebase-cancel", "Cancel", false, !v.busy, () => closeOverlay(p.overlay)))
+      .child(button("git-tree-rebase-cancel", v.done ? "Close" : "Cancel", false, !v.busy, () => closeOverlay(p.overlay)))
       .child(button("git-tree-rebase-start", v.busy ? "Rebasing…" : v.confirm ? `Click again: drop ${drops} commit${drops === 1 ? "" : "s"}` : "Start rebase",
         true, !v.busy && !v.note && !why, cx => start(v, cx))));
 }

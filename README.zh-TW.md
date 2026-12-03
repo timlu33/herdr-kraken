@@ -131,8 +131,9 @@ merge、rebase、cherry-pick 或 revert 停在衝突時，標題下方會出現�
 - **Start rebase** 依照你的選擇執行 `git rebase -i --autostash`，不會開編輯器。未提交的變更會先 stash，完成後還原。
 - 最舊的 commit 設成 Squash（下面沒有可以合併的 commit）、Reword 的訊息是空的，或範圍內有 merge commit 時，Start 不能按，並會顯示原因。
 - 有 commit 設成 Drop 時，Start 要點兩次。
+- rebase 成功時視窗不會關閉：上方一列綠色文字顯示結果，列表重新載入改寫後的 commit，動作全部回到 Pick，可以接著再做一次。用 Close、× 或 Esc 關閉。
 - rebase 停在衝突時，視窗會關閉，改由衝突提示列的 Continue / Abort 接手。
-- 如果其中有 commit 已經在 upstream 上，視窗和完成提示都會說明；之後按 Push 會提供 [force push](#force-push)。
+- 如果其中有 commit 已經在 upstream 上，視窗在 rebase 前後都會說明；之後按 Push 會提供 [force push](#force-push)。
 - 只有在分支上（不是 detached HEAD）、該 commit 是已載入歷史裡 HEAD 的祖先，而且沒有停住的 merge、rebase、cherry-pick 或 revert 時，選單才會出現這個項目。
 
 ### Force push
