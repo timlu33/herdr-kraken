@@ -4,9 +4,28 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { props, closeOverlay, openOverlay, exec, hc, notify, theme, setShared, run } from "herdr";
+import { props, closeOverlay, openOverlay, exec, hc, notify, theme, setShared, run, spaces, panes } from "herdr";
 import { openRebase } from "./rebase.js";
 import { DEL } from "./diff.js";
+
+// `git switch` refused because another worktree has the branch checked out: show the tab whose
+// pane is in that worktree instead. True when one was found and shown.
+export function showWorktreeTab(out, on, branch) {
+  const m = /already (?:used by worktree|checked out) at '([^']+)'/.exec(out);
+  if (!m) return false;
+  const dir = m[1], inside = (c) => c === dir || Boolean(c?.startsWith(dir + "/"));
+  const list = spaces().filter(s => (s.machine ?? null) === (on ?? null));
+  const spaceOf = (tab) => list.find(s => s.tabs.some(t => t.id === tab));
+  const candidates = panes().filter(p => p.terminal && inside(p.cwd) && spaceOf(p.tab));
+  const pane = candidates.find(p => p.cwd === dir) ?? candidates[0];
+  if (!pane) return false;
+  const space = spaceOf(pane.tab), tab = space.tabs.find(t => t.id === pane.tab);
+  run("space.select", { id: space.id });
+  run("tab.select", { id: tab.id });
+  run("pane.focus", { pane: pane.pane });
+  notify({ title: `${branch} is open in ${space.name} · ${tab.name}`, body: `Its worktree: ${dir}`, level: "info", timeout: 4000 });
+  return true;
+}
 
 // The tallest a menu gets; past it, its items scroll.
 const MENU_MAX = 560;
@@ -186,6 +205,7 @@ function choose(v, i, cx) {
           v.confirming = i; v.keepOpen = true;
           return;
         }
+        if (args[0] === "switch" && showWorktreeTab(out, p.on, args[args.length - 1])) return;
         const conflict = /conflict/i.test(out);
         notify({
           title: conflict ? `${it.label}: conflicts` : `${it.label} failed`,

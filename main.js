@@ -1,7 +1,7 @@
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, TextView, InputState, Input, TextareaState, Textarea } from "gpui-base";
 import { spaces, panes, agents, focused, exec, notify, props, run, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared, home } from "herdr";
-import { openCommitMenu, openDropMenu, openStashMenu, openWorkMenu, initMenu, renderMenu } from "./menu.js";
+import { openCommitMenu, openDropMenu, openStashMenu, openWorkMenu, initMenu, renderMenu, showWorktreeTab } from "./menu.js";
 import { openDiff, initDiff, renderDiff, ADD, DEL } from "./diff.js";
 import { initRebase, renderRebase, closeRebase } from "./rebase.js";
 import { openForcePush, initForce, renderForce } from "./force.js";
@@ -609,7 +609,7 @@ export default class GitTree extends View {
       try {
         const res = await exec("git", ["switch", target.branch], { cwd: root, on, timeout: 60000 });
         if (res.code === 0) notify({ title: `Switched to ${target.branch}`, body: target.label !== target.branch ? `Tracking ${target.label}` : undefined, level: "success", timeout: 3000 });
-        else notify({ title: `Could not switch to ${target.branch}`, body: (res.stderr || res.stdout).trim().split("\n").slice(0, 8).join("\n"), level: "error", timeout: 15000 });
+        else if (!showWorktreeTab(res.stderr || res.stdout, on, target.branch)) notify({ title: `Could not switch to ${target.branch}`, body: (res.stderr || res.stdout).trim().split("\n").slice(0, 8).join("\n"), level: "error", timeout: 15000 });
       } catch (e) {
         notify({ title: `Could not switch to ${target.branch}`, body: String(e?.message ?? e), level: "error" });
       } finally { this.switching = null; this.stamp = null; this.refresh(cx); }
