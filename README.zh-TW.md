@@ -12,7 +12,7 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 
 - **分支圖**：讀取 `git log --all --date-order` 的最新 500 筆 commit，依 lane 排出分支線與合併曲線，lane 顏色取自主題的 ANSI 色。HEAD 畫成空心圓環，其他 commit 畫成實心圓點。
 - **Ref 標籤**：本地分支是綠色，遠端分支是青色，tag 是黃色。目前所在的分支會加粗並標上 `●`。
-- **未提交的變更**：工作目錄有變更時，HEAD 上方多一列虛線節點「Uncommitted changes」，標出新增 `+`、修改 `~`、刪除 `−` 與衝突 `!` 的檔案數。點它會打開 Changes 面板；右鍵可以 Ask *agent* to commit、Stash 或 Discard。
+- **未提交的變更**：工作目錄有變更時，它的 HEAD 上方多一列虛線節點「Uncommitted changes」，標出新增 `+`、修改 `~`、刪除 `−` 與衝突 `!` 的檔案數。repo 的每個 worktree（`git worktree list`）都有自己的一列，標上分支與資料夾，放在它所在的 commit 正上方。點一列會在下方列出變更檔案（含未追蹤的檔案），點檔名打開它和 HEAD 比較的 diff；右鍵可以對那個 worktree 做 Ask *agent* to commit、Stash 或 Discard。
 - **Stash**：每個 stash 畫成空心方塊，放在它所基於的 commit 上方，用右側一條虛線 lane 接回那個 commit。
 - **載入更多**：歷史超過目前上限時，列表下方會出現一條「Load 500 more」，點了再多載 500 筆。
 
@@ -195,7 +195,8 @@ herdr-app do tab.new --mod git-tree
 - diff 視窗最多顯示 5000 行，每行最多 2000 字元。
 - Interactive rebase 沒有 fixup 和 edit（停下來修改）動作；範圍內有 merge commit 時不能用。調換改到相同行的 commit 時，可能會停在衝突。
 - 右鍵在標籤上的判斷是用等寬字寬估算的（中日韓文字與 emoji 算兩格），字型差很多時可能對不準；這時選單會列出該列所有分支。
-- 「Open Changes」與點未提交節點，假設 layout 裡有 `panel` 區塊和放 Changes 的 `panel-body` stack（Herdr 預設的 main layout 是這樣）。
+- 「Open Changes」假設 layout 裡有 `panel` 區塊和放 Changes 的 `panel-body` stack（Herdr 預設的 main layout 是這樣）。
+- 其他 worktree 沒有監看檔案變化：它們的列跟著較慢的狀態輪詢更新（約 30 秒，遠端機器約 6 秒），或在目前的 worktree 有變更時一起更新。
 - 選單與搜尋的圖示用的是 `mods/workspace-chrome/` 裡的 SVG，那是 shipped mod 的檔案。
 
 ## 檢查

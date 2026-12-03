@@ -1,6 +1,6 @@
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, TextView, InputState, Input, TextareaState, Textarea } from "gpui-base";
-import { spaces, panes, agents, focused, exec, notify, props, run, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared } from "herdr";
+import { spaces, panes, agents, focused, exec, notify, props, run, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared, home } from "herdr";
 import { openCommitMenu, openDropMenu, openStashMenu, openWorkMenu, initMenu, renderMenu } from "./menu.js";
 import { openDiff, initDiff, renderDiff, ADD, DEL } from "./diff.js";
 import { initRebase, renderRebase, closeRebase } from "./rebase.js";
@@ -26,6 +26,8 @@ const STATUS_FALLBACK = 30000, STATUS_REMOTE = 6000;
 const LANES = ["ansi4", "ansi2", "ansi5", "ansi3", "ansi6", "ansi1"];
 // Text as one Markdown code block, shown verbatim: the fence is longer than any backtick run inside.
 const fence = (s) => { const f = "`".repeat(Math.max(3, ...(s.match(/`+/g) ?? []).map(m => m.length + 1))); return `${f}\n${s}\n${f}`; };
+// A local path under the home folder, written from ~.
+const tilde = (p) => { const h = home(); return h && p.startsWith(h + "/") ? "~" + p.slice(h.length) : p; };
 
 // The repo of the focused pane, as the Changes panel finds it.
 function location() {
@@ -151,6 +153,22 @@ async function workCounts(root, on) {
   }
   return c;
 }
+const changed = (c) => c.added + c.modified + c.deleted + c.conflicts > 0;
+
+// The repo's other worktrees (`git worktree list`) that have uncommitted changes: folder, HEAD, branch, counts.
+// They aren't watched: they're recounted with the current one's slow fallback.
+async function otherTrees(root, on) {
+  const r = await exec("git", [...READ, "worktree", "list", "--porcelain"], { cwd: root, on });
+  if (r.code !== 0) return [];
+  const list = r.stdout.split("\n\n").map(block => {
+    const t = {};
+    for (const l of block.split("\n")) { const i = l.indexOf(" "); t[i < 0 ? l : l.slice(0, i)] = i < 0 ? "" : l.slice(i + 1); }
+    return t;
+  }).filter(t => t.worktree && t.worktree !== root && t.HEAD && !("bare" in t) && !("prunable" in t));
+  const counts = await Promise.all(list.map(t => workCounts(t.worktree, on).catch(() => null)));
+  return list.flatMap((t, i) => counts[i] && changed(counts[i])
+    ? [{ path: t.worktree, head: t.HEAD, branch: t.branch?.replace(/^refs\/heads\//, "") ?? null, counts: counts[i] }] : []);
+}
 
 // The operation a conflict stopped, from the marker files git leaves in the git dir; null when none.
 // One shell call, so a remote repo costs one round trip.
@@ -164,29 +182,40 @@ async function pendingOp(root, on) {
   return r.code === 0 ? r.stdout.trim() || null : null;
 }
 
-// The working tree's counts and any stopped operation, compared between polls as one value.
+// The working tree's counts, any stopped operation and the other worktrees, compared between polls as one value.
 async function workState(root, on) {
-  const [counts, op] = await Promise.all([workCounts(root, on).catch(() => null), pendingOp(root, on).catch(() => null)]);
-  return counts ? { ...counts, op } : null;
+  const [counts, op, trees] = await Promise.all([workCounts(root, on).catch(() => null), pendingOp(root, on).catch(() => null), otherTrees(root, on).catch(() => [])]);
+  return counts ? { ...counts, op, trees } : null;
 }
 
-// The uncommitted-changes node: a row above HEAD, joined to it by a dashed line.
-// Not drawn when HEAD isn't loaded (a branch filter without it), since the line would lead nowhere.
-function withWork(commits, headHash, counts) {
-  if (!counts || !headHash || !(counts.added + counts.modified + counts.deleted + counts.conflicts)) return commits;
-  if (!commits.some(c => c.hash === headHash)) return commits;
-  return [{ work: true, hash: "WORKTREE", short: "", parents: [headHash], refs: [], counts }, ...commits];
+// Uncommitted-changes nodes, one per worktree with changes, joined to its HEAD by a dashed line:
+// the current worktree's on top, every other one just above its HEAD commit.
+// Not drawn when that HEAD isn't loaded (a branch filter without it), since the line would lead nowhere.
+function withWork(commits, headHash, work, root) {
+  const loaded = new Set(commits.map(c => c.hash));
+  const wip = (dir, head, { added, modified, deleted, conflicts }, branch) => ({
+    work: true, hash: dir === root ? "WORKTREE" : `WORKTREE:${dir}`, short: "WIP", subject: "Uncommitted changes", parents: [head], refs: [],
+    counts: { added, modified, deleted, conflicts }, dir, branch });
+  const above = new Map();
+  for (const t of work?.trees ?? []) if (loaded.has(t.head)) above.set(t.head, [...(above.get(t.head) ?? []), wip(t.path, t.head, t.counts, t.branch)]);
+  const rows = work && headHash && loaded.has(headHash) && changed(work) ? [wip(root, headHash, work, null)] : [];
+  for (const c of commits) rows.push(...(above.get(c.hash) ?? []), c);
+  return rows;
 }
 
-// Rows the dashed work line runs down, from the work row to HEAD. It stops early where
-// a real commit above HEAD joins the same lane: from there on the line is history.
+// Rows each dashed work line runs down, from its work row to its HEAD. It stops early where
+// a real commit above HEAD joins the same lane: from there on the line is history. A work row
+// whose lane already carries history (another worktree on a commit with children) only curves into it.
 function markWork(rows) {
-  if (!rows[0]?.work) return;
-  const lane = rows[0].graph.out[0], head = rows[0].parents[0];
-  for (let i = 1; i < rows.length; i++) {
-    rows[i].graph.dashed = lane;
-    if (rows[i].hash === head || rows[i].graph.out.includes(lane)) break;
-  }
+  rows.forEach((w, at) => {
+    if (!w.work) return;
+    const lane = w.graph.out[0], head = w.parents[0];
+    if (w.graph.through.includes(lane)) return;
+    for (let i = at + 1; i < rows.length; i++) {
+      (rows[i].graph.dashed ??= []).push(lane);
+      if (rows[i].hash === head || rows[i].graph.out.includes(lane)) break;
+    }
+  });
 }
 
 // Whether a commit matches a search: its subject, author, hash or any of its labels.
@@ -366,14 +395,17 @@ export default class GitTree extends View {
         this.behind = behind; this.ahead = ahead;
         this.work = work; this.op = work?.op ?? null; this.dirty = false; this.statusAt = Date.now() + (on ? STATUS_REMOTE : STATUS_FALLBACK);
         this.watch(root, on, cx);
-        const commits = withWork(log.stdout.replace(/\n$/, "").split("\n").filter(Boolean).map(parse), head.stdout.trim(), work);
+        const commits = withWork(log.stdout.replace(/\n$/, "").split("\n").filter(Boolean).map(parse), head.stdout.trim(), work, root);
         const lanes = layoutGraph(commits);
         markWork(commits);
         ({ rows: this.rows, width: this.lanes } = withStashes(commits, stash.code === 0 ? parseStashes(stash.stdout) : [], lanes));
         this.stashLane = this.lanes > lanes ? lanes : -1;
-        this.limited = commits.length - (commits[0]?.work ? 1 : 0) >= (this.limit ?? LIMIT);
+        this.limited = commits.filter(c => !c.work).length >= (this.limit ?? LIMIT);
         this.findHits();
-        if (this.selected && !this.rows.some(r => r.hash === this.selected)) { this.selected = null; this.detail = null; this.editing = null; }
+        const sel = this.rows.find(r => r.hash === this.selected);
+        if (this.selected && !sel) { this.selected = null; this.detail = null; this.editing = null; }
+        // A selected WIP row's files follow the worktree.
+        else if (sel?.work) this.loadWork(sel, cx);
       } catch (e) { if (key() === next) this.error = String(e?.message ?? e); }
       finally { this.loading = false; cx.notify(); }
     });
@@ -472,9 +504,6 @@ export default class GitTree extends View {
     const at = rows.findIndex(r => r.hash === this.selected);
     const go = (i) => {
       i = Math.max(0, Math.min(rows.length - 1, i));
-      // The uncommitted node has no details; step over it.
-      if (rows[i].work) i = i === 0 && rows.length > 1 ? 1 : i;
-      if (rows[i].work) return;
       this.pick(rows[i].hash, cx);
       this.listScroll.scroll_to_item(i);
     };
@@ -497,6 +526,8 @@ export default class GitTree extends View {
   pick(hash, cx) {
     if (this.selected === hash) return;
     this.selected = hash; this.detail = null; this.files = null; this.message = null; this.editing = null;
+    const w = this.rows.find(r => r.hash === hash && r.work);
+    if (w) { this.loadWork(w, cx); cx.notify(); return; }
     const { root, on } = this;
     cx.spawn(async cx => {
       const r = await exec("git", [...READ, "show", "--no-patch", "--format=%H%n%an <%ae>%n%ad%n%n%B", hash], { cwd: root, on }).catch(e => ({ code: 1, stderr: String(e) }));
@@ -512,15 +543,37 @@ export default class GitTree extends View {
     cx.notify();
   }
 
+  // A WIP row: its changed files against HEAD, untracked ones included, read in that worktree.
+  loadWork(r, cx) {
+    const { on } = this, hash = r.hash, git = (args) => exec("git", [...READ, ...args], { cwd: r.dir, on }).catch(() => null);
+    cx.spawn(async cx => {
+      const [st, num] = await Promise.all([
+        git(["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"]),
+        git(["diff", "HEAD", "--numstat", "-z", "--no-renames", "--no-ext-diff"]),
+      ]);
+      if (this.selected !== hash) return;
+      const lines = new Map(num?.code === 0 ? parseNumstat(num.stdout).map(f => [f.path, f]) : []);
+      this.files = st?.code === 0 ? st.stdout.split("\0").filter(Boolean).map(e => {
+        const path = e.slice(3), f = lines.get(path);
+        return { path, add: f?.add ?? null, del: f?.del ?? null, untracked: e.startsWith("??") };
+      }) : [];
+      const base = r.parents[0].slice(0, 7), n = this.files.length;
+      const branch = r.hash === "WORKTREE" ? this.branch : r.branch ?? `detached at ${base}`;
+      this.detail = `Uncommitted changes · ${n} file${n === 1 ? "" : "s"}\n${tilde(r.dir)}\nOn ${branch}, based on ${base}`;
+      cx.notify();
+    });
+  }
+
   openDiff(file) {
-    openDiff(this.root, this.on, this.rows.find(r => r.hash === this.selected), file);
+    const r = this.rows.find(r => r.hash === this.selected);
+    openDiff(r?.work ? r.dir : this.root, this.on, r, file);
   }
 
   // Item clicks carry no click count: two on one row within 400 ms are a double-click.
   click(k, cx) {
     const r = this.rows[Number(k)];
     if (!r) return;
-    if (r.work) return this.openChanges();
+    if (r.work) return this.selected === r.hash ? this.unselect(cx) : this.pick(r.hash, cx);
     const now = Date.now(), double = this.lastClick?.k === k && now - this.lastClick.at < 400;
     this.lastClick = double ? null : { k, at: now };
     if (!double) return this.selected === r.hash ? this.unselect(cx) : this.pick(r.hash, cx);
@@ -535,6 +588,7 @@ export default class GitTree extends View {
   }
 
   switchTo(r, cx) {
+    if (r.work) return;
     const target = switchTarget(r);
     if (!target) {
       const current = r.refs.find(x => x.kind === "local" && x.head);
@@ -560,7 +614,7 @@ export default class GitTree extends View {
   // Right-click: a menu of actions for that commit, stash or the uncommitted changes.
   menu(r, e, cx) {
     if (!r || !this.root) return;
-    if (r.work) return openWorkMenu(this.root, this.on, r.counts, commitAgent(this.root));
+    if (r.work) { if (this.selected !== r.hash) this.pick(r.hash, cx); return openWorkMenu(r.dir, this.on, r.counts, commitAgent(r.dir)); }
     if (r.stash) { if (this.selected !== r.hash) this.pick(r.hash, cx); return openStashMenu(this.root, this.on, r); }
     if (this.selected !== r.hash) this.pick(r.hash, cx);
     // Branches to offer deleting: the label right-clicked, else every other local branch here.
@@ -725,9 +779,9 @@ export default class GitTree extends View {
       if (x1 === x2) b.line_to(x2, y2);
       else b.cubic_bezier_to(x2, y2, x1, (y1 + y2) / 2, x2, (y1 + y2) / 2);
     };
-    for (const k of g.through) curve(pen(k, g.dashed === k), x(k), 0, x(k), h);
+    for (const k of g.through) curve(pen(k, g.dashed?.includes(k)), x(k), 0, x(k), h);
     // A curve between two lanes belongs to the branch side (the outer lane), as in Git Graph.
-    for (const k of g.into) curve(pen(Math.max(k, g.col), g.dashed === k), x(k), 0, x(g.col), mid);
+    for (const k of g.into) curve(pen(Math.max(k, g.col), g.dashed?.includes(k)), x(k), 0, x(g.col), mid);
     for (const j of g.out) curve(pen(Math.max(j, g.col), work), x(g.col), mid, x(j), h);
     const w = globalThis.window, cx = x(g.col), r = head ? 4.5 : 4;
     const circle = b => b.move_to(cx - r, mid).arc_to(r, r, 0, false, true, cx + r, mid).arc_to(r, r, 0, false, true, cx - r, mid).close().build();
@@ -778,20 +832,24 @@ export default class GitTree extends View {
         .child(div().flex_none().text_size(11).text_color(t.dim).child(r.stash ? r.when : `${r.author} · ${r.when}`)));
   }
 
-  // "Uncommitted changes" with how many files are added, modified, deleted and in conflict.
+  // "Uncommitted changes" with how many files are added, modified, deleted and in conflict;
+  // another worktree's row names its branch (or folder) and shows where it is.
   workRow(r, i, t, h) {
-    const { added, modified, deleted, conflicts } = r.counts;
+    const { added, modified, deleted, conflicts } = r.counts, other = r.hash !== "WORKTREE";
     const chip = (n, sign, color) => div().flex_none().px(5).rounded(4).bg(color + "22").text_color(color).text_size(LABEL_TEXT).child(`${sign}${n}`);
     return h_flex().id(`g-${i}`).w_full().h(h).flex_none().pr(8).gap(GAP).items_center().cursor_pointer()
+      .when(this.selected === r.hash, e => e.bg(t.selected))
       .when(!this.drag?.moving, e => e.hover(s => s.bg(t.hover)))
       .child(this.graph(r.graph, false, t, h, true))
+      .when(other, e => e.child(div().flex_none().px(5).rounded(4).border_1().border_color(t.ansi5).text_color(t.ansi5).text_size(LABEL_TEXT)
+        .child(`⎇ ${r.branch ?? r.dir.split("/").pop()}`)))
       .child(div().flex_none().italic().text_color(t.muted).child("Uncommitted changes"))
       .when(conflicts > 0, e => e.child(chip(conflicts, "! ", DEL)))
       .when(added > 0, e => e.child(chip(added, "+", ADD)))
       .when(modified > 0, e => e.child(chip(modified, "~", t.ansi3)))
       .when(deleted > 0, e => e.child(chip(deleted, "−", DEL)))
       .child(div().flex_1())
-      .child(div().flex_none().text_size(11).text_color(t.dim).child("open Changes →"));
+      .when(other, e => e.child(div().flex_none().min_w(0).truncate().text_size(11).text_color(t.dim).child(tilde(r.dir))));
   }
 
   // A merge, rebase, cherry-pick or revert stopped on conflicts: what's left, and buttons to go on or back out.
@@ -873,7 +931,7 @@ export default class GitTree extends View {
     // The commit menu set or cleared the branch filter: reload with it.
     else if (this.root && !this.loading && this.only() !== this.shownOnly) { this.stamp = null; this.refresh(cx); }
     const t = theme(), size = settings().font_size ?? 13, rows = this.rows;
-    const commits = rows.length - (rows[0]?.work ? 1 : 0);
+    const commits = rows.filter(r => !r.work).length;
     // Narrow panels drop the commit count so the branch name keeps its room.
     const wide = (this.width ?? 0) >= 480;
     return v_flex().id("git-tree").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
@@ -1010,7 +1068,7 @@ export default class GitTree extends View {
       .child(Scrollbar.vertical(id).absolute().inset_0());
   }
 
-  // The commit's files: a click opens that file's diff in a window.
+  // The commit's (or worktree's) files: a click opens that file's diff in a window.
   fileList(t) {
     return v_flex().px(6).pb(8).text_size(11.5).children(this.files.map((f, i) => {
       const slash = f.path.lastIndexOf("/");
@@ -1019,8 +1077,8 @@ export default class GitTree extends View {
         .child(h_flex().flex_1().min_w(0)
           .child(div().min_w(0).truncate().text_color(t.dim).child(slash < 0 ? "" : f.path.slice(0, slash + 1)))
           .child(div().flex_none().max_w(280).truncate().text_color(t.foreground).child(f.path.slice(slash + 1))))
-        .child(f.add == null
-          ? div().flex_none().text_color(t.dim).child("binary")
+        .child(f.untracked ? div().flex_none().text_color(ADD).child("untracked")
+          : f.add == null ? div().flex_none().text_color(t.dim).child("binary")
           : h_flex().flex_none().gap(6).child(div().text_color(ADD).child(`+${f.add}`)).child(div().text_color(DEL).child(`−${f.del}`)));
     }));
   }

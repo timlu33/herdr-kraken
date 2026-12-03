@@ -12,7 +12,7 @@ The screenshots use a demo repo (`acme-api`; authors and content are fictional).
 
 - **Branch graph**: reads the latest 500 commits of `git log --all --date-order` and lays out branch lines and merge curves in lanes. Lane colors come from the theme's ANSI colors. HEAD is a hollow ring; other commits are solid dots.
 - **Ref labels**: local branches are green, remote branches cyan, tags yellow. The current branch is bold and marked with `●`.
-- **Uncommitted changes**: when the working tree has changes, a dashed "Uncommitted changes" row appears above HEAD with counts of added `+`, modified `~`, deleted `−` and conflicted `!` files. Clicking it opens the Changes panel; right-clicking it offers Ask *agent* to commit, Stash and Discard.
+- **Uncommitted changes**: when a working tree has changes, a dashed "Uncommitted changes" row appears above its HEAD with counts of added `+`, modified `~`, deleted `−` and conflicted `!` files. Every worktree of the repo (`git worktree list`) gets its own row, labeled with its branch and folder and placed just above the commit it's on. Clicking a row lists its changed files (untracked ones included) below, and clicking a file opens its diff against HEAD; right-clicking it offers Ask *agent* to commit, Stash and Discard for that worktree.
 - **Stashes**: each stash is a hollow square above the commit it is based on, joined to that commit by a dashed lane on the right.
 - **Load more**: when history exceeds the current limit, a "Load 500 more" row appears at the bottom.
 
@@ -195,7 +195,8 @@ Or add a block to your own layout (a clone of a shipped layout):
 - The diff window shows at most 5000 lines, 2000 characters per line.
 - Interactive rebase has no fixup or edit (stop to amend) action, and doesn't cover ranges with merge commits. Reordering commits that touch the same lines can stop on conflicts.
 - Right-click label hit-testing estimates monospace widths (CJK and emoji count as two cells). With very different fonts it may miss; the menu then lists all branches on the row.
-- "Open Changes" and clicking the uncommitted row assume the layout has a `panel` block and a `panel-body` stack holding Changes (as Herdr's default main layout does).
+- "Open Changes" assumes the layout has a `panel` block and a `panel-body` stack holding Changes (as Herdr's default main layout does).
+- Other worktrees aren't watched: their rows update with the slow status fallback (about 30 seconds, 6 on a remote machine) or when the current worktree changes.
 - Menu and search icons use SVGs from `mods/workspace-chrome/`, a shipped mod.
 
 ## Check

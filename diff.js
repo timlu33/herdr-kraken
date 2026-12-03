@@ -1,5 +1,5 @@
-// One file's diff in a commit, in a window. Git Tree opens itself as a window with props
-// { diff: true, root, on, hash, short, subject, path } and hands init and render here.
+// One file's diff in a commit or a worktree's uncommitted changes, in a window. Git Tree opens itself as a
+// window with props { diff: true, root, on, hash, short, subject, path, work?, untracked? } and hands init and render here.
 // The window is dragged by its title bar; Esc or × closes it.
 
 import { div } from "gpui-kit";
@@ -29,12 +29,12 @@ function diffRows(lines) {
   });
 }
 
-/** Opens the diff of `file` ({ path }) in commit `r` as a window; one window, each file replaces the last. */
+/** Opens the diff of `file` ({ path, untracked? }) in commit `r` (or WIP row, diffed in `root` against HEAD) as a window; one window, each file replaces the last. */
 export function openDiff(root, on, r, file) {
   if (!r || !file) return;
   openOverlay({
     mod: "git-tree", kind: "window", key: "git-tree-diff", width: 820, height: 560,
-    props: { diff: true, root, on, hash: r.hash, short: r.short, subject: r.subject, path: file.path },
+    props: { diff: true, root, on, hash: r.hash, short: r.short, subject: r.subject, path: file.path, work: Boolean(r.work), untracked: Boolean(file.untracked) },
   });
 }
 
@@ -46,9 +46,12 @@ export function initDiff(v, cx) {
   cx.spawn(async (cx) => {
     try {
       // Against the first parent, as the file list counted it; a root commit shows the file as added.
-      const r = await exec("git", [...READ, "show", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames",
-        "--diff-merges=first-parent", "--format=", p.hash, "--", p.path], { cwd: p.root, on: p.on, timeout: 30000 });
-      if (r.code !== 0) { v.note = (r.stderr || r.stdout).trim() || "Cannot read this diff"; return; }
+      // Uncommitted: the worktree against HEAD; an untracked file against nothing (exit 1 means "differs").
+      const args = !p.work ? ["show", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "--diff-merges=first-parent", "--format=", p.hash, "--", p.path]
+        : p.untracked ? ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-index", "--", "/dev/null", p.path]
+        : ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "HEAD", "--", p.path];
+      const r = await exec("git", [...READ, ...args], { cwd: p.root, on: p.on, timeout: 30000 });
+      if (r.code !== 0 && !(p.work && p.untracked && r.code === 1)) { v.note = (r.stderr || r.stdout).trim() || "Cannot read this diff"; return; }
       const all = r.stdout.replace(/\n$/, "").split("\n"), first = all.findIndex(l => l.startsWith("@@"));
       if (first < 0) { v.note = /^Binary files/m.test(r.stdout) ? "Binary file · no text diff" : "No text changes"; return; }
       const lines = all.slice(first, first + MAX_LINES).map(l => l.length > MAX_LINE ? l.slice(0, MAX_LINE) + "… (line cut)" : l);
