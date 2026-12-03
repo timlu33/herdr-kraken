@@ -29,11 +29,11 @@ function diffRows(lines) {
   });
 }
 
-/** Opens the diff of `file` ({ path }) in commit `r` as a window, one per file. */
+/** Opens the diff of `file` ({ path }) in commit `r` as a window; one window, each file replaces the last. */
 export function openDiff(root, on, r, file) {
   if (!r || !file) return;
   openOverlay({
-    mod: "git-tree", kind: "window", key: `git-tree-diff:${r.hash}:${file.path}`, width: 820, height: 560,
+    mod: "git-tree", kind: "window", key: "git-tree-diff", width: 820, height: 560,
     props: { diff: true, root, on, hash: r.hash, short: r.short, subject: r.subject, path: file.path },
   });
 }
