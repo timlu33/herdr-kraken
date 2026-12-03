@@ -4,6 +4,7 @@ import { spaces, panes, focused, exec, notify, props, run, theme, settings, wind
 import { openCommitMenu, openDropMenu, openStashMenu, openWorkMenu, initMenu, renderMenu } from "./menu.js";
 import { openDiff, initDiff, renderDiff } from "./diff.js";
 import { initRebase, renderRebase, closeRebase } from "./rebase.js";
+import { openForcePush, initForce, renderForce } from "./force.js";
 
 // Row geometry, shared by drawing and by hit-testing a press (rows can't own handlers).
 const LANE_W = 14, GAP = 6, MONO = 0.6, LABEL_TEXT = 10, LABEL_PAD = 12;
@@ -197,10 +198,11 @@ function parseNumstat(out) {
 
 export default class GitTree extends View {
   init(_props, cx) {
-    // Opened as its own popup menu or diff window, not the tree.
+    // Opened as its own popup menu, diff window, rebase window or force push dialog, not the tree.
     if (props()?.menu) { this.isMenu = true; return initMenu(this, cx); }
     if (props()?.diff) { this.isDiff = true; return initDiff(this, cx); }
     if (props()?.rebase) { this.isRebase = true; return initRebase(this, cx); }
+    if (props()?.forcePush) { this.isForce = true; return initForce(this, cx); }
     this.rows = []; this.selected = null; this.detail = null; this.error = null; this.drag = null; this.work = null;
     this.listScroll = VirtualListScrollHandle.new(); this.xScroll = ScrollHandle.new(); this.focus = cx.focus_handle();
     this.query = ""; this.hits = [];
@@ -392,8 +394,11 @@ export default class GitTree extends View {
         const r = await exec("env", ["GIT_TERMINAL_PROMPT=0", "git", ...args], { cwd: root, on, timeout: 180000 });
         if (r.code !== 0) {
           let body = (r.stderr || r.stdout).trim().split("\n").slice(-6).join("\n");
+          const rejected = op === "push" && /rejected|non-fast-forward|fetch first/i.test(body);
+          // Rejected because the branch was rewritten (amend, rebase) after it was pushed: offer a force push.
+          if (rejected && upstream && await openForcePush(root, on, branch, upstream)) return;
           if (op === "pull" && /not possible to fast-forward|diverg/i.test(body)) body = `${branch} and ${upstream} have diverged. Drag ${branch} onto ${upstream} to rebase or merge.`;
-          if (op === "push" && /rejected|non-fast-forward|fetch first/i.test(body)) body = `${upstream ?? "The remote"} has commits you don't have. Pull (or rebase) first, then push.`;
+          if (rejected) body = `${upstream ?? "The remote"} has commits you don't have. Pull (or rebase) first, then push.`;
           notify({ title: `${op[0].toUpperCase()}${op.slice(1)} failed`, body, level: "error", timeout: 15000 });
         } else notify({ title: done, level: "success", timeout: 3000 });
       } catch (e) {
@@ -439,7 +444,7 @@ export default class GitTree extends View {
         const r = await exec("env", ["GIT_EDITOR=true", "git", "commit", "--amend", "--only", "--allow-empty", "-m", msg], { cwd: root, on, timeout: 60000 });
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n").slice(-6).join("\n"));
         const now = (await exec("git", [...READ, "rev-parse", "HEAD"], { cwd: root, on })).stdout.trim();
-        notify({ title: "Commit message amended", body: pushed ? `It was already on ${this.upstream}: push with --force-with-lease to replace it there.` : undefined, level: "success", timeout: pushed ? 8000 : 3000 });
+        notify({ title: "Commit message amended", body: pushed ? `It was already on ${this.upstream}: Push offers a force push (--force-with-lease) to replace it there.` : undefined, level: "success", timeout: pushed ? 8000 : 3000 });
         this.editing = null; this.amendText.blur(); this.focus.focus();
         if (this.selected === hash) { this.selected = null; this.pick(now, cx); }
       } catch (e) {
@@ -853,6 +858,7 @@ export default class GitTree extends View {
     if (this.isMenu) return renderMenu(this, cx);
     if (this.isDiff) return renderDiff(this, cx);
     if (this.isRebase) return renderRebase(this, cx);
+    if (this.isForce) return renderForce(this, cx);
     if (key() !== this.key) this.refresh(cx);
     // The commit menu set or cleared the branch filter: reload with it.
     else if (this.root && !this.loading && this.only() !== this.shownOnly) { this.stamp = null; this.refresh(cx); }

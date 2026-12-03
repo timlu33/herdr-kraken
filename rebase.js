@@ -128,7 +128,7 @@ function start(v, cx) {
       const out = (r.stderr || r.stdout).trim().split("\n").slice(-6).join("\n");
       if (r.code === 0) {
         notify({ title: `Rebased ${p.branch}`, level: "success", timeout: v.pushed ? 8000 : 3000,
-          body: v.pushed ? "Some of these commits were already pushed: push with --force-with-lease to replace them." : undefined });
+          body: v.pushed ? "Some of these commits were already pushed: Push offers a force push (--force-with-lease) to replace them." : undefined });
         closeOverlay(p.overlay);
       } else {
         // Stopped on a conflict: the banner in Git Tree continues or aborts it; the message files are still needed.

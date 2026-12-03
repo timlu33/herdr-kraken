@@ -51,7 +51,7 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 | 雙擊一列 | `git switch` 到該列的本地分支；只有遠端分支時建立追蹤它的本地分支 |
 | 右鍵一列 | 開啟該 commit（或 stash、未提交的變更）的選單；右鍵在某個標籤上時，選單只針對那個標籤 |
 | 拖曳本地分支標籤到另一列 | 跳出選單，選擇 rebase 到目標或把目標 merge 進來 |
-| 標題列 Fetch / Pull ↓ / Push ↑ | `fetch --all --prune`、`pull --ff-only`、`push`（沒有 upstream 時會設定）；按鈕上的數字是落後與超前 upstream 的 commit 數 |
+| 標題列 Fetch / Pull ↓ / Push ↑ | `fetch --all --prune`、`pull --ff-only`、`push`（沒有 upstream 時會設定）；按鈕上的數字是落後與超前 upstream 的 commit 數。分支改寫過而被拒絕的 push 會提供 force push（見 [Force push](#force-push)） |
 | 標題列放大鏡、`/` 或 ⌘F | 打開搜尋列 |
 
 ### 鍵盤
@@ -111,7 +111,7 @@ merge、rebase、cherry-pick 或 revert 停在衝突時，標題下方會出現�
 - 空白訊息不會儲存；訊息沒變時只會關閉編輯。
 - amend 前會再確認一次 HEAD。如果 HEAD 已經變了（例如在 terminal 裡又 commit 了），就不會 amend。
 - 其他 commit 不會顯示這個按鈕；merge、rebase、cherry-pick 或 revert 停在衝突時也不會顯示。
-- 如果這個 commit 已經在 upstream 上，完成提示會提醒你用 `--force-with-lease` push 才能取代遠端的版本。
+- 如果這個 commit 已經在 upstream 上，完成提示會說明；之後按 Push 會提供 [force push](#force-push) 來取代遠端的版本。
 
 ### Interactive rebase
 
@@ -130,8 +130,17 @@ merge、rebase、cherry-pick 或 revert 停在衝突時，標題下方會出現�
 - 最舊的 commit 設成 Squash（下面沒有可以合併的 commit）、Reword 的訊息是空的，或範圍內有 merge commit 時，Start 不能按，並會顯示原因。
 - 有 commit 設成 Drop 時，Start 要點兩次。
 - rebase 停在衝突時，視窗會關閉，改由衝突提示列的 Continue / Abort 接手。
-- 如果其中有 commit 已經在 upstream 上，視窗和完成提示都會提醒你用 `--force-with-lease` push。
+- 如果其中有 commit 已經在 upstream 上，視窗和完成提示都會說明；之後按 Push 會提供 [force push](#force-push)。
 - 只有在分支上（不是 detached HEAD）、該 commit 是已載入歷史裡 HEAD 的祖先，而且沒有停住的 merge、rebase、cherry-pick 或 revert 時，選單才會出現這個項目。
+
+### Force push
+
+**Push ↑** 因為 upstream 有你的分支沒有的 commit 而被拒絕時（通常是 amend 或 rebase 了已經 push 過的 commit），會跳出對話框，而不是只顯示錯誤：
+
+- 顯示分支超前與落後 upstream 的 commit 數，並列出 force push 會從遠端移除的 commit（最多 8 個，其餘只顯示數量）。
+- **Force push** 執行 `git push --force-with-lease`。如果 upstream 在你上次 fetch 之後又有人 push，git 會拒絕，別人新推的 commit 不會在你沒看到的情況下被蓋掉。
+- **Cancel** 或 Esc 不改動遠端。
+- 如果沒有需要取代的 commit，會照舊顯示「Pull (or rebase) first」的錯誤。
 
 ## 更新
 

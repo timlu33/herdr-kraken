@@ -51,7 +51,7 @@ The screenshots use a demo repo (`acme-api`; authors and content are fictional).
 | Double-click a row | `git switch` to the row's local branch; if only a remote branch exists, create a local branch tracking it |
 | Right-click a row | Open the menu for that commit (or stash, or the uncommitted changes); on a label, the menu targets only that label |
 | Drag a local branch label onto another row | Choose to rebase onto the target or merge the target in |
-| Title bar Fetch / Pull ↓ / Push ↑ | `fetch --all --prune`, `pull --ff-only`, `push` (sets upstream if missing); the numbers are commits behind and ahead of upstream |
+| Title bar Fetch / Pull ↓ / Push ↑ | `fetch --all --prune`, `pull --ff-only`, `push` (sets upstream if missing); the numbers are commits behind and ahead of upstream. A push rejected because the branch was rewritten offers a force push (see [Force push](#force-push)) |
 | Title bar magnifier, `/` or ⌘F | Open the search bar |
 
 ### Keyboard
@@ -111,7 +111,7 @@ Select the HEAD commit and an edit button appears at the top right of its messag
 - An empty message is refused, and an unchanged one just closes the editor.
 - Before amending, HEAD is checked again. If it moved (a commit made in a terminal meanwhile), nothing is amended.
 - The button is hidden on other commits and while a merge, rebase, cherry-pick or revert is stopped on conflicts.
-- If the commit was already on the upstream, the notice reminds you to push with `--force-with-lease` to replace it there.
+- If the commit was already on the upstream, the notice says so; Push then offers a [force push](#force-push) to replace it there.
 
 ### Interactive rebase
 
@@ -130,8 +130,17 @@ Right-click a commit below HEAD and choose **Interactive rebase \<branch\> onto 
 - Start stays disabled, with the reason shown, while the oldest commit is set to Squash (nothing below it to meld into), a reworded message is empty, or the range contains a merge commit.
 - If any commit is set to Drop, Start needs a second click.
 - If the rebase stops on conflicts, the window closes and the conflict bar takes over with Continue and Abort.
-- If some of the commits are already on the upstream, the window and the success notice remind you to push with `--force-with-lease`.
+- If some of the commits are already on the upstream, the window and the success notice say so; Push then offers a [force push](#force-push).
 - The menu item appears only on a branch (not a detached HEAD), for a commit that is an ancestor of HEAD in the loaded history, and while no merge, rebase, cherry-pick or revert is stopped.
+
+### Force push
+
+When **Push ↑** is rejected because the upstream has commits your branch doesn't (usually after amending or rebasing commits you had already pushed), a dialog opens instead of the error:
+
+- It shows how many commits the branch is ahead and behind, and lists the upstream commits a force push would remove (the first 8, then a count).
+- **Force push** runs `git push --force-with-lease`. Git refuses if the upstream moved since your last fetch, so commits someone else pushed meanwhile are never removed unseen.
+- **Cancel** or Esc leaves the remote as it is.
+- If the upstream only has commits you're missing (nothing to replace), the usual "Pull (or rebase) first" error shows instead.
 
 ## Refreshing
 
