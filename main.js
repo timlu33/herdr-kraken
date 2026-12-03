@@ -588,6 +588,8 @@ export default class GitTree extends View {
   click(k, cx) {
     const r = this.rows[Number(k)];
     if (!r) return;
+    // This worktree's changes open the Changes panel; another worktree's, which it can't show, list their files here.
+    if (r.work && r.dir === this.root) return this.openChanges();
     if (r.work) return this.selected === r.hash ? this.unselect(cx) : this.pick(r.hash, cx);
     const now = Date.now(), double = this.lastClick?.k === k && now - this.lastClick.at < 400;
     this.lastClick = double ? null : { k, at: now };
