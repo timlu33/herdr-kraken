@@ -2,12 +2,11 @@
 // { menu: "commit" | "drop" | "stash" | "work", root, on, ... } and hands init and render here.
 // ↑/↓ move, Enter runs, Esc closes. "Create branch here" and "Create tag here" turn the popup into a name field.
 
-import { div, svg } from "gpui-kit";
+import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { props, closeOverlay, openOverlay, exec, notify, theme, setShared } from "herdr";
 import { openRebase } from "./rebase.js";
 
-const ICON = "mods/workspace-chrome/git-branch.svg";
 // The tallest a menu gets; past it, its items scroll.
 const MENU_MAX = 560;
 const ABORT = {
@@ -266,7 +265,6 @@ export function renderMenu(v, _cx) {
         .text_color(v.busy ? t.dim : it.danger ? t.ansi1 : t.foreground)
         .when(i === v.at, el => el.bg(v.confirming === i ? t.ansi1 + "33" : t.selected)).hover(s => s.bg(t.hover))
         .on_click((_e, cx) => choose(v, i, cx))
-        .child(svg(ICON).size(14).flex_none().text_color(it.danger ? t.ansi1 : t.muted))
         .child(div().flex_1().min_w(0).truncate().when(v.confirming === i, el => el.font_semibold())
           .child(v.busy === it.label ? `${it.label}…` : v.confirming === i ? (v.force?.confirm ?? it.confirm) : it.label))))));
 }
