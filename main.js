@@ -204,6 +204,8 @@ function parseNumstat(out) {
   });
 }
 
+const MIN_PANE = 40;
+
 export default class GitTree extends View {
   init(_props, cx) {
     // Opened as its own popup menu, diff window, rebase window or force push dialog, not the tree.
@@ -876,6 +878,9 @@ export default class GitTree extends View {
     const wide = (this.width ?? 0) >= 480;
     return v_flex().id("git-tree").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
       .on_size_change((s, cx) => { const z = settings().zoom ?? 1; if (Math.round(s.width / z) !== this.width) { this.width = Math.round(s.width / z); cx.notify(); } })
+      .when(Boolean(this.split), e => e
+        .on_window_mouse_move((ev, cx) => this.splitMove(ev, cx))
+        .on_window_mouse_up("left", (_ev, cx) => { this.split = null; cx.notify(); }))
       .child(h_flex().h(42).flex_none().px(14).gap(6).items_center().border_b(1).border_color(t.border)
         .child(div().flex_none().font_semibold().child("Git Tree"))
         .when(Boolean(this.root) && wide, e => e.child(div().flex_none().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(`${commits}${this.limited ? "+" : ""} commits`)))
@@ -922,9 +927,10 @@ export default class GitTree extends View {
       // Message and files each scroll within their own cap, so a long message never hides the files.
       // A capped overflow_y_scrollbar() measures its content at the cap and never scrolls, so each area
       // is overflow_y_scroll() with its bar placed over it.
-      .when(Boolean(this.selected), e => e.child(v_flex().id("git-tree-detail").flex_none().border_t(1).border_color(t.border)
+      .when(Boolean(this.selected), e => e.child(v_flex().id("git-tree-detail").flex_none()
+        .child(this.splitter("git-tree-split-msg", "msg", t))
         .child(this.editing ? this.amendEditor(t) : div().relative().flex_none()
-          .child(this.scrollArea("git-tree-detail-msg", this.files?.length ? 140 : 300,
+          .child(this.scrollArea("git-tree-detail-msg", this.paneH("msg"),
             div().p(10).font_family(settings().font_family ?? "JetBrains Mono").text_size(11).text_color(t.muted)
               // A fenced block keeps the message verbatim; its fence outruns any backticks in it.
               .child(TextView.markdown(`git-tree-detail-${this.selected}`, fence(this.detail ?? "Loading…")).selectable(true))))
@@ -933,8 +939,47 @@ export default class GitTree extends View {
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .on_click((_e, cx) => this.startAmend(cx))
             .child(svg("mods/workspace-chrome/square-pen.svg").size(13).text_color(t.muted)))))
-        .when(Boolean(this.files?.length), e => e.child(div().flex_none().border_t(1).border_color(t.border).pt(4)
-          .child(this.scrollArea("git-tree-detail-files", 160, this.fileList(t)))))));
+        .when(Boolean(this.files?.length), e => e
+          .child(this.splitter("git-tree-split-files", "files", t))
+          .child(div().flex_none().pt(4)
+            .child(this.scrollArea("git-tree-detail-files", this.paneH("files"), this.fileList(t)))))));
+  }
+
+  // Saved max heights of the message and files areas; the graph takes the rest.
+  paneH(which) {
+    const saved = Number(localStorage.getItem(`git-tree.h.${which}`));
+    return saved > 0 ? saved : which === "msg" ? (this.files?.length ? 140 : 300) : 160;
+  }
+
+  // A 5px bar on the border; dragging it resizes the areas on either side.
+  splitter(id, which, t) {
+    const active = this.split?.which === which;
+    return div().id(id).h(5).flex_none().relative().cursor_row_resize().hover(s => s.bg(t.hover))
+      .on_mouse_down("left", (ev, cx) => {
+        cx.stop_propagation();
+        const z = settings().zoom ?? 1;
+        this.split = { which, y: ev.position.y / z, msg: this.paneH("msg"), files: this.paneH("files"),
+          room: Math.max(0, (this.listScroll.viewport_size().height || 0) - MIN_PANE) };
+        cx.notify();
+      })
+      .child(div().absolute().left(0).right(0).top(2).h(1).bg(active ? t.accent : t.border));
+  }
+
+  splitMove(ev, cx) {
+    const s = this.split;
+    if (ev.pressed_button !== "left") { this.split = null; cx.notify(); return; }
+    const dy = ev.position.y / (settings().zoom ?? 1) - s.y;
+    if (s.which === "msg") {
+      // Graph above grows/shrinks; keep it at least MIN_PANE tall.
+      const msg = Math.max(MIN_PANE, Math.min(s.msg - dy, s.msg + s.room));
+      localStorage.setItem("git-tree.h.msg", String(Math.round(msg)));
+    } else {
+      // Trade height between message and files.
+      const d = Math.max(MIN_PANE - s.msg, Math.min(dy, s.files - MIN_PANE));
+      localStorage.setItem("git-tree.h.msg", String(Math.round(s.msg + d)));
+      localStorage.setItem("git-tree.h.files", String(Math.round(s.files - d)));
+    }
+    cx.notify();
   }
 
   // HEAD's message as an editable field; ⌘Enter amends, Esc cancels.
@@ -958,10 +1003,10 @@ export default class GitTree extends View {
         .child(button("git-tree-amend-save", this.amending ? "Amending…" : "Amend", true, cx => this.saveAmend(cx))));
   }
 
-  // A vertical scroll area at most `max` px tall, sized to its content below that.
-  scrollArea(id, max, content) {
+  // A vertical scroll area exactly `h` px tall (the user drags it to size).
+  scrollArea(id, h, content) {
     return div().relative().flex_none()
-      .child(div().id(id).max_h(max).overflow_y_scroll().child(content))
+      .child(div().id(id).h(h).overflow_y_scroll().child(content))
       .child(Scrollbar.vertical(id).absolute().inset_0());
   }
 
