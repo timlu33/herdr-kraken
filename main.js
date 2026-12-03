@@ -776,10 +776,10 @@ export default class GitTree extends View {
       .when(!this.drag?.moving, e => e.hover(s => s.bg(t.hover)))
       .child(this.graph(r.graph, false, t, h, true))
       .child(div().flex_none().italic().text_color(t.muted).child("Uncommitted changes"))
-      .when(conflicts > 0, e => e.child(chip(conflicts, "! ", t.ansi1)))
-      .when(added > 0, e => e.child(chip(added, "+", t.ansi2)))
+      .when(conflicts > 0, e => e.child(chip(conflicts, "! ", DEL)))
+      .when(added > 0, e => e.child(chip(added, "+", ADD)))
       .when(modified > 0, e => e.child(chip(modified, "~", t.ansi3)))
-      .when(deleted > 0, e => e.child(chip(deleted, "−", t.ansi1)))
+      .when(deleted > 0, e => e.child(chip(deleted, "−", DEL)))
       .child(div().flex_1())
       .child(div().flex_none().text_size(11).text_color(t.dim).child("open Changes →"));
   }
@@ -798,8 +798,8 @@ export default class GitTree extends View {
         .child(n ? `${n} conflicted file${n === 1 ? "" : "s"}: resolve, then Continue` : "Conflicts resolved: Continue to finish"))
       .child(button("op-changes", "Open Changes", t.muted, true, () => this.openChanges()))
       // Continue needs every conflict resolved and staged; git says which aren't if any remain.
-      .child(button("op-continue", "Continue", t.ansi2, !busy && n === 0, cx => this.runOp("continue", cx)))
-      .child(button("op-abort", "Abort", t.ansi1, !busy, cx => this.runOp("abort", cx)));
+      .child(button("op-continue", "Continue", ADD, !busy && n === 0, cx => this.runOp("continue", cx)))
+      .child(button("op-abort", "Abort", DEL, !busy, cx => this.runOp("abort", cx)));
   }
 
   runOp(action, cx) {
@@ -842,7 +842,7 @@ export default class GitTree extends View {
             else if (e.key === "up") { this.prevHit(cx); cx.stop_propagation(); }
           })
           .child(Input.new(this.search).w_full().h_full().text_size(12).text_color(t.foreground)))
-        .child(div().flex_none().text_size(11).text_color(this.query && !this.hits.length ? t.ansi1 : t.dim).child(count)))
+        .child(div().flex_none().text_size(11).text_color(this.query && !this.hits.length ? DEL : t.dim).child(count)))
       .when(!this.searching, e => e.child(div().flex_1()));
   }
 

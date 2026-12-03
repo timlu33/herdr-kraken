@@ -6,6 +6,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { props, closeOverlay, openOverlay, exec, notify, theme, setShared } from "herdr";
 import { openRebase } from "./rebase.js";
+import { DEL } from "./diff.js";
 
 // The tallest a menu gets; past it, its items scroll.
 const MENU_MAX = 560;
@@ -234,9 +235,9 @@ function renderName(v, t, p) {
   return v_flex().id("git-tree-menu").track_focus(v.handle).w_full().min_h(0).p(8).gap(6).bg(t.popover).text_size(12.8)
     .on_key_down((e, cx) => { if (e.key === "escape") { closeOverlay(p.overlay); cx.stop_propagation(); } })
     .child(div().text_size(11).text_color(t.dim).truncate().child(`New ${v.naming.what} at ${p.short} · ${p.subject ?? ""}`))
-    .child(div().h(30).px(9).flex().items_center().rounded(7).border_1().border_color(v.error ? t.ansi1 : t.accent)
+    .child(div().h(30).px(9).flex().items_center().rounded(7).border_1().border_color(v.error ? DEL : t.accent)
       .child(Input.new(v.input).w_full().h_full().text_size(12.8).text_color(t.foreground)))
-    .child(div().text_size(11).truncate().text_color(v.error ? t.ansi1 : t.dim)
+    .child(div().text_size(11).truncate().text_color(v.error ? DEL : t.dim)
       .child(v.error ?? (v.busy ? `Creating ${v.busy}…` : "Enter creates · Esc cancels")));
 }
 
@@ -262,8 +263,8 @@ export function renderMenu(v, _cx) {
     .child(v_flex().id("git-tree-menu-items").max_h(MENU_MAX - 34).overflow_y_scrollbar().track_scroll(v.scroll).children(list.map((it, i) => v_flex()
       .when(Boolean(it.separator), el => el.child(div().mx(7).my(4).h(1).bg(t.border)))
       .child(h_flex().id(`gm-${i}`).h(31).flex_none().px(8).gap(9).rounded(7).items_center()
-        .text_color(v.busy ? t.dim : it.danger ? t.ansi1 : t.foreground)
-        .when(i === v.at, el => el.bg(v.confirming === i ? t.ansi1 + "33" : t.selected)).hover(s => s.bg(t.hover))
+        .text_color(v.busy ? t.dim : it.danger ? DEL : t.foreground)
+        .when(i === v.at, el => el.bg(v.confirming === i ? DEL + "33" : t.selected)).hover(s => s.bg(t.hover))
         .on_click((_e, cx) => choose(v, i, cx))
         .child(div().flex_1().min_w(0).truncate().when(v.confirming === i, el => el.font_semibold())
           .child(v.busy === it.label ? `${it.label}…` : v.confirming === i ? (v.force?.confirm ?? it.confirm) : it.label))))));

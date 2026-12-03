@@ -6,6 +6,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { props, closeOverlay, openOverlay, exec, notify, theme } from "herdr";
+import { DEL } from "./diff.js";
 
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "color.ui=never"];
 const SEP = "\x1f";
@@ -61,7 +62,7 @@ export function renderForce(v, _cx) {
   const t = theme(), p = props() ?? {}, remote = p.upstream?.split("/")[0] ?? "the remote";
   const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
   const button = (id, label, danger, act) => h_flex().id(id).h(30).px(12).items_center().rounded(7).text_size(12)
-    .when(danger, e => e.bg(v.busy ? t.raised : t.ansi1).text_color(v.busy ? t.dim : t.solid_foreground))
+    .when(danger, e => e.bg(v.busy ? t.raised : DEL).text_color(v.busy ? t.dim : t.solid_foreground))
     .when(!danger, e => e.border_1().border_color(t.input).text_color(t.foreground))
     .when(!v.busy, e => e.cursor_pointer().hover(s => s.opacity(0.85)).on_click((_e, cx) => act(cx)))
     .child(label);
@@ -72,7 +73,7 @@ export function renderForce(v, _cx) {
       `${p.branch} is ${plural(p.ahead, "commit")} ahead and ${plural(p.behind, "commit")} behind ${p.upstream}. ` +
       `Force push replaces ${p.upstream} with ${p.branch}; ${p.behind === 1 ? "this commit is" : "these commits are"} removed from ${remote}:`))
     .child(v_flex().gap(0).children(p.lost?.map((c, i) => h_flex().id(`git-tree-force-${i}`).h(22).gap(8).items_center()
-      .child(div().flex_none().text_color(t.ansi1).child(c.short))
+      .child(div().flex_none().text_color(DEL).child(c.short))
       .child(div().flex_1().min_w(0).truncate().child(c.subject ?? ""))) ?? [])
       .when(p.behind > SHOWN, e => e.child(div().h(22).text_color(t.dim).child(`and ${p.behind - SHOWN} more`))))
     .child(div().flex_1().min_h(0).text_size(11).text_color(t.dim)

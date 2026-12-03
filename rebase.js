@@ -8,6 +8,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, Popup, TextareaState, Textarea, ScrollHandle } from "gpui-base";
 import { props, closeOverlay, openOverlay, exec, notify, theme, settings } from "herdr";
+import { DEL } from "./diff.js";
 
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "color.ui=never"];
 const SEP = "\x1f";
@@ -18,9 +19,11 @@ const ACTIONS = [
   { id: "pick", label: "Pick", hint: "Use the commit", color: "foreground" },
   { id: "reword", label: "Reword", hint: "Use the commit, edit its message", color: "ansi4" },
   { id: "squash", label: "Squash", hint: "Meld into the commit below", color: "ansi3" },
-  { id: "drop", label: "Drop", hint: "Remove the commit", color: "ansi1" },
+  { id: "drop", label: "Drop", hint: "Remove the commit", color: DEL },
 ];
 const action = (id) => ACTIONS.find(a => a.id === id);
+// An action's color: a theme color name, or a fixed hex color.
+const tint = (t, c) => c.startsWith("#") ? c : t[c];
 
 /** Opens the interactive rebase of `branch` onto commit `r`: the commits after it are rewritten. */
 export function openRebase(root, on, r, branch) {
@@ -252,7 +255,7 @@ function actionPicker(v, c, i, t) {
     // A press on the menu opens it; it never starts a row drag.
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click((_e, cx) => { v.menu = open ? null : c.hash; cx.notify(); })
-    .child(div().text_color(t[a.color]).child(a.label))
+    .child(div().text_color(tint(t, a.color)).child(a.label))
     .child(div().text_color(t.dim).text_size(9).child("▾"));
   return Popup.new(`gr-pop-${id}`, trigger).anchor("top_left")
     .when(open, el => el.content(v_flex().id(`gr-opts-${id}`).w(250).p(4).mt(26).rounded(8).bg(t.popover).border_1().border_color(t.border).shadow_md()
@@ -262,7 +265,7 @@ function actionPicker(v, c, i, t) {
         return v_flex().id(`gr-opt-${id}-${o.id}`).px(8).py(5).rounded(6)
           .when(o.id === c.action, e => e.bg(t.selected))
           .when(!off, e => e.cursor_pointer().hover(s => s.bg(t.hover)).on_click((_e, cx) => setAction(v, c, o.id, cx)))
-          .child(div().text_size(12).text_color(off ? t.dim : t[o.color]).child(o.label))
+          .child(div().text_size(12).text_color(off ? t.dim : tint(t, o.color)).child(o.label))
           .child(div().text_size(10.5).text_color(t.dim).child(off ? "The oldest commit has nothing below it" : o.hint));
       }))));
 }
@@ -275,7 +278,7 @@ function commitRow(v, c, i, top, t) {
   const y = lifted ? d.y + (v.scroll.offset().y ?? 0) - d.grab : top;
   return v_flex().id(`gr-row-${c.hash}`).absolute().left(0).right(0).top(y).px(12).py(6).gap(6).border_b(1).border_color(t.border).bg(t.background)
     .when(!lifted, e => e.transition("top", SLIDE))
-    .when(c.action === "squash", e => e.bg(t.ansi3 + "12")).when(dropped, e => e.bg(t.ansi1 + "10"))
+    .when(c.action === "squash", e => e.bg(t.ansi3 + "12")).when(dropped, e => e.bg(DEL + "10"))
     // Held long enough, or moved: the row is picked up, raised above the others.
     .when(lifted, e => e.bg(t.raised).border_1().border_color(t.accent).rounded(6).shadow_lg().cursor_grabbing())
     .when(!v.busy && !lifted, e => e.cursor_grab())
@@ -296,7 +299,7 @@ function commitRow(v, c, i, top, t) {
 export function renderRebase(v, _cx) {
   const t = theme(), p = props() ?? {}, why = v.note ? null : problem(v), drops = v.commits.filter(c => c.action === "drop").length;
   const button = (id, label, primary, enabled, act) => div().id(id).px(12).py(5).rounded(6).text_size(12)
-    .when(primary, e => e.bg(enabled ? (v.confirm ? t.ansi1 : t.solid) : t.raised).text_color(enabled ? t.solid_foreground : t.dim))
+    .when(primary, e => e.bg(enabled ? (v.confirm ? DEL : t.solid) : t.raised).text_color(enabled ? t.solid_foreground : t.dim))
     .when(!primary, e => e.border_1().border_color(t.border).text_color(t.foreground))
     .when(enabled, e => e.cursor_pointer().hover(s => s.opacity(0.85)).on_click((_e, cx) => act(cx)))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
