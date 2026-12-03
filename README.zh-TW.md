@@ -30,14 +30,16 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 | 搜尋：不符合的 commit 變淡 | 只顯示 `feature/auth` 的歷史 |
 | ![拖曳分支](screenshot/drag.png) | ![拖曳後的選單](screenshot/drop-menu.png) |
 | 把 `feature/search` 拖到另一個 commit 上 | 放開後選擇 rebase 或 merge |
-| ![衝突提示列](screenshot/conflict.png) | |
-| merge 停在衝突：提示列與 Continue / Abort | |
+| ![衝突提示列](screenshot/conflict.png) | ![直接修改 HEAD 的訊息並 amend](screenshot/amend.png) |
+| merge 停在衝突：提示列與 Continue / Abort | 直接修改 HEAD 的訊息並 amend |
+| ![Interactive rebase 視窗](screenshot/rebase.png) | |
+| Interactive rebase：Reword 在下方編輯訊息，Squash 合併進下面的 commit | |
 
 ### 動態示範
 
-| 鍵盤移動 | 搜尋 | 拖曳 rebase / merge |
-|---|---|---|
-| ![用 ↑↓ 移動選取](screenshot/keyboard.gif) | ![邊打字邊找](screenshot/search.gif) | ![拖曳分支後跳出選單](screenshot/dragdrop.gif) |
+| 鍵盤移動 | 搜尋 | 拖曳 rebase / merge | Interactive rebase 調整順序 |
+|---|---|---|---|
+| ![用 ↑↓ 移動選取](screenshot/keyboard.gif) | ![邊打字邊找](screenshot/search.gif) | ![拖曳分支後跳出選單](screenshot/dragdrop.gif) | ![拖曳 commit 到新位置](screenshot/reorder.gif) |
 
 ## 操作
 

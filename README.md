@@ -30,14 +30,16 @@ The screenshots use a demo repo (`acme-api`; authors and content are fictional).
 | Search: non-matching commits are dimmed | Showing only `feature/auth` history |
 | ![Dragging a branch](screenshot/drag.png) | ![Menu after dropping](screenshot/drop-menu.png) |
 | Drag `feature/search` onto another commit | On release, choose rebase or merge |
-| ![Conflict bar](screenshot/conflict.png) | |
-| A merge stopped on conflicts: notice bar with Continue / Abort | |
+| ![Conflict bar](screenshot/conflict.png) | ![Editing HEAD's message to amend it](screenshot/amend.png) |
+| A merge stopped on conflicts: notice bar with Continue / Abort | Editing HEAD's message in place to amend it |
+| ![Interactive rebase window](screenshot/rebase.png) | |
+| Interactive rebase: Reword with its message box, Squash into the commit below | |
 
 ### Demos
 
-| Keyboard navigation | Search | Drag to rebase / merge |
-|---|---|---|
-| ![Move the selection with ↑↓](screenshot/keyboard.gif) | ![Search as you type](screenshot/search.gif) | ![Menu after dragging a branch](screenshot/dragdrop.gif) |
+| Keyboard navigation | Search | Drag to rebase / merge | Reorder in interactive rebase |
+|---|---|---|---|
+| ![Move the selection with ↑↓](screenshot/keyboard.gif) | ![Search as you type](screenshot/search.gif) | ![Menu after dragging a branch](screenshot/dragdrop.gif) | ![Drag a commit to a new place](screenshot/reorder.gif) |
 
 ## Usage
 
