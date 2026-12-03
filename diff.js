@@ -9,6 +9,8 @@ import { props, closeOverlay, openOverlay, exec, theme, settings } from "herdr";
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "color.ui=never"];
 // A diff longer than this is cut: a window is for reading, not for a generated lockfile.
 const MAX_LINES = 5000, MAX_LINE = 2000;
+// Diff colors (GitHub's): fixed, so added and removed lines stand out on any theme.
+export const ADD = "#3fb950", DEL = "#f85149";
 
 // Text draws a tab as nothing: pad each to the next 4-column stop.
 const untab = (s) => s.replace(/[^\t]*\t/g, (m) => m.slice(0, -1).padEnd((m.length - 1) - (m.length - 1) % 4 + 4));
@@ -63,10 +65,10 @@ function row(v, r, t, size) {
   const h = Math.ceil(size * 1.7), cw = size * 0.62, gw = Math.ceil(v.gutter * cw) + 8;
   if (r.kind === "@") return div().w_full().h(h).flex_none().px(10).flex().items_center().bg(t.raised).text_color(t.dim).truncate().child(r.text);
   return h_flex().w_full().h(h).flex_none().items_center()
-    .when(r.kind === "+", e => e.bg(t.ansi2 + "1c")).when(r.kind === "-", e => e.bg(t.ansi1 + "1c"))
+    .when(r.kind === "+", e => e.bg(ADD + "42")).when(r.kind === "-", e => e.bg(DEL + "42"))
     .child(div().w(gw).flex_none().px(4).text_right().text_color(t.dim).child(r.old == null ? "" : String(r.old)))
     .child(div().w(gw).flex_none().px(4).text_right().text_color(t.dim).child(r.next == null ? "" : String(r.next)))
-    .child(div().w(16).flex_none().text_center().text_color(r.kind === "+" ? t.ansi2 : r.kind === "-" ? t.ansi1 : t.dim).child(r.kind.trim()))
+    .child(div().w(16).flex_none().text_center().font_weight(700).text_color(r.kind === "+" ? ADD : r.kind === "-" ? DEL : t.dim).child(r.kind.trim()))
     .child(div().flex_1().whitespace_nowrap().child(r.text));
 }
 

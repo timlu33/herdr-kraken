@@ -2,7 +2,7 @@ import { View, div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, TextView, InputState, Input, TextareaState, Textarea } from "gpui-base";
 import { spaces, panes, focused, exec, notify, props, run, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared } from "herdr";
 import { openCommitMenu, openDropMenu, openStashMenu, openWorkMenu, initMenu, renderMenu } from "./menu.js";
-import { openDiff, initDiff, renderDiff } from "./diff.js";
+import { openDiff, initDiff, renderDiff, ADD, DEL } from "./diff.js";
 import { initRebase, renderRebase, closeRebase } from "./rebase.js";
 import { openForcePush, initForce, renderForce } from "./force.js";
 
@@ -968,7 +968,7 @@ export default class GitTree extends View {
           .child(div().flex_none().max_w(280).truncate().text_color(t.foreground).child(f.path.slice(slash + 1))))
         .child(f.add == null
           ? div().flex_none().text_color(t.dim).child("binary")
-          : h_flex().flex_none().gap(6).child(div().text_color(t.ansi2).child(`+${f.add}`)).child(div().text_color(t.ansi1).child(`−${f.del}`)));
+          : h_flex().flex_none().gap(6).child(div().text_color(ADD).child(`+${f.add}`)).child(div().text_color(DEL).child(`−${f.del}`)));
     }));
   }
 }
