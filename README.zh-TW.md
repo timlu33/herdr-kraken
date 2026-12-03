@@ -12,7 +12,7 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 
 - **分支圖**：讀取 `git log --all --date-order` 的最新 500 筆 commit，依 lane 排出分支線與合併曲線，lane 顏色取自主題的 ANSI 色。HEAD 畫成空心圓環，其他 commit 畫成實心圓點。
 - **Ref 標籤**：本地分支是綠色，遠端分支是青色，tag 是黃色。目前所在的分支會加粗並標上 `●`。
-- **未提交的變更**：工作目錄有變更時，HEAD 上方多一列虛線節點「Uncommitted changes」，標出新增 `+`、修改 `~`、刪除 `−` 與衝突 `!` 的檔案數。點它會打開 Changes 面板。
+- **未提交的變更**：工作目錄有變更時，HEAD 上方多一列虛線節點「Uncommitted changes」，標出新增 `+`、修改 `~`、刪除 `−` 與衝突 `!` 的檔案數。點它會打開 Changes 面板；右鍵可以 Stash 或 Discard。
 - **Stash**：每個 stash 畫成空心方塊，放在它所基於的 commit 上方，用右側一條虛線 lane 接回那個 commit。
 - **載入更多**：歷史超過目前上限時，列表下方會出現一條「Load 500 more」，點了再多載 500 筆。
 
@@ -49,7 +49,7 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 | 點細節裡的檔名 | 在可拖曳的視窗裡打開該檔在這個 commit 的 diff（merge commit 對第一個 parent） |
 | HEAD 訊息右上角的編輯按鈕 | 修改訊息並 amend（見[修改 commit 訊息](#修改-commit-訊息)） |
 | 雙擊一列 | `git switch` 到該列的本地分支；只有遠端分支時建立追蹤它的本地分支 |
-| 右鍵一列 | 開啟該 commit（或 stash）的選單；右鍵在某個標籤上時，選單只針對那個標籤 |
+| 右鍵一列 | 開啟該 commit（或 stash、未提交的變更）的選單；右鍵在某個標籤上時，選單只針對那個標籤 |
 | 拖曳本地分支標籤到另一列 | 跳出選單，選擇 rebase 到目標或把目標 merge 進來 |
 | 標題列 Fetch / Pull ↓ / Push ↑ | `fetch --all --prune`、`pull --ff-only`、`push`（沒有 upstream 時會設定）；按鈕上的數字是落後與超前 upstream 的 commit 數 |
 | 標題列放大鏡、`/` 或 ⌘F | 打開搜尋列 |
@@ -90,7 +90,9 @@ Commit：
 
 Stash：Apply、Pop、Copy stash SHA、Drop。
 
-選單裡可以用 ↑/↓ 移動、Enter 執行、Esc 關閉。會丟失資料或影響別人的動作（hard reset、detached checkout、刪除遠端分支或 tag、drop stash）要點兩次才會執行。
+未提交的變更：Stash all changes（`git stash push --include-untracked`）、Discard all changes（`git reset --hard HEAD` 再 `git clean -fd`：未追蹤的檔案會被刪除，被 ignore 的檔案保留）。
+
+選單裡可以用 ↑/↓ 移動、Enter 執行、Esc 關閉。會丟失資料或影響別人的動作（hard reset、discard 變更、detached checkout、刪除遠端分支或 tag、drop stash）要點兩次才會執行。
 
 ### 衝突
 

@@ -12,7 +12,7 @@ The screenshots use a demo repo (`acme-api`; authors and content are fictional).
 
 - **Branch graph**: reads the latest 500 commits of `git log --all --date-order` and lays out branch lines and merge curves in lanes. Lane colors come from the theme's ANSI colors. HEAD is a hollow ring; other commits are solid dots.
 - **Ref labels**: local branches are green, remote branches cyan, tags yellow. The current branch is bold and marked with `●`.
-- **Uncommitted changes**: when the working tree has changes, a dashed "Uncommitted changes" row appears above HEAD with counts of added `+`, modified `~`, deleted `−` and conflicted `!` files. Clicking it opens the Changes panel.
+- **Uncommitted changes**: when the working tree has changes, a dashed "Uncommitted changes" row appears above HEAD with counts of added `+`, modified `~`, deleted `−` and conflicted `!` files. Clicking it opens the Changes panel; right-clicking it offers Stash and Discard.
 - **Stashes**: each stash is a hollow square above the commit it is based on, joined to that commit by a dashed lane on the right.
 - **Load more**: when history exceeds the current limit, a "Load 500 more" row appears at the bottom.
 
@@ -49,7 +49,7 @@ The screenshots use a demo repo (`acme-api`; authors and content are fictional).
 | Click a file name in details | Open that file's diff for this commit in a draggable window (merge commits diff against the first parent) |
 | Edit button on HEAD's message | Edit the message and amend it (see [Amending the message](#amending-the-message)) |
 | Double-click a row | `git switch` to the row's local branch; if only a remote branch exists, create a local branch tracking it |
-| Right-click a row | Open the menu for that commit (or stash); on a label, the menu targets only that label |
+| Right-click a row | Open the menu for that commit (or stash, or the uncommitted changes); on a label, the menu targets only that label |
 | Drag a local branch label onto another row | Choose to rebase onto the target or merge the target in |
 | Title bar Fetch / Pull ↓ / Push ↑ | `fetch --all --prune`, `pull --ff-only`, `push` (sets upstream if missing); the numbers are commits behind and ahead of upstream |
 | Title bar magnifier, `/` or ⌘F | Open the search bar |
@@ -90,7 +90,9 @@ Commit:
 
 Stash: Apply, Pop, Copy stash SHA, Drop.
 
-In the menu, ↑/↓ move, Enter runs, Esc closes. Actions that lose data or affect others (hard reset, detached checkout, deleting remote branches or tags, dropping a stash) need two clicks.
+Uncommitted changes: Stash all changes (`git stash push --include-untracked`), Discard all changes (`git reset --hard HEAD` then `git clean -fd`: untracked files are deleted, ignored files are kept).
+
+In the menu, ↑/↓ move, Enter runs, Esc closes. Actions that lose data or affect others (hard reset, discarding changes, detached checkout, deleting remote branches or tags, dropping a stash) need two clicks.
 
 ### Conflicts
 

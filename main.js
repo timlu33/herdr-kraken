@@ -1,7 +1,7 @@
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, TextView, InputState, Input, TextareaState, Textarea } from "gpui-base";
 import { spaces, panes, focused, exec, notify, props, run, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared } from "herdr";
-import { openCommitMenu, openDropMenu, openStashMenu, initMenu, renderMenu } from "./menu.js";
+import { openCommitMenu, openDropMenu, openStashMenu, openWorkMenu, initMenu, renderMenu } from "./menu.js";
 import { openDiff, initDiff, renderDiff } from "./diff.js";
 import { initRebase, renderRebase, closeRebase } from "./rebase.js";
 
@@ -542,9 +542,10 @@ export default class GitTree extends View {
     });
   }
 
-  // Right-click: a menu of actions for that commit.
+  // Right-click: a menu of actions for that commit, stash or the uncommitted changes.
   menu(r, e, cx) {
-    if (!r || r.work || !this.root) return;
+    if (!r || !this.root) return;
+    if (r.work) return openWorkMenu(this.root, this.on, r.counts);
     if (r.stash) { if (this.selected !== r.hash) this.pick(r.hash, cx); return openStashMenu(this.root, this.on, r); }
     if (this.selected !== r.hash) this.pick(r.hash, cx);
     // Branches to offer deleting: the label right-clicked, else every other local branch here.

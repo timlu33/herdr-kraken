@@ -1,5 +1,5 @@
 // Git Tree's popups. The view opens itself as a popup with props
-// { menu: "commit" | "drop", root, on, ... } and hands init and render here.
+// { menu: "commit" | "drop" | "stash" | "work", root, on, ... } and hands init and render here.
 // ↑/↓ move, Enter runs, Esc closes. "Create branch here" and "Create tag here" turn the popup into a name field.
 
 import { div, svg } from "gpui-kit";
@@ -40,6 +40,16 @@ function items(p) {
       { label: "Copy stash SHA", op: "copy", copy: p.hash, separator: true },
       { label: "Drop stash", op: "stash", done: `Dropped ${s}`, body: p.subject, steps: [["stash", "drop", s]],
         danger: true, separator: true, confirm: "Click again: delete this stash" },
+    ];
+  }
+  if (p.menu === "work") {
+    // Untracked files count as changes here, so both actions take them too; ignored files are left alone.
+    return [
+      { label: "Stash all changes", op: "stash", done: "Stashed uncommitted changes", body: "Pop it from the stash row to bring them back.",
+        steps: [["stash", "push", "--include-untracked"]] },
+      { label: "Discard all changes", op: "discard", done: "Discarded uncommitted changes", body: "Tracked files reset to HEAD; untracked files deleted.",
+        steps: [["reset", "--hard", "HEAD"], ["clean", "-fd"]], danger: true, separator: true,
+        confirm: "Click again: discard every change, untracked files too" },
     ];
   }
   if (p.menu === "commit") {
@@ -125,6 +135,11 @@ export function openDropMenu(root, on, src, target) {
 /** The right-click menu for a stash row. */
 export function openStashMenu(root, on, r) {
   open({ menu: "stash", root, on, stash: r.stash, hash: r.hash, short: r.short, subject: r.subject });
+}
+
+/** The right-click menu for the uncommitted-changes row. */
+export function openWorkMenu(root, on, counts) {
+  open({ menu: "work", root, on, counts });
 }
 
 export function initMenu(v, cx) {
@@ -229,7 +244,9 @@ function renderName(v, t, p) {
 export function renderMenu(v, _cx) {
   const t = theme(), p = props() ?? {}, list = items(p);
   if (v.naming) return renderName(v, t, p);
-  const title = p.menu === "drop" ? `${p.src} → ${p.target?.label}` : p.menu === "stash" ? `${p.stash} · ${p.subject ?? ""}` : `${p.short} · ${p.subject ?? ""}`;
+  const c = p.counts ?? {}, work = [["! ", c.conflicts], ["+", c.added], ["~", c.modified], ["−", c.deleted]].filter(([, n]) => n > 0).map(([s, n]) => s + n).join(" ");
+  const title = p.menu === "drop" ? `${p.src} → ${p.target?.label}` : p.menu === "stash" ? `${p.stash} · ${p.subject ?? ""}`
+    : p.menu === "work" ? `Uncommitted changes · ${work}` : `${p.short} · ${p.subject ?? ""}`;
   return v_flex().id("git-tree-menu").track_focus(v.handle).w_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
     .on_key_down((e, cx) => {
       if (!list.length) return;
