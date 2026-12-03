@@ -79,6 +79,7 @@ Commit:
 
 - Copy commit SHA
 - Show only \<branch\> / Show all branches
+- Ask *agent* to create a pull request (GitHub) or merge request (GitLab) for the branch
 - Cherry pick (merge commits get `-m 1`), Revert
 - Create branch here, Create tag here (name typed in the menu)
 - Interactive rebase \<branch\> onto \<sha\>… (see [Interactive rebase](#interactive-rebase))
@@ -93,6 +94,8 @@ Stash: Apply, Pop, Copy stash SHA, Drop.
 Uncommitted changes: Ask *agent* to commit, Stash all changes (`git stash push --include-untracked`), Discard all changes (`git reset --hard HEAD` then `git clean -fd`: untracked files are deleted, ignored files are kept).
 
 **Ask *agent* to commit** (named after the agent, e.g. "Ask Claude Code to commit") types a prompt into that agent's terminal (with `hc send`) and moves focus there. The prompt asks it to read the changes with `git status` and `git diff HEAD`, stage what belongs to the work, commit with a message in the style and language of `git log`, and not push. The agent is the focused pane's, else the most recently active agent in this space whose folder is inside the repo. Without one, the item isn't shown.
+
+**Ask *agent* to create a pull request / merge request** appears for each branch on the row (only the one right-clicked, if it was a branch label) whose remote is on GitHub or GitLab, judged from the remote URL's host. A remote branch uses its own remote; a local branch uses origin, else the first such remote. The prompt asks the agent to work out the repository's main branch (the remote's default branch) and target it, push the branch if needed, write the title and description from its commits in the language of `git log`, and create it with `gh pr create` or `glab mr create`. The agent is chosen as for committing.
 
 In the menu, ↑/↓ move, Enter runs, Esc closes. Actions that lose data or affect others (hard reset, discarding changes, detached checkout, deleting remote branches or tags, dropping a stash) need two clicks.
 

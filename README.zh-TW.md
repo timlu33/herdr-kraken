@@ -79,6 +79,7 @@ Commit：
 
 - Copy commit SHA
 - Show only \<branch\> / Show all branches
+- Ask *agent* to create a pull request（GitHub）或 merge request（GitLab）
 - Cherry pick（merge commit 自動加 `-m 1`）、Revert
 - Create branch here、Create tag here（在選單裡輸入名稱）
 - Interactive rebase \<branch\> onto \<sha\>…（見 [Interactive rebase](#interactive-rebase)）
@@ -93,6 +94,8 @@ Stash：Apply、Pop、Copy stash SHA、Drop。
 未提交的變更：Ask *agent* to commit、Stash all changes（`git stash push --include-untracked`）、Discard all changes（`git reset --hard HEAD` 再 `git clean -fd`：未追蹤的檔案會被刪除，被 ignore 的檔案保留）。
 
 **Ask *agent* to commit**（會顯示 agent 的名稱，例如「Ask Claude Code to commit」）會用 `hc send` 把一段 prompt 送進那個 agent 的終端機並切過去。prompt 要它用 `git status` 和 `git diff HEAD` 看變更、stage 屬於這次工作的檔案、照 `git log` 的風格與語言寫 commit message，而且不要 push。送給的 agent 是目前聚焦 pane 裡的那個；沒有的話，選這個 space 裡資料夾在 repo 內、最近有動靜的 agent。都沒有就不顯示這個項目。
+
+**Ask *agent* to create a pull request / merge request**：這列上的每個分支（右鍵在分支標籤上時只有那一個）只要 remote 在 GitHub 或 GitLab（看 remote URL 的 host）就會出現。遠端分支用它自己的 remote；本地分支用 origin，沒有的話用第一個符合的 remote。prompt 要 agent 自己判斷 repo 的主分支（remote 的預設分支）並設成 target、需要時先 push、照 `git log` 的語言依 commit 內容寫標題和描述，再用 `gh pr create` 或 `glab mr create` 建立。送給哪個 agent 的規則和 commit 相同。
 
 選單裡可以用 ↑/↓ 移動、Enter 執行、Esc 關閉。會丟失資料或影響別人的動作（hard reset、discard 變更、detached checkout、刪除遠端分支或 tag、drop stash）要點兩次才會執行。
 

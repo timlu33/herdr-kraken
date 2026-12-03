@@ -65,7 +65,8 @@ function items(p) {
     // Untracked files count as changes here, so both actions take them too; ignored files are left alone.
     return [
       // Hands the commit to an agent working in this repo (main.js picks it): the prompt is typed into its terminal.
-      { label: `Ask ${p.agent?.name} to commit`, op: "ai", hidden: !p.agent },
+      { label: `Ask ${p.agent?.name} to commit`, op: "ai", hidden: !p.agent, ask: commitPrompt(p.root),
+        sent: `It stages and commits ${p.root.split("/").pop()}; it won't push.` },
       { label: "Stash all changes", op: "stash", done: "Stashed uncommitted changes", body: "Pop it from the stash row to bring them back.",
         steps: [["stash", "push", "--include-untracked"]], separator: Boolean(p.agent) },
     ].filter(it => !it.hidden).concat([
@@ -82,6 +83,12 @@ function items(p) {
     // Show only one branch's history (git log <branch>), or every branch again.
     for (const b of p.filterable ?? []) if (b !== p.only) list.push({ label: `Show only ${b}`, op: "filter", filter: b });
     if (p.only) list.push({ label: "Show all branches", op: "filter", filter: null });
+    // Hands a branch to an agent working in this repo: it finds the main branch itself and targets it.
+    (p.requests ?? []).forEach((b, n) => {
+      const kind = b.host === "github" ? "pull request" : "merge request";
+      list.push({ label: `Ask ${p.agent.name} to create a ${kind}${p.requests.length > 1 ? ` for ${b.name}` : ""}`, op: "ai",
+        separator: n === 0, ask: requestPrompt(p.root, b), sent: `It opens a ${kind} for ${b.name} on ${b.remote}.` });
+    });
     if (!p.head) list.push({ label: "Cherry pick commit", op: "cherry-pick", done: `Cherry-picked ${p.short}`, body: p.subject, separator: true,
       steps: [["cherry-pick", ...mainline, p.hash]] });
     // --no-edit: there is no terminal for git to open an editor in.
@@ -144,8 +151,8 @@ function open(p) {
 }
 
 /** The right-click menu for a commit row. */
-export function openCommitMenu(root, on, r, { branch, deletable, filterable, only, remotes, tags, remote, rebase }) {
-  open({ menu: "commit", root, on, branch, deletable, filterable, only, remotes, tags, remote, rebase,
+export function openCommitMenu(root, on, r, { branch, deletable, filterable, only, remotes, tags, remote, rebase, agent, requests }) {
+  open({ menu: "commit", root, on, branch, deletable, filterable, only, remotes, tags, remote, rebase, agent, requests,
     hash: r.hash, short: r.short, subject: r.subject, head: r.head, merge: r.parents.length > 1 });
 }
 
@@ -189,7 +196,7 @@ function choose(v, i, cx) {
     openRebase(p.root, p.on, { hash: p.hash, short: p.short, subject: p.subject }, p.branch);
     return closeOverlay(p.overlay);
   }
-  if (it.op === "ai") return askAgent(v, p, cx);
+  if (it.op === "ai") return askAgent(v, p, it, cx);
   v.busy = it.label; v.force = null;
   cx.spawn(async (cx) => {
     try {
@@ -229,18 +236,29 @@ function choose(v, i, cx) {
 const commitPrompt = (root) => `Commit the uncommitted changes in ${root}: read them with git status and git diff HEAD, ` +
   "stage what belongs to this work, and write a commit message that matches the style and language of git log. Do not push.";
 
+// A pull request (GitHub, gh) or merge request (GitLab, glab) for branch `name`: the agent picks the main branch as its target.
+function requestPrompt(root, { remote, name, host }) {
+  const gh = host === "github", kind = gh ? "pull request" : "merge request", base = gh ? "base" : "target";
+  return `Create a ${kind} on ${gh ? "GitHub" : "GitLab"} for branch ${name} in ${root}. ` +
+    `Work out the repository's main branch yourself (the default branch of ${remote}, e.g. from ${gh ? "gh" : "glab"} repo view ` +
+    `or git symbolic-ref refs/remotes/${remote}/HEAD) and use it as the ${base} branch; if ${name} is that main branch, stop and say so. ` +
+    `Push ${name} to ${remote} first if ${remote} doesn't have its latest commits. ` +
+    `Write the title and description from its commits and diff against the ${base} branch, in the language of git log, ` +
+    `and create it with ${gh ? "gh pr create" : "glab mr create"}. If one is already open for ${name}, give its link instead. Do not merge it.`;
+}
+
 // Typed into the agent's terminal and submitted; hc send waits for a draft someone is still typing there.
-function askAgent(v, p, cx) {
-  const a = p.agent, repo = p.root.split("/").pop();
-  v.busy = `Ask ${a.name} to commit`;
+function askAgent(v, p, it, cx) {
+  const a = p.agent;
+  v.busy = it.label;
   cx.spawn(async (cx) => {
     try {
-      const r = await hc(["send", a.address, commitPrompt(p.root)]);
+      const r = await hc(["send", a.address, it.ask]);
       if (r.code !== 0) {
         notify({ title: `Couldn't reach ${a.name}`, body: (r.stderr || r.stdout).trim() || `hc send exited ${r.code}`, level: "error", timeout: 15000 });
         return;
       }
-      notify({ title: `Sent to ${a.name}`, body: `It stages and commits ${repo}; it won't push.`, level: "success" });
+      notify({ title: `Sent to ${a.name}`, body: it.sent, level: "success" });
       run("pane.focus", { terminal: a.address });
     } catch (e) {
       notify({ title: `Couldn't reach ${a.name}`, body: String(e?.message ?? e), level: "error" });
