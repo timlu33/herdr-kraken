@@ -1,1 +1,7 @@
-{ "place": "none", "focusable": true }
+{
+  "place": "none",
+  "focusable": true,
+  "palette": [
+    { "title": "Git Tree", "command": "tab.new", "args": { "mod": "git-tree" }, "words": "git graph log branch history" }
+  ]
+}

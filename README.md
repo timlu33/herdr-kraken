@@ -165,21 +165,49 @@ git clone https://github.com/timlu33/herdr-kraken.git ~/.config/herdr-app/mods/g
 
 ## Opening
 
-`mod.json` is `{ "place": "none", "focusable": true }`, so Herdr doesn't add it to a layout automatically. Open it yourself:
+`mod.json` is `{ "place": "none", "focusable": true }`, so Herdr doesn't add it to a layout automatically. Choose one of these:
 
-```sh
-# As a pane to the right of the current pane
-herdr-app do pane.split --direction right --mod git-tree
+### As a side panel beside Files and Changes (recommended)
 
-# Or as a new tab
-herdr-app do tab.new --mod git-tree
-```
+Git Tree then sits in the right-hand panel of Herdr's default layout, with a **Git Tree** button at the top right of the tab bar next to Files and Changes. Click it to show the panel, click again to hide it; each space remembers which panel it had open. Herdr's own tab bar only offers Files and Changes, and shipped layouts and mods are read-only, so this takes a clone of each:
 
-Or add a block to your own layout (a clone of a shipped layout):
+1. Clone the layout and the tab bar (`layout.clone` also switches to the clone):
 
-```json
-{ "id": "git-tree", "type": "block", "content": { "mod": "git-tree" } }
-```
+   ```sh
+   herdr-app do layout.clone '{"name":"main","as":"my-main"}'
+   herdr-app do mod.clone '{"name":"sheet-tabs","as":"my-tabs"}'
+   ```
+
+2. In `layouts/my-main.json`, point the `tabs` block at the clone (`"mod": "my-tabs"`) and add Git Tree to the `children` of the `panel-body` stack, after `changes`:
+
+   ```json
+   { "id": "git-tree", "type": "block", "content": { "mod": "git-tree" } }
+   ```
+
+3. In `mods/my-tabs/main.js`, offer the panel and draw its button after the Changes one:
+
+   ```js
+   const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "git-tree"];
+   // ...
+   .when(panelIcons, el => el.child(panelButton("git-tree", "Git Tree", "mods/git-tree/git-tree.svg")))
+   ```
+
+   The button runs `layout.select {stack: "panel-body", child: "git-tree"}` and `layout.show {id: "panel"}`, as Files and Changes do. If the tab bar gets crowded, add the button's width (about 86 px with its label, 32 as an icon) to `panelWidths` and `iconWidths`, which decide when labels shrink to icons.
+
+4. Check both: `herdr-app check ~/.config/herdr-app/mods/my-tabs` and that `layouts/my-main.error` doesn't appear.
+
+### Quickly, without changing a layout
+
+- Command palette: **Git Tree** opens it in a new tab.
+- From a shell:
+
+  ```sh
+  # As a pane to the right of the current pane
+  herdr-app do pane.split --direction right --mod git-tree
+
+  # Or as a new tab
+  herdr-app do tab.new --mod git-tree
+  ```
 
 ## Files
 
@@ -189,7 +217,7 @@ Or add a block to your own layout (a clone of a shipped layout):
 | `menu.js` | Context menu and drop menu; opened as a popup of the same mod (`props.menu`) |
 | `diff.js` | Single-file diff window; opened as a window of the same mod (`props.diff`) |
 | `rebase.js` | Interactive rebase window; opened as a window of the same mod (`props.rebase`) |
-| `mod.json` | Placement settings |
+| `mod.json` | Placement settings and the command palette entry |
 | `git-tree.svg` | Icon |
 | `screenshot/` | Screenshots and demos for the README |
 

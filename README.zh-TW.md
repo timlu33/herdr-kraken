@@ -165,21 +165,49 @@ git clone https://github.com/timlu33/herdr-kraken.git ~/.config/herdr-app/mods/g
 
 ## 開啟
 
-`mod.json` 是 `{ "place": "none", "focusable": true }`，所以 Herdr 不會自動把它放進 layout，需要自己開：
+`mod.json` 是 `{ "place": "none", "focusable": true }`，所以 Herdr 不會自動把它放進 layout，可以從下面擇一：
 
-```sh
-# 當成 pane 開在目前 pane 右邊
-herdr-app do pane.split --direction right --mod git-tree
+### 當成 Files、Changes 旁的側邊面板（推薦）
 
-# 或開成一個新 tab
-herdr-app do tab.new --mod git-tree
-```
+Git Tree 會放在 Herdr 預設 layout 右側的面板裡，tab bar 右上角、Files 和 Changes 旁邊多一顆 **Git Tree** 按鈕。點一下顯示面板，再點一下收起；每個 space 會記得自己開的是哪個面板。Herdr 內建的 tab bar 只有 Files 和 Changes 兩顆按鈕，而 shipped 的 layout 和 mod 都是唯讀，所以兩者都要先 clone：
 
-也可以在自己的 layout（從 shipped layout clone 出來的那份）加一個 block：
+1. clone layout 和 tab bar（`layout.clone` 會同時切換到 clone 出來的 layout）：
 
-```json
-{ "id": "git-tree", "type": "block", "content": { "mod": "git-tree" } }
-```
+   ```sh
+   herdr-app do layout.clone '{"name":"main","as":"my-main"}'
+   herdr-app do mod.clone '{"name":"sheet-tabs","as":"my-tabs"}'
+   ```
+
+2. 在 `layouts/my-main.json` 裡，把 `tabs` block 改成用 clone 出來的 mod（`"mod": "my-tabs"`），並在 `panel-body` stack 的 `children` 裡、`changes` 後面加上 Git Tree：
+
+   ```json
+   { "id": "git-tree", "type": "block", "content": { "mod": "git-tree" } }
+   ```
+
+3. 在 `mods/my-tabs/main.js` 裡，把這個面板加進可用清單，並在 Changes 按鈕後面畫出它的按鈕：
+
+   ```js
+   const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "git-tree"];
+   // ...
+   .when(panelIcons, el => el.child(panelButton("git-tree", "Git Tree", "mods/git-tree/git-tree.svg")))
+   ```
+
+   按鈕和 Files、Changes 一樣執行 `layout.select {stack: "panel-body", child: "git-tree"}` 與 `layout.show {id: "panel"}`。如果 tab bar 太擠，把按鈕寬度（含文字約 86 px，只剩圖示時 32）加進 `panelWidths` 和 `iconWidths`，這兩個值決定文字何時縮成圖示。
+
+4. 檢查兩者：`herdr-app check ~/.config/herdr-app/mods/my-tabs`，並確認沒有出現 `layouts/my-main.error`。
+
+### 不改 layout，臨時打開
+
+- 指令面板：**Git Tree** 會開成一個新 tab。
+- 從 shell：
+
+  ```sh
+  # 當成 pane 開在目前 pane 右邊
+  herdr-app do pane.split --direction right --mod git-tree
+
+  # 或開成一個新 tab
+  herdr-app do tab.new --mod git-tree
+  ```
 
 ## 檔案
 
@@ -189,7 +217,7 @@ herdr-app do tab.new --mod git-tree
 | `menu.js` | 右鍵選單與拖曳後的選單；以同一個 mod 的 popup 開啟（`props.menu`） |
 | `diff.js` | 單一檔案的 diff 視窗；以同一個 mod 的 window 開啟（`props.diff`） |
 | `rebase.js` | Interactive rebase 視窗；以同一個 mod 的 window 開啟（`props.rebase`） |
-| `mod.json` | 放置設定 |
+| `mod.json` | 放置設定與指令面板項目 |
 | `git-tree.svg` | 圖示 |
 | `screenshot/` | README 用的截圖與動態示範 |
 
