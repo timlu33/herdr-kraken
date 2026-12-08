@@ -47,6 +47,7 @@ The screenshots use a demo repo (`acme-api`; authors and content are fictional).
 |---|---|
 | Click a row | Select it and show details below (hash, author, date, message, selectable) and the changed files; click again to collapse |
 | Click a file name in details | Open that file's diff for this commit in a draggable window (merge commits diff against the first parent) |
+| Click an image file in details | Preview the image at that commit (or the working copy for uncommitted files); deleted images show the previous version. Supports PNG, JPEG, GIF, WebP, BMP, ICO, TIFF and SVG, up to 10 MiB |
 | Edit button on HEAD's message | Edit the message and amend it (see [Amending the message](#amending-the-message)) |
 | Double-click a row | `git switch` to the row's local branch; if only a remote branch exists, create a local branch tracking it |
 | Right-click a row | Open the menu for that commit (or stash, or the uncommitted changes); on a label, the menu targets only that label |
