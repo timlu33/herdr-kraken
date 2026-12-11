@@ -4,9 +4,10 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { props, closeOverlay, openOverlay, exec, hc, notify, theme, setShared, run, spaces, panes } from "herdr";
+import { props, closeOverlay, openOverlay, exec, notify, theme, setShared, run, spaces, panes } from "herdr";
 import { openRebase } from "./rebase.js";
 import { DEL } from "./diff.js";
+import { commitPrompt, requestCommit, sendAgentPrompt } from "./ai-commit.js";
 
 // `git switch` refused because another worktree has the branch checked out: show the tab whose
 // pane is in that worktree instead. True when one was found and shown.
@@ -249,9 +250,6 @@ function choose(v, i, cx) {
   cx.notify();
 }
 
-// The prompt an agent gets: it reads the changes itself and follows the repo's own commit style.
-const commitPrompt = (root) => `Commit the uncommitted changes in ${root}: read them with git status and git diff HEAD, ` +
-  "stage what belongs to this work, and write a commit message that matches the style and language of git log. Do not push.";
 
 // A pull request (GitHub, gh) or merge request (GitLab, glab) for branch `name`: the agent picks the main branch as its target.
 function requestPrompt(root, { remote, name, host }) {
@@ -270,13 +268,9 @@ function askAgent(v, p, it, cx) {
   v.busy = it.label;
   cx.spawn(async (cx) => {
     try {
-      const r = await hc(["send", a.address, it.ask]);
-      if (r.code !== 0) {
-        notify({ title: `Couldn't reach ${a.name}`, body: (r.stderr || r.stdout).trim() || `hc send exited ${r.code}`, level: "error", timeout: 15000 });
-        return;
-      }
+      if (p.menu === "work") await requestCommit(p.root, a);
+      else await sendAgentPrompt(a, it.ask);
       notify({ title: `Sent to ${a.name}`, body: it.sent, level: "success" });
-      run("pane.focus", { terminal: a.address });
     } catch (e) {
       notify({ title: `Couldn't reach ${a.name}`, body: String(e?.message ?? e), level: "error" });
     } finally { v.busy = null; closeOverlay(p.overlay); }

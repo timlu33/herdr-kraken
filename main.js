@@ -1,10 +1,12 @@
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, TextView, InputState, Input, TextareaState, Textarea } from "gpui-base";
-import { spaces, panes, agents, focused, exec, notify, props, run, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared, home } from "herdr";
+import { spaces, panes, focused, exec, notify, props, run, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared, home } from "herdr";
 import { openCommitMenu, openDropMenu, openStashMenu, openWorkMenu, initMenu, renderMenu, showWorktreeTab } from "./menu.js";
 import { openDiff, initDiff, renderDiff, closeDiff, ADD, DEL } from "./diff.js";
 import { initRebase, renderRebase, closeRebase } from "./rebase.js";
 import { openForcePush, initForce, renderForce } from "./force.js";
+import { openWorkFiles, initWorkFiles, renderWorkFiles, closeWorkFiles } from "./work.js";
+import { repoAgent } from "./ai-commit.js";
 
 // Row geometry, shared by drawing and by hit-testing a press (rows can't own handlers).
 const LANE_W = 14, GAP = 6, MONO = 0.6, LABEL_TEXT = 10, LABEL_PAD = 12;
@@ -37,13 +39,6 @@ function location() {
   return { cwd: pane?.cwd || f?.cwd || space?.folder, on };
 }
 
-// The agent to hand repo work to: the focused pane's, else this space's most recent one in `root`.
-function repoAgent(root) {
-  const f = focused(), list = agents(), cwd = new Map(panes().map(p => [p.pane, p.cwd]));
-  const inRepo = (a) => { const c = cwd.get(a.pane); return c === root || Boolean(c?.startsWith(root + "/")); };
-  const a = list.find(a => a.pane === f?.pane) ?? list.filter(a => a.space === f?.space && inRepo(a)).sort((x, y) => y.seq - x.seq)[0];
-  return a ? { address: a.address, name: a.program?.name ?? a.app ?? a.address } : null;
-}
 const key = () => JSON.stringify(location());
 
 // GitHub or GitLab, from a remote's URL host (git@host:o/r, https://host/o/r, ssh://git@host:22/o/r); null for other hosts.
@@ -248,6 +243,7 @@ export default class GitTree extends View {
     if (props()?.diff) { this.isDiff = true; return initDiff(this, cx); }
     if (props()?.rebase) { this.isRebase = true; return initRebase(this, cx); }
     if (props()?.forcePush) { this.isForce = true; return initForce(this, cx); }
+    if (props()?.workFiles) { this.isWorkFiles = true; return initWorkFiles(this, cx); }
     this.rows = []; this.selected = null; this.detail = null; this.error = null; this.drag = null; this.work = null;
     this.listScroll = VirtualListScrollHandle.new(); this.xScroll = ScrollHandle.new(); this.focus = cx.focus_handle();
     this.filesScroll = ScrollHandle.new(); this.fileFocus = cx.focus_handle(); this.selectedFile = -1; this.lastDiffSeq = 0;
@@ -341,6 +337,7 @@ export default class GitTree extends View {
   async close() {
     if (this.isDiff) return closeDiff(this);
     if (this.isRebase) return closeRebase(this);
+    if (this.isWorkFiles) return closeWorkFiles(this);
     this.watching?.pending?.cancel(); this.watching = null;
   }
 
@@ -660,9 +657,7 @@ export default class GitTree extends View {
   click(k, cx) {
     const r = this.rows[Number(k)];
     if (!r) return;
-    // This worktree's changes open the Changes panel; another worktree's, which it can't show, list their files here.
-    if (r.work && r.dir === this.root) return this.openChanges();
-    if (r.work) return this.selected === r.hash ? this.unselect(cx) : this.pick(r.hash, cx);
+    if (r.work) return this.openChanges(r.dir);
     const now = Date.now(), double = this.lastClick?.k === k && now - this.lastClick.at < 400;
     this.lastClick = double ? null : { k, at: now };
     if (!double) return this.selected === r.hash ? this.unselect(cx) : this.pick(r.hash, cx);
@@ -670,14 +665,13 @@ export default class GitTree extends View {
     if (!r.stash) this.switchTo(r, cx);
   }
 
-  // The uncommitted node opens the Changes panel beside the tree.
-  openChanges() {
-    run("layout.select", { stack: "panel-body", child: "changes" });
-    run("layout.show", { id: "panel" });
+  // Every worktree has its own staging window; never changes the surrounding layout.
+  openChanges(root = this.root) {
+    openWorkFiles(root, this.on);
   }
 
   switchTo(r, cx) {
-    if (r.work) return;
+    if (r.work) return this.openChanges(r.dir);
     const target = switchTarget(r);
     if (!target) {
       const current = r.refs.find(x => x.kind === "local" && x.head);
@@ -703,7 +697,7 @@ export default class GitTree extends View {
   // Right-click: a menu of actions for that commit, stash or the uncommitted changes.
   menu(r, e, cx) {
     if (!r || !this.root) return;
-    if (r.work) { if (this.selected !== r.hash) this.pick(r.hash, cx); return openWorkMenu(r.dir, this.on, r.counts, repoAgent(r.dir)); }
+    if (r.work) { if (this.selected !== r.hash) this.pick(r.hash, cx); return openWorkMenu(r.dir, this.on, r.counts, repoAgent(r.dir, this.on)); }
     if (r.stash) { if (this.selected !== r.hash) this.pick(r.hash, cx); return openStashMenu(this.root, this.on, r); }
     if (this.selected !== r.hash) this.pick(r.hash, cx);
     // Branches to offer deleting: the label right-clicked, else every other local branch here.
@@ -725,7 +719,7 @@ export default class GitTree extends View {
     const filterable = (under && branches.includes(under) ? [under] : branches).map(x => x.name);
     // Branches an agent can open a pull or merge request for: the same labels. A remote branch's request goes to
     // its own remote; a local one's to origin, else the first remote. Only remotes on GitHub or GitLab.
-    const agent = repoAgent(this.root), hosts = this.hosts ?? new Map();
+    const agent = repoAgent(this.root, this.on), hosts = this.hosts ?? new Map();
     const fallback = hosts.has("origin") ? "origin" : [...hosts.keys()][0];
     const requests = [];
     if (agent) for (const x of under && branches.includes(under) ? [under] : branches) {
@@ -1026,6 +1020,7 @@ export default class GitTree extends View {
     if (this.isDiff) return renderDiff(this, cx);
     if (this.isRebase) return renderRebase(this, cx);
     if (this.isForce) return renderForce(this, cx);
+    if (this.isWorkFiles) return renderWorkFiles(this, cx);
     if (key() !== this.key) this.refresh(cx);
     // The commit menu set or cleared the branch filter: reload with it.
     else if (this.root && !this.loading && this.only() !== this.shownOnly) { this.stamp = null; this.refresh(cx); }
