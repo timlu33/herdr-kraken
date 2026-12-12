@@ -4,9 +4,10 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { props, closeOverlay, openOverlay, exec, hc, notify, theme, setShared, run, spaces, panes } from "herdr";
+import { props, closeOverlay, openOverlay, exec, notify, theme, setShared, run, spaces, panes } from "herdr";
 import { openRebase } from "./rebase.js";
 import { DEL } from "./diff.js";
+import { commitPrompt, requestCommit, sendAgentPrompt } from "./ai-commit.js";
 
 // `git switch` refused because another worktree has the branch checked out: show the tab whose
 // pane is in that worktree instead. True when one was found and shown.
@@ -249,9 +250,6 @@ function choose(v, i, cx) {
   cx.notify();
 }
 
-// The prompt an agent gets: it reads the changes itself and follows the repo's own commit style.
-const commitPrompt = (root) => `Commit the uncommitted changes in ${root}: read them with git status and git diff HEAD, ` +
-  "stage what belongs to this work, and write a commit message that matches the style and language of git log. Do not push.";
 
 // A pull request (GitHub, gh) or merge request (GitLab, glab) for branch `name`: the agent picks the main branch as its target.
 function requestPrompt(root, { remote, name, host }) {
@@ -270,13 +268,9 @@ function askAgent(v, p, it, cx) {
   v.busy = it.label;
   cx.spawn(async (cx) => {
     try {
-      const r = await hc(["send", a.address, it.ask]);
-      if (r.code !== 0) {
-        notify({ title: `Couldn't reach ${a.name}`, body: (r.stderr || r.stdout).trim() || `hc send exited ${r.code}`, level: "error", timeout: 15000 });
-        return;
-      }
+      if (p.menu === "work") await requestCommit(p.root, a);
+      else await sendAgentPrompt(a, it.ask);
       notify({ title: `Sent to ${a.name}`, body: it.sent, level: "success" });
-      run("pane.focus", { terminal: a.address });
     } catch (e) {
       notify({ title: `Couldn't reach ${a.name}`, body: String(e?.message ?? e), level: "error" });
     } finally { v.busy = null; closeOverlay(p.overlay); }
@@ -285,9 +279,9 @@ function askAgent(v, p, it, cx) {
 }
 
 // The popup becomes a name field; Enter creates the branch or tag (`it.prompt`) at the commit.
-// A new branch isn't switched to; a tag is lightweight, local until pushed.
+// A new branch is checked out right away; a tag is lightweight, local until pushed.
 const PROMPTS = {
-  branch: { what: "branch", placeholder: "new-branch-name", args: (n, h) => ["branch", n, h], after: "double-click it to switch" },
+  branch: { what: "branch", placeholder: "new-branch-name", args: (n, h) => ["switch", "-c", n, h], title: (n) => `Created and switched to ${n}`, after: "now checked out" },
   tag: { what: "tag", placeholder: "v1.2.3", args: (n, h) => ["tag", n, h], after: "right-click it to push" },
 };
 function askName(v, kind, cx) {
@@ -307,7 +301,7 @@ function createNamed(v, cx) {
     try {
       const r = await exec("git", k.args(name, p.hash), { cwd: p.root, on: p.on });
       if (r.code !== 0) { v.error = (r.stderr || r.stdout).trim().split("\n")[0]; return; }
-      notify({ title: `Created ${k.what} ${name}`, body: `At ${p.short} · ${k.after}`, level: "success" });
+      notify({ title: k.title ? k.title(name) : `Created ${k.what} ${name}`, body: `At ${p.short} · ${k.after}`, level: "success" });
       closeOverlay(p.overlay);
     } catch (e) { v.error = String(e?.message ?? e); }
     finally { v.busy = null; cx.notify(); }
@@ -321,7 +315,7 @@ function renderName(v, t, p) {
     .child(div().h(30).px(9).flex().items_center().rounded(7).border_1().border_color(v.error ? DEL : t.accent)
       .child(Input.new(v.input).w_full().h_full().text_size(12.8).text_color(t.foreground)))
     .child(div().text_size(11).truncate().text_color(v.error ? DEL : t.dim)
-      .child(v.error ?? (v.busy ? `Creating ${v.busy}…` : "Enter creates · Esc cancels")));
+      .child(v.error ?? (v.busy ? `Creating ${v.busy}…` : v.naming.what === "branch" ? "Enter creates & switches · Esc cancels" : "Enter creates · Esc cancels")));
 }
 
 export function renderMenu(v, _cx) {

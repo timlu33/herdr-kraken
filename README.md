@@ -12,7 +12,7 @@ The screenshots use a demo repo (`acme-api`; authors and content are fictional).
 
 - **Branch graph**: reads the latest 500 commits of `git log --all --date-order` and lays out branch lines and merge curves in lanes. Lane colors come from the theme's ANSI colors. HEAD is a hollow ring; other commits are solid dots.
 - **Ref labels**: local branches are green, remote branches cyan, tags yellow. The current branch is bold and marked with `●`.
-- **Uncommitted changes**: when a working tree has changes, a dashed "Uncommitted changes" row appears above its HEAD with counts of added `+`, modified `~`, deleted `−` and conflicted `!` files. Every worktree of the repo (`git worktree list`) gets its own row, labeled with its branch and folder and placed just above the commit it's on. Clicking a row lists its changed files (untracked ones included) below, and clicking a file opens its diff against HEAD; right-clicking it offers Ask *agent* to commit, Stash and Discard for that worktree.
+- **Uncommitted changes**: every changed worktree gets a dashed row above its HEAD, labeled with its branch and folder and counts of added `+`, modified `~`, deleted `−` and conflicted `!` files. Click it to open a draggable staging popup with separate **Unstaged Files** and **Staged Files** lists. Stage or unstage one file or all files; click a file for its text diff or image preview. **Discard** requires confirmation and only removes unstaged changes, preserving staged content; untracked files are permanently deleted. Conflicted files cannot be discarded here. Right-click the row for Ask *agent* to commit, Stash and Discard all.
 - **Stashes**: each stash is a hollow square above the commit it is based on, joined to that commit by a dashed lane on the right.
 - **Load more**: when history exceeds the current limit, a "Load 500 more" row appears at the bottom.
 
@@ -46,7 +46,11 @@ The screenshots use a demo repo (`acme-api`; authors and content are fictional).
 | Action | Effect |
 |---|---|
 | Click a row | Select it and show details below (hash, author, date, message, selectable) and the changed files; click again to collapse |
+| Click Uncommitted changes | Open that worktree's staging popup: Stage / Stage All, Unstage / Unstage All, confirmed per-file Discard, commit message and Commit staged, or ask AI for a commit message |
 | Click a file name in details | Open that file's diff for this commit in a draggable window (merge commits diff against the first parent) |
+| Click an image file in details | Preview the image at that commit (or the working copy for uncommitted files); deleted images show the previous version. Supports PNG, JPEG, GIF, WebP, BMP, ICO, TIFF and SVG, up to 10 MiB |
+| Click ＋/− beside an unstaged diff's line numbers | Immediately stage that line. In a contiguous replacement block, all paired removed and added lines are staged together; pure additions/deletions still stage only the clicked line |
+| Select a hunk header or any line within it | **Stage this hunk** stages that hunk; **Discard hunk** requires confirmation and preserves the staged version |
 | Edit button on HEAD's message | Edit the message and amend it (see [Amending the message](#amending-the-message)) |
 | Double-click a row | `git switch` to the row's local branch; if only a remote branch exists, create a local branch tracking it |
 | Right-click a row | Open the menu for that commit (or stash, or the uncommitted changes); on a label, the menu targets only that label |
@@ -99,11 +103,18 @@ Uncommitted changes: Ask *agent* to commit, Stash all changes (`git stash push -
 
 In the menu, ↑/↓ move, Enter runs, Esc closes. Actions that lose data or affect others (hard reset, discarding changes, detached checkout, deleting remote branches or tags, dropping a stash) need two clicks.
 
+### Committing from the staging popup
+
+Enter a summary and optional body in **Commit message**, then choose **Commit staged**. Only the current index is committed: unstaged and untracked changes stay untouched. Blank messages, no staged changes and unresolved conflicts disable committing. Git hook failures keep the draft and show the error; successful commits clear it. This does not push.
+
+**Ask AI for commit message** sends a draft-only request to the main pane's AI captured when the popup opens. The popup stays open with a loading indicator; the returned summary and body fill **Commit message** for review before you press **Commit staged**. The AI reads staged changes and follows the repository's message style, without staging, committing or pushing. No staged changes or no running target disables the button. **Cancel** uses herdr-core's agent-aware interrupt (Esc for agents reporting status) and waits for confirmation that the task stopped. If it is still working or the interruption fails, the popup shows the error and allows Cancel to retry. The original draft is preserved and late results are ignored. The context menu's **Ask AI to commit** still performs the existing commit workflow.
+
+
 ### Conflicts
 
 When a merge, rebase, cherry-pick or revert stops on conflicts, a bar under the title names the operation and the number of conflicted files:
 
-- **Open Changes**: opens the Changes panel to resolve them.
+- **Open Changes**: opens the staging popup to review conflicted files and stage them after resolving them in your editor.
 - **Continue**: enabled once all conflicts are resolved and staged; uses the message git prepared, without an editor. Merges finish with `git commit --no-edit`.
 - **Abort**: abandons the operation at any time.
 
@@ -216,6 +227,10 @@ Git Tree then sits in the right-hand panel of Herdr's default layout, with a **G
 | `main.js` | Main view: reads the repo, lays out lanes, draws the graph, search, keyboard, dragging, Fetch/Pull/Push, conflict bar |
 | `menu.js` | Context menu and drop menu; opened as a popup of the same mod (`props.menu`) |
 | `diff.js` | Single-file diff window; opened as a window of the same mod (`props.diff`) |
+| `work.js` / `work-git.js` | Worktree staging popup and per-file Git operations |
+| `partial.js` | Single-line/hunk patches and guarded Git apply |
+| `ai-commit.js` | Shared Ask AI to commit prompt, target selection and dispatch |
+| `ai-draft.js` | Draft-only AI request, structured message response and cancellation |
 | `rebase.js` | Interactive rebase window; opened as a window of the same mod (`props.rebase`) |
 | `mod.json` | Placement settings and the command palette entry |
 | `git-tree.svg` | Icon |
@@ -225,9 +240,9 @@ Git Tree then sits in the right-hand panel of Herdr's default layout, with a **G
 
 - Loads 500 commits at a time; "Load 500 more" adds more. Stashes based on unloaded commits are not drawn.
 - The diff window shows at most 5000 lines, 2000 characters per line.
+- Partial actions require a complete unstaged text diff. Binary images, Git merge conflicts, symlinks and truncated diffs cannot be partially staged here. Click ＋/− to stage a line or replacement, or select a hunk and use its toolbar; stale patches are rejected instead of applying to changed content.
 - Interactive rebase has no fixup or edit (stop to amend) action, and doesn't cover ranges with merge commits. Reordering commits that touch the same lines can stop on conflicts.
 - Right-click label hit-testing estimates monospace widths (CJK and emoji count as two cells). With very different fonts it may miss; the menu then lists all branches on the row.
-- "Open Changes" assumes the layout has a `panel` block and a `panel-body` stack holding Changes (as Herdr's default main layout does).
 - Other worktrees aren't watched: their rows update with the slow status fallback (about 30 seconds, 6 on a remote machine) or when the current worktree changes.
 - Menu and search icons use SVGs from `mods/workspace-chrome/`, a shipped mod.
 

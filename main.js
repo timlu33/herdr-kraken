@@ -1,10 +1,12 @@
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, TextView, InputState, Input, TextareaState, Textarea } from "gpui-base";
-import { spaces, panes, agents, focused, exec, notify, props, run, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared, home } from "herdr";
+import { spaces, panes, focused, exec, notify, props, run, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared, home } from "herdr";
 import { openCommitMenu, openDropMenu, openStashMenu, openWorkMenu, initMenu, renderMenu, showWorktreeTab } from "./menu.js";
-import { openDiff, initDiff, renderDiff, ADD, DEL } from "./diff.js";
+import { openDiff, initDiff, renderDiff, closeDiff, ADD, DEL } from "./diff.js";
 import { initRebase, renderRebase, closeRebase } from "./rebase.js";
 import { openForcePush, initForce, renderForce } from "./force.js";
+import { openWorkFiles, initWorkFiles, renderWorkFiles, closeWorkFiles } from "./work.js";
+import { repoAgent } from "./ai-commit.js";
 
 // Row geometry, shared by drawing and by hit-testing a press (rows can't own handlers).
 const LANE_W = 14, GAP = 6, MONO = 0.6, LABEL_TEXT = 10, LABEL_PAD = 12;
@@ -37,13 +39,6 @@ function location() {
   return { cwd: pane?.cwd || f?.cwd || space?.folder, on };
 }
 
-// The agent to hand repo work to: the focused pane's, else this space's most recent one in `root`.
-function repoAgent(root) {
-  const f = focused(), list = agents(), cwd = new Map(panes().map(p => [p.pane, p.cwd]));
-  const inRepo = (a) => { const c = cwd.get(a.pane); return c === root || Boolean(c?.startsWith(root + "/")); };
-  const a = list.find(a => a.pane === f?.pane) ?? list.filter(a => a.space === f?.space && inRepo(a)).sort((x, y) => y.seq - x.seq)[0];
-  return a ? { address: a.address, name: a.program?.name ?? a.app ?? a.address } : null;
-}
 const key = () => JSON.stringify(location());
 
 // GitHub or GitLab, from a remote's URL host (git@host:o/r, https://host/o/r, ssh://git@host:22/o/r); null for other hosts.
@@ -248,8 +243,10 @@ export default class GitTree extends View {
     if (props()?.diff) { this.isDiff = true; return initDiff(this, cx); }
     if (props()?.rebase) { this.isRebase = true; return initRebase(this, cx); }
     if (props()?.forcePush) { this.isForce = true; return initForce(this, cx); }
+    if (props()?.workFiles) { this.isWorkFiles = true; return initWorkFiles(this, cx); }
     this.rows = []; this.selected = null; this.detail = null; this.error = null; this.drag = null; this.work = null;
     this.listScroll = VirtualListScrollHandle.new(); this.xScroll = ScrollHandle.new(); this.focus = cx.focus_handle();
+    this.filesScroll = ScrollHandle.new(); this.fileFocus = cx.focus_handle(); this.selectedFile = -1; this.lastDiffSeq = 0;
     this.query = ""; this.hits = [];
     this.search = InputState.new({ placeholder: "Search subject, author, hash, branch" });
     this.search.on("change", (_e, cx) => { this.setQuery(this.search.value(), cx); });
@@ -338,7 +335,9 @@ export default class GitTree extends View {
   }
 
   async close() {
+    if (this.isDiff) return closeDiff(this);
     if (this.isRebase) return closeRebase(this);
+    if (this.isWorkFiles) return closeWorkFiles(this);
     this.watching?.pending?.cancel(); this.watching = null;
   }
 
@@ -351,7 +350,7 @@ export default class GitTree extends View {
   refresh(cx) {
     const { cwd, on } = location(), next = key();
     if (next !== this.key) {
-      this.key = next; this.root = null; this.rows = []; this.selected = null; this.detail = null; this.stamp = null; this.limit = LIMIT;
+      this.key = next; this.root = null; this.rows = []; this.selected = null; this.selectedFile = -1; this.detail = null; this.stamp = null; this.limit = LIMIT;
       this.watching?.pending?.cancel(); this.watching = null;
     }
     if (checking()) return;
@@ -397,7 +396,6 @@ export default class GitTree extends View {
           .map(([, name, url]) => [name, hosting(url)]).filter(([, h]) => h));
         this.branch = branch.stdout.trim() || `detached at ${head.stdout.trim().slice(0, 7)}`;
         this.headHash = head.stdout.trim();
-        if (this.editing && this.editing !== this.headHash) this.editing = null;
         this.detached = !branch.stdout.trim();
         // What Pull and Push would move: commits behind and ahead of the upstream.
         this.upstream = upstream.code === 0 ? upstream.stdout.trim() : null;
@@ -413,9 +411,10 @@ export default class GitTree extends View {
         this.limited = commits.filter(c => !c.work).length >= (this.limit ?? LIMIT);
         this.findHits();
         const sel = this.rows.find(r => r.hash === this.selected);
-        if (this.selected && !sel) { this.selected = null; this.detail = null; this.editing = null; }
+        if (this.selected && !sel) { this.selected = null; this.selectedFile = -1; this.detail = null; this.editing = null; }
+        else if (this.editing && !sel?.stash && this.editing !== this.headHash) this.editing = null;
         // A selected WIP row's files follow the worktree.
-        else if (sel?.work) this.loadWork(sel, cx);
+        if (sel?.work) this.loadWork(sel, cx);
       } catch (e) { if (key() === next) this.error = String(e?.message ?? e); }
       finally {
         this.loading = false; cx.notify();
@@ -474,10 +473,16 @@ export default class GitTree extends View {
       .when(count > 0 && !busy, e => e.child(div().px(4).rounded(4).bg(t.accent + "33").text_color(t.accent).text_size(10).child(String(count))));
   }
 
-  unselect(cx) { this.selected = null; this.detail = null; this.editing = null; cx.notify(); }
+  selectedRow() { return this.rows.find(r => r.hash === this.selected) ?? null; }
 
-  // Amend works on HEAD only, and not while a merge, rebase, cherry-pick or revert is stopped.
-  canAmend() { return Boolean(this.selected && this.selected === this.headHash && this.message != null && !this.op); }
+  unselect(cx) { this.selected = null; this.selectedFile = -1; this.detail = null; this.editing = null; cx.notify(); }
+
+  // Amend works on HEAD (when no operation is stopped) or on any stash row.
+  canAmend() {
+    if (!this.selected || this.message == null) return false;
+    if (this.selectedRow()?.stash) return true;
+    return this.selected === this.headHash && !this.op;
+  }
 
   startAmend(cx) {
     if (!this.canAmend()) return;
@@ -486,11 +491,13 @@ export default class GitTree extends View {
   cancelAmend(cx) { this.editing = null; this.amendText.blur(); this.focus.focus(); cx.notify(); }
 
   // `--only` with no paths rewrites the message alone: anything staged stays staged.
+  // For a stash row, rewrites its commit object and rebuilds the stash reflog stack.
   saveAmend(cx) {
     const hash = this.editing, msg = this.amendText.value().trim();
     if (!hash || this.amending) return;
     if (!msg) { notify({ title: "The commit message can't be empty", level: "info", timeout: 3000 }); return; }
     if (msg === this.message.trim()) return this.cancelAmend(cx);
+    if (this.selectedRow()?.stash) return this.saveStashMessage(hash, msg, cx);
     const { root, on } = this, pushed = this.upstream && this.ahead === 0;
     this.amending = true; cx.notify();
     cx.spawn(async cx => {
@@ -506,6 +513,47 @@ export default class GitTree extends View {
         if (this.selected === hash) { this.selected = null; this.pick(now, cx); }
       } catch (e) {
         notify({ title: "Amend failed", body: String(e?.message ?? e), level: "error", timeout: 10000 });
+      } finally { this.amending = false; this.stamp = null; this.refresh(cx); }
+    });
+  }
+
+  saveStashMessage(hash, msg, cx) {
+    const { root, on } = this;
+    this.amending = true; cx.notify();
+    cx.spawn(async cx => {
+      try {
+        const listRes = await exec("git", [...READ, "stash", "list", `--format=%gd${SEP}%H${SEP}%gs`], { cwd: root, on });
+        if (listRes.code !== 0) throw new Error((listRes.stderr || listRes.stdout).trim() || "Failed to read stash list");
+        const entries = listRes.stdout.split("\n").filter(Boolean).map(l => {
+          const [, h, ...rest] = l.split(SEP);
+          return { hash: h, msg: rest.join(SEP) };
+        });
+        const idx = entries.findIndex(e => e.hash === hash);
+        if (idx < 0) throw new Error("This stash changed or was dropped since you started editing. Refresh and try again.");
+        const metaRes = await exec("git", [...READ, "show", "-s", "--format=%P%n%an%n%ae%n%aI%n%cn%n%ce%n%cI", hash], { cwd: root, on });
+        if (metaRes.code !== 0) throw new Error((metaRes.stderr || metaRes.stdout).trim() || "Failed to read stash commit");
+        const [parentsLine = "", an = "", ae = "", ai = "", cn = "", ce = "", ci = ""] = metaRes.stdout.trimEnd().split("\n");
+        const parentArgs = parentsLine.split(" ").filter(Boolean).flatMap(p => ["-p", p]);
+        const envArgs = [
+          `GIT_AUTHOR_NAME=${an}`, `GIT_AUTHOR_EMAIL=${ae}`, `GIT_AUTHOR_DATE=${ai}`,
+          `GIT_COMMITTER_NAME=${cn}`, `GIT_COMMITTER_EMAIL=${ce}`, `GIT_COMMITTER_DATE=${ci}`,
+        ];
+        const treeRes = await exec("env", [...envArgs, "git", "commit-tree", `${hash}^{tree}`, ...parentArgs, "-m", msg], { cwd: root, on, timeout: 60000 });
+        if (treeRes.code !== 0) throw new Error((treeRes.stderr || treeRes.stdout).trim().split("\n").slice(-6).join("\n"));
+        const newHash = treeRes.stdout.trim();
+        const reflogMsg = msg.split("\n")[0].trim() || msg;
+        entries[idx] = { hash: newHash, msg: reflogMsg };
+        const delRes = await exec("git", ["update-ref", "-d", "refs/stash"], { cwd: root, on });
+        if (delRes.code !== 0) throw new Error((delRes.stderr || delRes.stdout).trim() || "Failed to clear refs/stash");
+        for (let i = entries.length - 1; i >= 0; i--) {
+          const st = await exec("git", ["stash", "store", "-m", entries[i].msg, entries[i].hash], { cwd: root, on });
+          if (st.code !== 0) throw new Error((st.stderr || st.stdout).trim() || "Failed to restore stash entry");
+        }
+        notify({ title: "Stash message updated", level: "success", timeout: 3000 });
+        this.editing = null; this.amendText.blur(); this.focus.focus();
+        if (this.selected === hash) { this.selected = null; this.pick(newHash, cx); }
+      } catch (e) {
+        notify({ title: "Update stash failed", body: String(e?.message ?? e), level: "error", timeout: 10000 });
       } finally { this.amending = false; this.stamp = null; this.refresh(cx); }
     });
   }
@@ -540,7 +588,7 @@ export default class GitTree extends View {
 
   pick(hash, cx) {
     if (this.selected === hash) return;
-    this.selected = hash; this.detail = null; this.files = null; this.message = null; this.editing = null;
+    this.selected = hash; this.selectedFile = -1; this.detail = null; this.files = null; this.message = null; this.editing = null;
     const w = this.rows.find(r => r.hash === hash && r.work);
     if (w) { this.loadWork(w, cx); cx.notify(); return; }
     const { root, on } = this;
@@ -572,6 +620,7 @@ export default class GitTree extends View {
         const path = e.slice(3), f = lines.get(path);
         return { path, add: f?.add ?? null, del: f?.del ?? null, untracked: e.startsWith("??") };
       }) : [];
+      if (this.selectedFile >= this.files.length) this.selectedFile = this.files.length ? this.files.length - 1 : -1;
       const base = r.parents[0].slice(0, 7), n = this.files.length;
       const branch = r.hash === "WORKTREE" ? this.branch : r.branch ?? `detached at ${base}`;
       this.detail = `Uncommitted changes · ${n} file${n === 1 ? "" : "s"}\n${tilde(r.dir)}\nOn ${branch}, based on ${base}`;
@@ -579,18 +628,36 @@ export default class GitTree extends View {
     });
   }
 
-  openDiff(file) {
-    const r = this.rows.find(r => r.hash === this.selected);
-    openDiff(r?.work ? r.dir : this.root, this.on, r, file);
+  openDiff(file, index = -1) {
+    const r = this.selectedRow();
+    const i = index >= 0 ? index : Math.max(0, this.files?.indexOf(file) ?? 0);
+    openDiff(r?.work ? r.dir : this.root, this.on, r, file, this.files ?? [file], i);
+  }
+
+  onFileKey(e, cx) {
+    const files = this.files ?? [], k = e.keystroke;
+    if (!files.length) return;
+    const go = (i) => {
+      i = Math.max(0, Math.min(files.length - 1, i));
+      this.selectedFile = i;
+      this.filesScroll.scroll_to_item(i);
+      cx.notify();
+    };
+    if (k === "down" || k === "j") go(this.selectedFile < 0 ? 0 : this.selectedFile + 1);
+    else if (k === "up" || k === "k") go(this.selectedFile < 0 ? 0 : this.selectedFile - 1);
+    else if (k === "home") go(0);
+    else if (k === "end") go(files.length - 1);
+    else if (k === "enter" && this.selectedFile >= 0 && files[this.selectedFile]) this.openDiff(files[this.selectedFile], this.selectedFile);
+    else if (k === "escape") { this.focus.focus(); cx.notify(); }
+    else return;
+    cx.stop_propagation();
   }
 
   // Item clicks carry no click count: two on one row within 400 ms are a double-click.
   click(k, cx) {
     const r = this.rows[Number(k)];
     if (!r) return;
-    // This worktree's changes open the Changes panel; another worktree's, which it can't show, list their files here.
-    if (r.work && r.dir === this.root) return this.openChanges();
-    if (r.work) return this.selected === r.hash ? this.unselect(cx) : this.pick(r.hash, cx);
+    if (r.work) return this.openChanges(r.dir);
     const now = Date.now(), double = this.lastClick?.k === k && now - this.lastClick.at < 400;
     this.lastClick = double ? null : { k, at: now };
     if (!double) return this.selected === r.hash ? this.unselect(cx) : this.pick(r.hash, cx);
@@ -598,14 +665,13 @@ export default class GitTree extends View {
     if (!r.stash) this.switchTo(r, cx);
   }
 
-  // The uncommitted node opens the Changes panel beside the tree.
-  openChanges() {
-    run("layout.select", { stack: "panel-body", child: "changes" });
-    run("layout.show", { id: "panel" });
+  // Every worktree has its own staging window; never changes the surrounding layout.
+  openChanges(root = this.root) {
+    openWorkFiles(root, this.on);
   }
 
   switchTo(r, cx) {
-    if (r.work) return;
+    if (r.work) return this.openChanges(r.dir);
     const target = switchTarget(r);
     if (!target) {
       const current = r.refs.find(x => x.kind === "local" && x.head);
@@ -631,7 +697,7 @@ export default class GitTree extends View {
   // Right-click: a menu of actions for that commit, stash or the uncommitted changes.
   menu(r, e, cx) {
     if (!r || !this.root) return;
-    if (r.work) { if (this.selected !== r.hash) this.pick(r.hash, cx); return openWorkMenu(r.dir, this.on, r.counts, repoAgent(r.dir)); }
+    if (r.work) { if (this.selected !== r.hash) this.pick(r.hash, cx); return openWorkMenu(r.dir, this.on, r.counts, repoAgent(r.dir, this.on)); }
     if (r.stash) { if (this.selected !== r.hash) this.pick(r.hash, cx); return openStashMenu(this.root, this.on, r); }
     if (this.selected !== r.hash) this.pick(r.hash, cx);
     // Branches to offer deleting: the label right-clicked, else every other local branch here.
@@ -653,7 +719,7 @@ export default class GitTree extends View {
     const filterable = (under && branches.includes(under) ? [under] : branches).map(x => x.name);
     // Branches an agent can open a pull or merge request for: the same labels. A remote branch's request goes to
     // its own remote; a local one's to origin, else the first remote. Only remotes on GitHub or GitLab.
-    const agent = repoAgent(this.root), hosts = this.hosts ?? new Map();
+    const agent = repoAgent(this.root, this.on), hosts = this.hosts ?? new Map();
     const fallback = hosts.has("origin") ? "origin" : [...hosts.keys()][0];
     const requests = [];
     if (agent) for (const x of under && branches.includes(under) ? [under] : branches) {
@@ -954,9 +1020,19 @@ export default class GitTree extends View {
     if (this.isDiff) return renderDiff(this, cx);
     if (this.isRebase) return renderRebase(this, cx);
     if (this.isForce) return renderForce(this, cx);
+    if (this.isWorkFiles) return renderWorkFiles(this, cx);
     if (key() !== this.key) this.refresh(cx);
     // The commit menu set or cleared the branch filter: reload with it.
     else if (this.root && !this.loading && this.only() !== this.shownOnly) { this.stamp = null; this.refresh(cx); }
+    const df = shared("git-tree.diffFile");
+    if (df && df.seq && df.seq !== this.lastDiffSeq) {
+      this.lastDiffSeq = df.seq;
+      const r = this.selectedRow();
+      if (df.hash === this.selected && (df.root === this.root || df.root === r?.dir) && df.index >= 0 && df.index < (this.files?.length ?? 0)) {
+        this.selectedFile = df.index;
+        this.filesScroll.scroll_to_item(df.index);
+      }
+    }
     const t = theme(), size = settings().font_size ?? 13, rows = this.rows;
     const commits = rows.filter(r => !r.work).length;
     // Narrow panels drop the commit count so the branch name keeps its room.
@@ -1026,8 +1102,12 @@ export default class GitTree extends View {
             .child(svg("mods/workspace-chrome/square-pen.svg").size(13).text_color(t.muted)))))
         .when(Boolean(this.files?.length), e => e
           .child(this.splitter("git-tree-split-files", "files", t))
-          .child(div().flex_none().pt(4)
-            .child(this.scrollArea("git-tree-detail-files", this.paneH("files"), this.fileList(t)))))));
+          .child(div().relative().flex_none().pt(4)
+            .track_focus(this.fileFocus)
+            .on_mouse_down("left", () => this.fileFocus.focus())
+            .on_key_down((e, cx) => this.onFileKey(e, cx))
+            .child(this.fileList(t))
+            .child(Scrollbar.vertical("git-tree-detail-files").absolute().inset_0())))));
   }
 
   // Saved max heights of the message and files areas; the graph takes the rest.
@@ -1067,8 +1147,9 @@ export default class GitTree extends View {
     cx.notify();
   }
 
-  // HEAD's message as an editable field; ⌘Enter amends, Esc cancels.
+  // HEAD's or a stash's message as an editable field; ⌘Enter saves, Esc cancels.
   amendEditor(t) {
+    const r = this.selectedRow(), isStash = Boolean(r?.stash);
     const button = (id, label, primary, action) => div().id(id).px(9).py(3).rounded(5).text_size(11).cursor_pointer()
       .when(primary, e => e.bg(this.amending ? t.dim : t.solid).text_color(t.solid_foreground))
       .when(!primary, e => e.border_1().border_color(t.border).text_color(t.foreground).hover(s => s.bg(t.hover)))
@@ -1079,13 +1160,13 @@ export default class GitTree extends View {
         if (e.key === "escape") { this.cancelAmend(cx); cx.stop_propagation(); }
         else if (e.keystroke === "cmd-enter" || e.keystroke === "ctrl-enter") { this.saveAmend(cx); cx.stop_propagation(); }
       })
-      .child(div().text_size(11).text_color(t.muted).child(`Amend ${this.editing.slice(0, 7)}: edit the message`))
+      .child(div().text_size(11).text_color(t.muted).child(isStash ? `Edit ${r.stash} (${this.editing.slice(0, 7)}): edit the message` : `Amend ${this.editing.slice(0, 7)}: edit the message`))
       .child(div().rounded(6).border_1().border_color(t.accent).px(8).py(6)
         .child(Textarea.new(this.amendText).w_full().font_family(settings().font_family ?? "JetBrains Mono").text_size(12).text_color(t.foreground)))
       .child(h_flex().gap(6).justify_end()
-        .child(div().flex_1().text_size(10.5).text_color(t.dim).child("⌘Enter to amend · Esc to cancel"))
+        .child(div().flex_1().text_size(10.5).text_color(t.dim).child(isStash ? "⌘Enter to save · Esc to cancel" : "⌘Enter to amend · Esc to cancel"))
         .child(button("git-tree-amend-cancel", "Cancel", false, cx => this.cancelAmend(cx)))
-        .child(button("git-tree-amend-save", this.amending ? "Amending…" : "Amend", true, cx => this.saveAmend(cx))));
+        .child(button("git-tree-amend-save", isStash ? (this.amending ? "Saving…" : "Save") : (this.amending ? "Amending…" : "Amend"), true, cx => this.saveAmend(cx))));
   }
 
   // A vertical scroll area exactly `h` px tall (the user drags it to size).
@@ -1097,16 +1178,20 @@ export default class GitTree extends View {
 
   // The commit's (or worktree's) files: a click opens that file's diff in a window.
   fileList(t) {
-    return v_flex().px(6).pb(8).text_size(11.5).children(this.files.map((f, i) => {
-      const slash = f.path.lastIndexOf("/");
-      return h_flex().id(`gt-file-${i}`).h(24).px(6).gap(8).items_center().rounded(6).cursor_pointer().hover(s => s.bg(t.hover))
-        .on_click(() => this.openDiff(f))
-        .child(h_flex().flex_1().min_w(0)
-          .child(div().min_w(0).truncate().text_color(t.dim).child(slash < 0 ? "" : f.path.slice(0, slash + 1)))
-          .child(div().flex_none().max_w(280).truncate().text_color(t.foreground).child(f.path.slice(slash + 1))))
-        .child(f.untracked ? div().flex_none().text_color(ADD).child("untracked")
-          : f.add == null ? div().flex_none().text_color(t.dim).child("binary")
-          : h_flex().flex_none().gap(6).child(div().text_color(ADD).child(`+${f.add}`)).child(div().text_color(DEL).child(`−${f.del}`)));
-    }));
+    return v_flex().id("git-tree-detail-files").h(this.paneH("files")).px(6).pb(8).text_size(11.5)
+      .overflow_y_scroll().track_scroll(this.filesScroll)
+      .children(this.files.map((f, i) => {
+        const slash = f.path.lastIndexOf("/");
+        return h_flex().id(`gt-file-${i}`).h(24).flex_none().px(6).gap(8).items_center().rounded(6).cursor_pointer()
+          .when(i === this.selectedFile, e => e.bg(t.selected))
+          .hover(s => s.bg(t.hover))
+          .on_click((_e, cx) => { this.selectedFile = i; this.fileFocus.focus(); this.openDiff(f, i); cx.notify(); })
+          .child(h_flex().flex_1().min_w(0)
+            .child(div().min_w(0).truncate().text_color(t.dim).child(slash < 0 ? "" : f.path.slice(0, slash + 1)))
+            .child(div().flex_none().max_w(280).truncate().text_color(t.foreground).child(f.path.slice(slash + 1))))
+          .child(f.untracked ? div().flex_none().text_color(ADD).child("untracked")
+            : f.add == null ? div().flex_none().text_color(t.dim).child("binary")
+            : h_flex().flex_none().gap(6).child(div().text_color(ADD).child(`+${f.add}`)).child(div().text_color(DEL).child(`−${f.del}`)));
+      }));
   }
 }

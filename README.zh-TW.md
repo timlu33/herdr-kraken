@@ -12,7 +12,7 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 
 - **分支圖**：讀取 `git log --all --date-order` 的最新 500 筆 commit，依 lane 排出分支線與合併曲線，lane 顏色取自主題的 ANSI 色。HEAD 畫成空心圓環，其他 commit 畫成實心圓點。
 - **Ref 標籤**：本地分支是綠色，遠端分支是青色，tag 是黃色。目前所在的分支會加粗並標上 `●`。
-- **未提交的變更**：工作目錄有變更時，它的 HEAD 上方多一列虛線節點「Uncommitted changes」，標出新增 `+`、修改 `~`、刪除 `−` 與衝突 `!` 的檔案數。repo 的每個 worktree（`git worktree list`）都有自己的一列，標上分支與資料夾，放在它所在的 commit 正上方。點一列會在下方列出變更檔案（含未追蹤的檔案），點檔名打開它和 HEAD 比較的 diff；右鍵可以對那個 worktree 做 Ask *agent* to commit、Stash 或 Discard。
+- **未提交的變更**：每個有變更的 worktree 都會在 HEAD 上方顯示虛線節點，標上分支、資料夾與新增 `+`、修改 `~`、刪除 `−`、衝突 `!` 的檔案數。點擊會開啟可拖曳的 staging popup，分成 **Unstaged Files** 與 **Staged Files**，可單檔或全部 Stage／Unstage；點檔案可預覽文字 diff 或圖片。**Discard** 需要確認，只丟棄未暫存內容、保留 staged 版本；未追蹤檔案則永久刪除。此處不允許丟棄衝突檔案。右鍵選單保留 Ask *agent* to commit、Stash 與 Discard all。
 - **Stash**：每個 stash 畫成空心方塊，放在它所基於的 commit 上方，用右側一條虛線 lane 接回那個 commit。
 - **載入更多**：歷史超過目前上限時，列表下方會出現一條「Load 500 more」，點了再多載 500 筆。
 
@@ -46,7 +46,11 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 | 操作 | 效果 |
 |---|---|
 | 單擊一列 | 選取並在下方顯示細節（hash、作者、日期、訊息，可選取複製）與變更檔案清單；再點一次收起 |
+| 點 Uncommitted changes | 開啟該 worktree 的 staging popup：Stage／Stage All、Unstage／Unstage All、確認後單檔 Discard、commit message 與 Commit staged，或請 AI 產生 commit message |
 | 點細節裡的檔名 | 在可拖曳的視窗裡打開該檔在這個 commit 的 diff（merge commit 對第一個 parent） |
+| 點細節裡的圖片檔 | 預覽該 commit 的圖片（未提交檔案則顯示工作目錄版本）；已刪除圖片顯示刪除前版本。支援 PNG、JPEG、GIF、WebP、BMP、ICO、TIFF、SVG，上限 10 MiB |
+| 點未暫存 diff 行號旁的 ＋／− | 立即 Stage；若屬於連續的舊行／新行替換區塊，整組刪除與新增會一起暫存。純新增或純刪除仍只暫存點到的那一行 |
+| 選取 hunk 標頭或其中任一行 | **Stage this hunk** 暫存該段；**Discard hunk** 需要確認，且保留 staged 版本 |
 | HEAD 訊息右上角的編輯按鈕 | 修改訊息並 amend（見[修改 commit 訊息](#修改-commit-訊息)） |
 | 雙擊一列 | `git switch` 到該列的本地分支；只有遠端分支時建立追蹤它的本地分支 |
 | 右鍵一列 | 開啟該 commit（或 stash、未提交的變更）的選單；右鍵在某個標籤上時，選單只針對那個標籤 |
@@ -99,11 +103,18 @@ Stash：Apply、Pop、Copy stash SHA、Drop。
 
 選單裡可以用 ↑/↓ 移動、Enter 執行、Esc 關閉。會丟失資料或影響別人的動作（hard reset、discard 變更、detached checkout、刪除遠端分支或 tag、drop stash）要點兩次才會執行。
 
+### 從 staging popup 提交
+
+在 **Commit message** 輸入摘要與選填的本文，再按 **Commit staged**。只提交目前 index：未暫存與未追蹤內容不會被加入。訊息空白、沒有 staged 變更或存在未解決衝突時，無法提交。Git hook 失敗會保留草稿並顯示錯誤；成功提交才清空訊息。不會 push。
+
+**Ask AI for commit message** 將只產生草稿的要求送給開啟 popup 時捕捉的主 pane AI。Popup 保持開啟並顯示 loading；回傳的摘要與本文會填入 **Commit message**，由你檢查後按 **Commit staged**。AI 只讀 staged 變更並遵循 repo 的訊息風格，不會 stage、commit 或 push。沒有 staged 變更或可用 AI 時停用按鈕。**Cancel** 使用 herdr-core 的 agent-aware interrupt（有回報狀態的 AI 使用 Esc），等待確認工作確實停止；若仍在工作或中斷失敗，顯示錯誤並允許再次 Cancel 重試。保留原草稿，取消後的遲到結果不會填入。右鍵選單的 **Ask AI to commit** 維持既有提交流程。
+
+
 ### 衝突
 
 merge、rebase、cherry-pick 或 revert 停在衝突時，標題下方會出現一條提示，寫出是哪種操作、還有幾個衝突檔案：
 
-- **Open Changes**：打開 Changes 面板處理衝突。
+- **Open Changes**：開啟 staging popup 檢視衝突檔案；在編輯器解決後，可在這裡 Stage。
 - **Continue**：所有衝突都解決並 stage 後才能按；沿用 git 準備好的訊息，不會開編輯器。merge 用 `git commit --no-edit` 完成。
 - **Abort**：隨時可以放棄這次操作。
 
@@ -216,6 +227,10 @@ Git Tree 會放在 Herdr 預設 layout 右側的面板裡，tab bar 右上角、
 | `main.js` | 主 view：讀取 repo、排 lane、畫圖、搜尋、鍵盤、拖曳、Fetch/Pull/Push、衝突提示 |
 | `menu.js` | 右鍵選單與拖曳後的選單；以同一個 mod 的 popup 開啟（`props.menu`） |
 | `diff.js` | 單一檔案的 diff 視窗；以同一個 mod 的 window 開啟（`props.diff`） |
+| `work.js`／`work-git.js` | Worktree staging popup 與單檔 Git 操作 |
+| `partial.js` | 單行／hunk patch 與安全套用 Git 操作 |
+| `ai-commit.js` | 共用的 Ask AI to commit prompt、目標選擇與送出 |
+| `ai-draft.js` | 只產生訊息的 AI 請求、結構化結果回傳與取消等待 |
 | `rebase.js` | Interactive rebase 視窗；以同一個 mod 的 window 開啟（`props.rebase`） |
 | `mod.json` | 放置設定與指令面板項目 |
 | `git-tree.svg` | 圖示 |
@@ -225,9 +240,9 @@ Git Tree 會放在 Herdr 預設 layout 右側的面板裡，tab bar 右上角、
 
 - 一次載入 500 筆 commit，可以用「Load 500 more」增加。基於未載入 commit 的 stash 不會畫出來。
 - diff 視窗最多顯示 5000 行，每行最多 2000 字元。
+- 部分暫存需要完整的未暫存文字 diff；二進位圖片、Git merge 衝突、symlink 與截斷的 diff 不提供部分暫存。點 ＋／− 可暫存單行或替換組，或選取 hunk 使用工具列；內容已改變的舊 patch 會被拒絕。
 - Interactive rebase 沒有 fixup 和 edit（停下來修改）動作；範圍內有 merge commit 時不能用。調換改到相同行的 commit 時，可能會停在衝突。
 - 右鍵在標籤上的判斷是用等寬字寬估算的（中日韓文字與 emoji 算兩格），字型差很多時可能對不準；這時選單會列出該列所有分支。
-- 「Open Changes」假設 layout 裡有 `panel` 區塊和放 Changes 的 `panel-body` stack（Herdr 預設的 main layout 是這樣）。
 - 其他 worktree 沒有監看檔案變化：它們的列跟著較慢的狀態輪詢更新（約 30 秒，遠端機器約 6 秒），或在目前的 worktree 有變更時一起更新。
 - 選單與搜尋的圖示用的是 `mods/workspace-chrome/` 裡的 SVG，那是 shipped mod 的檔案。
 
