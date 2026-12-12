@@ -46,7 +46,7 @@ The screenshots use a demo repo (`acme-api`; authors and content are fictional).
 | Action | Effect |
 |---|---|
 | Click a row | Select it and show details below (hash, author, date, message, selectable) and the changed files; click again to collapse |
-| Click Uncommitted changes | Open that worktree's staging popup: Stage / Stage All, Unstage / Unstage All, confirmed per-file Discard, commit message and Commit staged, or Ask AI to commit |
+| Click Uncommitted changes | Open that worktree's staging popup: Stage / Stage All, Unstage / Unstage All, confirmed per-file Discard, commit message and Commit staged, or ask AI for a commit message |
 | Click a file name in details | Open that file's diff for this commit in a draggable window (merge commits diff against the first parent) |
 | Click an image file in details | Preview the image at that commit (or the working copy for uncommitted files); deleted images show the previous version. Supports PNG, JPEG, GIF, WebP, BMP, ICO, TIFF and SVG, up to 10 MiB |
 | Click ＋/− beside an unstaged diff's line numbers | Immediately stage that line. In a contiguous replacement block, all paired removed and added lines are staged together; pure additions/deletions still stage only the clicked line |
@@ -107,7 +107,7 @@ In the menu, ↑/↓ move, Enter runs, Esc closes. Actions that lose data or aff
 
 Enter a summary and optional body in **Commit message**, then choose **Commit staged**. Only the current index is committed: unstaged and untracked changes stay untouched. Blank messages, no staged changes and unresolved conflicts disable committing. Git hook failures keep the draft and show the error; successful commits clear it. This does not push.
 
-**Ask AI to commit** uses the same prompt as the existing context-menu action. It sends to the main pane's AI captured when the popup opens, switches focus there and closes the popup after successful delivery. The AI reviews and stages relevant changes, follows the repository's message style and does not push. Without a running target the button is disabled.
+**Ask AI for commit message** sends a draft-only request to the main pane's AI captured when the popup opens. The popup stays open with a loading indicator; the returned summary and body fill **Commit message** for review before you press **Commit staged**. The AI reads staged changes and follows the repository's message style, without staging, committing or pushing. No staged changes or no running target disables the button. **Cancel** uses herdr-core's agent-aware interrupt (Esc for agents reporting status) and waits for confirmation that the task stopped. If it is still working or the interruption fails, the popup shows the error and allows Cancel to retry. The original draft is preserved and late results are ignored. The context menu's **Ask AI to commit** still performs the existing commit workflow.
 
 
 ### Conflicts
@@ -230,6 +230,7 @@ Git Tree then sits in the right-hand panel of Herdr's default layout, with a **G
 | `work.js` / `work-git.js` | Worktree staging popup and per-file Git operations |
 | `partial.js` | Single-line/hunk patches and guarded Git apply |
 | `ai-commit.js` | Shared Ask AI to commit prompt, target selection and dispatch |
+| `ai-draft.js` | Draft-only AI request, structured message response and cancellation |
 | `rebase.js` | Interactive rebase window; opened as a window of the same mod (`props.rebase`) |
 | `mod.json` | Placement settings and the command palette entry |
 | `git-tree.svg` | Icon |

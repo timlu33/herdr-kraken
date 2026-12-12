@@ -4,7 +4,7 @@
 
 import { div, image } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle } from "gpui-base";
-import { props, closeOverlay, openOverlay, exec, theme, settings, setShared, appHome } from "herdr";
+import { props, closeOverlay, openOverlay, exec, theme, settings, shared, setShared, appHome } from "herdr";
 import { Buffer } from "buffer";
 import { mkdir, writeFile, unlink } from "fs/promises";
 import { parsePatch, applyPartial } from "./partial.js";
@@ -43,6 +43,8 @@ fi
 
 export async function closeDiff(v) {
   ++v.loadId;
+  const open = shared("git-tree.diffOpen");
+  if (open?.overlay === v.overlay) setShared("git-tree.diffOpen", null);
   await Promise.all([...v.imagePaths].map(path => unlink(`${appHome()}/${path}`)));
 }
 // Text draws a tab as nothing: pad each to the next 4-column stop.
@@ -79,6 +81,9 @@ export function openDiff(root, on, r, file, files, index) {
 
 export function initDiff(v, cx) {
   const p = props();
+  v.overlay = p.overlay;
+  // The staging popup ignores outside clicks while its diff window is in use.
+  if (p.work) setShared("git-tree.diffOpen", { root: p.root, on: p.on ?? null, overlay: p.overlay });
   v.files = p.files?.length ? p.files : [{ path: p.path, untracked: Boolean(p.untracked) }];
   v.index = Math.max(0, Math.min(v.files.length - 1, p.index ?? 0));
   v.loadId = 0;

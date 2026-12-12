@@ -4,7 +4,8 @@ import { h_flex, v_flex, Scrollbar, TextareaState, Textarea } from "gpui-base";
 import { props, openOverlay, closeOverlay, theme, checking, window, shared } from "herdr";
 import { readChanges, applyChange, commitStaged } from "./work-git.js";
 import { openDiff } from "./diff.js";
-import { repoAgent, requestCommit } from "./ai-commit.js";
+import { repoAgent } from "./ai-commit.js";
+import { startDraft, pollDraft, cancelDraft, interruptDraft } from "./ai-draft.js";
 
 export function openWorkFiles(root, on) {
   const agent = repoAgent(root, on);
@@ -14,6 +15,8 @@ export function openWorkFiles(root, on) {
 
 export function initWorkFiles(v, cx) {
   v.files = []; v.branch = ""; v.loading = false; v.busy = false; v.error = null; v.confirmDiscard = null;
+  v.aiGenerating = false; v.aiRequest = null; v.aiPolling = false; v.aiGeneration = 0; v.closed = false;
+  v.aiCanceling = false;
   v.commitMessage = TextareaState.new({ rows: 3 });
   v.commitMessage.on("change", (_e, cx) => cx.notify());
   v.handle = cx.focus_handle(); v.handle.focus();
@@ -21,31 +24,94 @@ export function initWorkFiles(v, cx) {
   refresh(v, cx);
   // Only the external Git state is polled; Herdr's live model needs no polling.
   cx.timer.every(3000, cx => { if (window()?.active !== false && !v.confirmDiscard) refresh(v, cx); });
+  cx.timer.every(1000, cx => pollAi(v, cx));
 }
 
-export function closeWorkFiles(v) { v.commitMessage?.release(); }
+export async function closeWorkFiles(v) {
+  v.closed = true; v.aiGeneration++;
+  const request = v.aiRequest; v.aiRequest = null;
+  v.commitMessage?.release();
+  if (request) await cancelDraft(request);
+}
 
-function commit(v, cx, ai = false) {
+function commit(v, cx) {
   if (v.busy || v.loading) return;
   const p = props();
-  if (ai ? !p.agent : !v.commitMessage.value().trim() || !v.files.some(f => !f.untracked && !f.conflict && f.index !== " ") || v.files.some(f => f.conflict)) return;
+  if (!canCommit(v)) return;
   const message = v.commitMessage.value();
   v.busy = true; v.error = null; v.confirmDiscard = null; cx.notify();
   cx.spawn(async cx => {
-    let sent = false;
     try {
-      if (ai) { await requestCommit(p.root, p.agent); sent = true; }
-      else {
-        await commitStaged(p.root, p.on, message);
-        v.commitMessage.set_value("");
-        const state = await readChanges(p.root, p.on);
-        v.files = state.files; v.branch = state.branch;
-      }
+      await commitStaged(p.root, p.on, message);
+      v.commitMessage.set_value("");
+      const state = await readChanges(p.root, p.on);
+      v.files = state.files; v.branch = state.branch;
     } catch (e) { v.error = String(e?.message ?? e); }
-    finally {
-      v.busy = false;
-      if (sent) closeOverlay(p.overlay);
-      else cx.notify();
+    finally { v.busy = false; cx.notify(); }
+  });
+}
+
+function hasStaged(v) {
+  return v.files.some(f => !f.untracked && !f.conflict && f.index !== " ") && !v.files.some(f => f.conflict);
+}
+
+function canCommit(v) { return hasStaged(v) && Boolean(v.commitMessage.value().trim()); }
+
+function generateMessage(v, cx) {
+  const p = props();
+  if (v.busy || v.loading || !p.agent || !hasStaged(v)) return;
+  const generation = ++v.aiGeneration;
+  v.busy = true; v.aiGenerating = true; v.error = null; v.confirmDiscard = null; cx.notify();
+  cx.spawn(async cx => {
+    try {
+      const request = await startDraft(p.root, p.on, p.agent);
+      if (v.closed || generation !== v.aiGeneration) { await cancelDraft(request); return; }
+      v.aiRequest = request;
+    } catch (e) {
+      if (v.closed || generation !== v.aiGeneration) return;
+      v.error = String(e?.message ?? e); v.aiGenerating = false; v.busy = false; cx.notify();
+    }
+  });
+}
+
+function pollAi(v, cx) {
+  const request = v.aiRequest;
+  if (!request || v.aiPolling || v.closed) return;
+  v.aiPolling = true;
+  cx.spawn(async cx => {
+    let result;
+    try { result = await pollDraft(request); }
+    catch (e) {
+      result = { error: String(e?.message ?? e) };
+      try { await cancelDraft(request); }
+      catch (cleanup) { result.error += ` · ${String(cleanup?.message ?? cleanup)}`; }
+    } finally { v.aiPolling = false; }
+    if (!result || v.closed || v.aiRequest !== request) return;
+    v.aiRequest = null; v.aiGenerating = false; v.busy = false;
+    if (result.message) v.commitMessage.set_value(result.message);
+    else v.error = result.error;
+    cx.notify();
+  });
+}
+
+function cancelAi(v, cx) {
+  if (!v.aiGenerating || v.aiCanceling) return;
+  const request = v.aiRequest, agent = props().agent;
+  v.aiGeneration++; v.aiRequest = null; v.aiCanceling = true;
+  v.busy = true; v.error = null; cx.notify();
+  cx.spawn(async cx => {
+    const errors = [];
+    let stopped = false;
+    try { await interruptDraft(agent); stopped = true; }
+    catch (e) { errors.push(String(e?.message ?? e)); }
+    if (request) {
+      try { await cancelDraft(request); }
+      catch (e) { errors.push(String(e?.message ?? e)); }
+    }
+    if (!v.closed) {
+      v.aiCanceling = false; v.aiGenerating = !stopped; v.busy = !stopped;
+      v.error = errors.length ? errors.join(" · ") : null;
+      cx.notify();
     }
   });
 }
@@ -127,7 +193,21 @@ export function renderWorkFiles(v, _cx) {
     v.workChanged = changed.seq;
   }
   const staged = v.files.filter(f => !f.untracked && !f.conflict && f.index !== " ");
+  const inside = pos => Boolean(v.size && pos && pos.x >= 0 && pos.y >= 0 && pos.x <= v.size.width && pos.y <= v.size.height);
+  const diff = shared("git-tree.diffOpen");
   return v_flex().id("git-tree-work").size_full().min_h(0).bg(t.background).text_color(t.foreground).text_size(12)
+    .on_size_change((s) => { v.size = s; })
+    // A press that began inside (dragging, selecting) never dismisses on release.
+    .on_window_mouse_move((e) => {
+      if (e.pressed_button === "left") { if (v.dragFrom == null) v.dragFrom = inside(e.local_position); }
+      else v.dragFrom = null;
+    })
+    .on_window_mouse_up("left", (e) => {
+      const startedInside = v.dragFrom; v.dragFrom = null;
+      if (startedInside || inside(e.local_position) || v.busy) return;
+      if (diff?.root === p.root && (diff.on ?? null) === (p.on ?? null)) return;
+      closeOverlay(p.overlay);
+    })
     .track_focus(v.handle)
     .on_key_down((e, cx) => {
       if (e.key === "escape") {
@@ -163,13 +243,16 @@ export function renderWorkFiles(v, _cx) {
       .child(div().font_semibold().child("Commit message · summary and optional body"))
       .child(div().rounded(6).border_1().border_color(t.input).bg(t.raised).px(8).py(6)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .child(Textarea.new(v.commitMessage).w_full().text_size(12).text_color(t.foreground)))
+        .child(Textarea.new(v.commitMessage).w_full().disabled(v.busy).text_size(12).text_color(t.foreground)))
       .child(h_flex().gap(8).items_center()
         .child(button("gt-work-commit", "Commit staged", t.ansi2,
-          !v.busy && !v.loading && staged.length > 0 && !v.files.some(f => f.conflict) && Boolean(v.commitMessage.value().trim()),
+          !v.busy && !v.loading && canCommit(v),
           cx => commit(v, cx), t))
-        .child(button("gt-work-ai-commit", p.agent ? `Ask ${p.agent.name} to commit` : "AI commit unavailable · no running repository agent", t.foreground,
-          !v.busy && !v.loading && Boolean(p.agent), cx => commit(v, cx, true), t))))
+        .child(button("gt-work-ai-commit", v.aiGenerating
+          ? h_flex().gap(6).items_center().child(div().frames(["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], 90)).child(v.aiCanceling ? "Stopping AI…" : "Generating message…")
+          : p.agent ? `Ask ${p.agent.name} for commit message` : "AI unavailable · no running repository agent", t.foreground,
+          !v.busy && !v.loading && Boolean(p.agent) && hasStaged(v), cx => generateMessage(v, cx), t))
+        .when(v.aiGenerating, e => e.child(button("gt-work-ai-cancel", v.aiCanceling ? "Stopping…" : "Cancel", t.muted, !v.aiCanceling, cx => cancelAi(v, cx), t)))))
     .child(div().h(28).flex_none().px(12).text_size(10).text_color(t.dim)
-      .child("Click a file to preview · Commit staged never stages or pushes · AI follows the Ask to commit workflow"));
+      .child("AI drafts a message from staged changes only · Review it, then Commit staged · No automatic stage, commit or push"));
 }

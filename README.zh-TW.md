@@ -46,7 +46,7 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 | 操作 | 效果 |
 |---|---|
 | 單擊一列 | 選取並在下方顯示細節（hash、作者、日期、訊息，可選取複製）與變更檔案清單；再點一次收起 |
-| 點 Uncommitted changes | 開啟該 worktree 的 staging popup：Stage／Stage All、Unstage／Unstage All、確認後單檔 Discard、commit message 與 Commit staged，或請 AI commit |
+| 點 Uncommitted changes | 開啟該 worktree 的 staging popup：Stage／Stage All、Unstage／Unstage All、確認後單檔 Discard、commit message 與 Commit staged，或請 AI 產生 commit message |
 | 點細節裡的檔名 | 在可拖曳的視窗裡打開該檔在這個 commit 的 diff（merge commit 對第一個 parent） |
 | 點細節裡的圖片檔 | 預覽該 commit 的圖片（未提交檔案則顯示工作目錄版本）；已刪除圖片顯示刪除前版本。支援 PNG、JPEG、GIF、WebP、BMP、ICO、TIFF、SVG，上限 10 MiB |
 | 點未暫存 diff 行號旁的 ＋／− | 立即 Stage；若屬於連續的舊行／新行替換區塊，整組刪除與新增會一起暫存。純新增或純刪除仍只暫存點到的那一行 |
@@ -107,7 +107,7 @@ Stash：Apply、Pop、Copy stash SHA、Drop。
 
 在 **Commit message** 輸入摘要與選填的本文，再按 **Commit staged**。只提交目前 index：未暫存與未追蹤內容不會被加入。訊息空白、沒有 staged 變更或存在未解決衝突時，無法提交。Git hook 失敗會保留草稿並顯示錯誤；成功提交才清空訊息。不會 push。
 
-**Ask AI to commit** 沿用既有右鍵選單的 prompt，送給開啟 popup 當下捕捉的主 pane AI；送出成功後切換焦點並關閉 popup。AI 會自行檢查、暫存相關修改，依 repo 的訊息風格 commit，且不 push。沒有可用的執行中目標時，按鈕會停用。
+**Ask AI for commit message** 將只產生草稿的要求送給開啟 popup 時捕捉的主 pane AI。Popup 保持開啟並顯示 loading；回傳的摘要與本文會填入 **Commit message**，由你檢查後按 **Commit staged**。AI 只讀 staged 變更並遵循 repo 的訊息風格，不會 stage、commit 或 push。沒有 staged 變更或可用 AI 時停用按鈕。**Cancel** 使用 herdr-core 的 agent-aware interrupt（有回報狀態的 AI 使用 Esc），等待確認工作確實停止；若仍在工作或中斷失敗，顯示錯誤並允許再次 Cancel 重試。保留原草稿，取消後的遲到結果不會填入。右鍵選單的 **Ask AI to commit** 維持既有提交流程。
 
 
 ### 衝突
@@ -230,6 +230,7 @@ Git Tree 會放在 Herdr 預設 layout 右側的面板裡，tab bar 右上角、
 | `work.js`／`work-git.js` | Worktree staging popup 與單檔 Git 操作 |
 | `partial.js` | 單行／hunk patch 與安全套用 Git 操作 |
 | `ai-commit.js` | 共用的 Ask AI to commit prompt、目標選擇與送出 |
+| `ai-draft.js` | 只產生訊息的 AI 請求、結構化結果回傳與取消等待 |
 | `rebase.js` | Interactive rebase 視窗；以同一個 mod 的 window 開啟（`props.rebase`） |
 | `mod.json` | 放置設定與指令面板項目 |
 | `git-tree.svg` | 圖示 |
