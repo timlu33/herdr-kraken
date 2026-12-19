@@ -166,9 +166,20 @@ async function otherTrees(root, on) {
     for (const l of block.split("\n")) { const i = l.indexOf(" "); t[i < 0 ? l : l.slice(0, i)] = i < 0 ? "" : l.slice(i + 1); }
     return t;
   }).filter(t => t.worktree && t.worktree !== root && t.HEAD && !("bare" in t) && !("prunable" in t));
-  const counts = await Promise.all(list.map(t => workCounts(t.worktree, on).catch(() => null)));
-  return list.flatMap((t, i) => counts[i] && changed(counts[i])
-    ? [{ path: t.worktree, head: t.HEAD, branch: t.branch?.replace(/^refs\/heads\//, "") ?? null, counts: counts[i] }] : []);
+  // Git may list a submodule's administrative directory instead of its checkout.
+  // Compare actual roots, not HEADs: distinct worktrees can share a commit.
+  const seen = new Set([root]);
+  const trees = await Promise.all(list.map(async t => {
+    const top = await exec("git", [...READ, "rev-parse", "--show-toplevel"], { cwd: t.worktree, on }).catch(() => null);
+    if (top?.code !== 0) return null;
+    const path = top.stdout.replace(/\n$/, "");
+    if (!path || seen.has(path)) return null;
+    seen.add(path);
+    const counts = await workCounts(path, on).catch(() => null);
+    if (!counts || !changed(counts)) return null;
+    return { path, head: t.HEAD, branch: t.branch?.replace(/^refs\/heads\//, "") ?? null, counts };
+  }));
+  return trees.filter(Boolean);
 }
 
 // The operation a conflict stopped, from the marker files git leaves in the git dir; null when none.
