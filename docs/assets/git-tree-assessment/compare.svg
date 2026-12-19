@@ -1,0 +1,49 @@
+<svg viewBox="0 0 820 410" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="13">
+<title>版本與分支比較</title>
+<style>
+svg{--fg:#1f2937;--muted:#526175;--surface:#f5f7fa;--border:#c1cad5;--accent:#155fc3;--success:#14733f;--warning:#925600;--error:#b42328;--c1:#1e64b7;--c2:#166e46;--c3:#974415;--c4:#6251b7;--c5:#8244ab;}
+@media (prefers-color-scheme: dark){svg{--fg:#e5e7eb;--muted:#a9b5c6;--surface:#222932;--border:#465260;--accent:#85b9ff;--success:#69d998;--warning:#f6bf64;--error:#ff8484;--c1:#8dc1ff;--c2:#6fdaa4;--c3:#f5b375;--c4:#b7a7ff;--c5:#d5a8fa;}}
+</style>
+<rect x="8" y="8" width="804" height="394" rx="10" fill="none" stroke="var(--border)"/>
+<text x="26" y="36" fill="var(--fg)" font-size="16" font-weight="bold">Compare</text>
+<rect x="26" y="52" width="235" height="33" rx="6" fill="var(--surface)" stroke="var(--border)"/>
+<text x="39" y="73" fill="var(--c2)">develop</text>
+<text x="241" y="73" fill="var(--muted)">⌄</text>
+<text x="278" y="75" fill="var(--accent)" font-size="21">⇄</text>
+<rect x="315" y="52" width="240" height="33" rx="6" fill="var(--surface)" stroke="var(--border)"/>
+<text x="328" y="73" fill="var(--c3)">feature/new-login</text>
+<text x="535" y="73" fill="var(--muted)">⌄</text>
+<rect x="578" y="52" width="213" height="33" rx="6" fill="none" stroke="var(--border)"/>
+<text x="590" y="73" fill="var(--fg)">Changes since merge base</text>
+<text x="774" y="73" fill="var(--muted)">⌄</text>
+<text x="26" y="112" fill="var(--fg)">8 commits</text>
+<text x="115" y="112" fill="var(--fg)">12 files changed</text>
+<text x="251" y="112" fill="var(--success)">+342</text>
+<text x="303" y="112" fill="var(--error)">−128</text>
+<rect x="667" y="94" width="124" height="27" rx="5" fill="none" stroke="var(--accent)"/>
+<text x="685" y="112" fill="var(--accent)">Ask AI Review</text>
+<path d="M8 134H812 M276 134V402" stroke="var(--border)"/>
+<text x="26" y="158" fill="var(--fg)" font-weight="bold">Changed Files</text>
+<rect x="17" y="170" width="250" height="28" rx="4" fill="var(--accent)" opacity=".13"/>
+<g font-family="monospace" font-size="12">
+<text x="27" y="188" fill="var(--warning)">M</text><text x="48" y="188" fill="var(--fg)">LoginViewModel.kt</text><text x="216" y="188" fill="var(--success)">+82</text>
+<text x="27" y="218" fill="var(--success)">A</text><text x="48" y="218" fill="var(--fg)">LoginScreen.kt</text>
+<text x="27" y="248" fill="var(--warning)">M</text><text x="48" y="248" fill="var(--fg)">AuthRepository.kt</text>
+<text x="27" y="278" fill="var(--error)">D</text><text x="48" y="278" fill="var(--fg)">LegacyLogin.kt</text>
+<text x="27" y="308" fill="var(--c4)">R</text><text x="48" y="308" fill="var(--fg)">LoginState.kt</text>
+</g>
+<text x="293" y="158" fill="var(--fg)" font-weight="bold">LoginViewModel.kt</text>
+<rect x="286" y="171" width="515" height="26" fill="var(--accent)" opacity=".09"/>
+<rect x="286" y="225" width="515" height="25" fill="var(--error)" opacity=".12"/>
+<rect x="286" y="250" width="515" height="50" fill="var(--success)" opacity=".12"/>
+<g font-family="monospace" font-size="12.5">
+<text x="299" y="188" fill="var(--muted)">@@ −42,6 +42,7 @@</text>
+<text x="299" y="215" fill="var(--fg)">  42     fun login() {</text>
+<text x="299" y="242" fill="var(--error)">− 43         repository.login()</text>
+<text x="299" y="267" fill="var(--success)">+ 43         updateLoading(true)</text>
+<text x="299" y="292" fill="var(--success)">+ 44         repository.login(user)</text>
+<text x="299" y="317" fill="var(--fg)">  45     }</text>
+</g>
+<text x="293" y="382" fill="var(--muted)">File 1 of 12</text>
+<text x="694" y="382" fill="var(--muted)">↑ ↓ Navigate</text>
+</svg>

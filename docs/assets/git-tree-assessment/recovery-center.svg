@@ -1,0 +1,37 @@
+<svg viewBox="0 0 760 304" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="13">
+<title>歷史復原中心</title>
+<style>
+svg{--fg:#1f2937;--muted:#526175;--surface:#f5f7fa;--border:#c1cad5;--accent:#155fc3;--success:#14733f;--warning:#925600;--error:#b42328;--c1:#1e64b7;--c2:#166e46;--c3:#974415;--c4:#6251b7;--c5:#8244ab;}
+@media (prefers-color-scheme: dark){svg{--fg:#e5e7eb;--muted:#a9b5c6;--surface:#222932;--border:#465260;--accent:#85b9ff;--success:#69d998;--warning:#f6bf64;--error:#ff8484;--c1:#8dc1ff;--c2:#6fdaa4;--c3:#f5b375;--c4:#b7a7ff;--c5:#d5a8fa;}}
+</style>
+<rect x="8" y="8" width="744" height="288" rx="10" fill="none" stroke="var(--border)"/>
+<text x="26" y="37" font-size="16" font-weight="bold" fill="var(--fg)">Recovery Center</text>
+<text x="26" y="62" fill="var(--muted)">HEAD history · Select a previous state to inspect or recover</text>
+<path d="M25 78H735" stroke="var(--border)"/>
+<path d="M39 99V229" stroke="var(--border)" stroke-width="2"/>
+<circle cx="39" cy="103" r="5" fill="var(--success)"/>
+<circle cx="39" cy="145" r="5" fill="var(--warning)"/>
+<circle cx="39" cy="187" r="5" fill="var(--c4)"/>
+<circle cx="39" cy="229" r="5" fill="var(--c4)"/>
+<g font-family="monospace" font-size="12">
+<text x="55" y="107" fill="var(--muted)">HEAD@{0}</text>
+<text x="55" y="149" fill="var(--muted)">HEAD@{1}</text>
+<text x="55" y="191" fill="var(--muted)">HEAD@{2}</text>
+<text x="55" y="233" fill="var(--muted)">HEAD@{3}</text>
+</g>
+<rect x="22" y="125" width="713" height="39" rx="5" fill="var(--accent)" opacity=".1"/>
+<text x="154" y="107" fill="var(--fg)">Reset: moving to develop</text>
+<text x="154" y="149" fill="var(--fg)">Commit: implement payment flow</text>
+<text x="154" y="191" fill="var(--fg)">Commit: add payment validation</text>
+<text x="154" y="233" fill="var(--fg)">Checkout: develop → feature/payment</text>
+<g fill="var(--muted)" font-size="12">
+<text x="502" y="107">a2871fc</text><text x="631" y="107">1 min ago</text>
+<text x="502" y="149">cd293b1</text><text x="631" y="149">5 min ago</text>
+<text x="502" y="191">bc04320</text><text x="631" y="191">23 min ago</text>
+<text x="502" y="233">b0421ef</text><text x="631" y="233">1 hour ago</text>
+</g>
+<rect x="405" y="251" width="110" height="30" rx="5" fill="none" stroke="var(--border)"/>
+<text x="425" y="271" fill="var(--fg)">View Diff</text>
+<rect x="527" y="251" width="206" height="30" rx="5" fill="none" stroke="var(--success)"/>
+<text x="544" y="271" fill="var(--success)">Recover as New Branch</text>
+</svg>

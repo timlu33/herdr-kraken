@@ -1,0 +1,44 @@
+<svg viewBox="0 0 760 357" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="13">
+<title>AI 拆分提交計畫</title>
+<style>
+svg{--fg:#1f2937;--muted:#526175;--surface:#f5f7fa;--border:#c1cad5;--accent:#155fc3;--success:#14733f;--warning:#925600;--error:#b42328;--c1:#1e64b7;--c2:#166e46;--c3:#974415;--c4:#6251b7;--c5:#8244ab;}
+@media (prefers-color-scheme: dark){svg{--fg:#e5e7eb;--muted:#a9b5c6;--surface:#222932;--border:#465260;--accent:#85b9ff;--success:#69d998;--warning:#f6bf64;--error:#ff8484;--c1:#8dc1ff;--c2:#6fdaa4;--c3:#f5b375;--c4:#b7a7ff;--c5:#d5a8fa;}}
+</style>
+<rect x="8" y="8" width="744" height="341" rx="10" fill="none" stroke="var(--border)"/>
+<text x="25" y="36" fill="var(--fg)" font-size="16" font-weight="bold">AI Commit Planner</text>
+<text x="25" y="60" fill="var(--muted)">14 changed files · Suggested 3 commits</text>
+<g stroke="var(--border)" fill="none">
+<rect x="25" y="75" width="710" height="64" rx="6"/>
+<rect x="25" y="149" width="710" height="64" rx="6"/>
+<rect x="25" y="223" width="710" height="64" rx="6"/>
+</g>
+<g fill="var(--accent)" font-weight="bold">
+<text x="40" y="100">01</text><text x="40" y="174">02</text><text x="40" y="248">03</text>
+</g>
+<g fill="var(--fg)" font-weight="bold">
+<text x="74" y="100">feat(auth): implement biometric login</text>
+<text x="74" y="174">refactor(auth): simplify login state handling</text>
+<text x="74" y="248">test(auth): cover biometric login scenarios</text>
+</g>
+<g fill="var(--muted)" font-size="12">
+<text x="74" y="122">6 files · 12 hunks</text>
+<text x="74" y="196">5 files · 8 hunks</text>
+<text x="74" y="270">3 files · 6 hunks</text>
+</g>
+<g fill="var(--success)">
+<text x="464" y="122">+243</text><text x="464" y="196">+83</text><text x="464" y="270">+165</text>
+</g>
+<g fill="var(--error)">
+<text x="519" y="122">−19</text><text x="519" y="196">−124</text><text x="519" y="270">−3</text>
+</g>
+<g fill="var(--accent)">
+<text x="623" y="110">Review Diff</text>
+<text x="623" y="184">Review Diff</text>
+<text x="623" y="258">Review Diff</text>
+</g>
+<text x="25" y="324" fill="var(--muted)" font-size="11.5">No changes applied yet</text>
+<rect x="463" y="301" width="103" height="31" rx="5" fill="none" stroke="var(--border)"/>
+<text x="489" y="321" fill="var(--fg)">Cancel</text>
+<rect x="577" y="301" width="158" height="31" rx="5" fill="none" stroke="var(--accent)"/>
+<text x="595" y="321" fill="var(--accent)">Stage first group</text>
+</svg>

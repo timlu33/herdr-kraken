@@ -1,0 +1,41 @@
+<svg viewBox="0 0 680 390" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="13">
+<title>分支管理</title>
+<style>
+svg{--fg:#1f2937;--muted:#526175;--surface:#f5f7fa;--border:#c1cad5;--accent:#155fc3;--success:#14733f;--warning:#925600;--error:#b42328;--c1:#1e64b7;--c2:#166e46;--c3:#974415;--c4:#6251b7;--c5:#8244ab;}
+@media (prefers-color-scheme: dark){svg{--fg:#e5e7eb;--muted:#a9b5c6;--surface:#222932;--border:#465260;--accent:#85b9ff;--success:#69d998;--warning:#f6bf64;--error:#ff8484;--c1:#8dc1ff;--c2:#6fdaa4;--c3:#f5b375;--c4:#b7a7ff;--c5:#d5a8fa;}}
+</style>
+<rect x="8" y="8" width="664" height="374" rx="10" fill="none" stroke="var(--border)"/>
+<text x="25" y="36" fill="var(--fg)" font-size="16" font-weight="bold">Branches</text>
+<rect x="527" y="17" width="128" height="28" rx="5" stroke="var(--accent)" fill="none"/>
+<text x="542" y="36" fill="var(--accent)">+ New Branch</text>
+<rect x="24" y="55" width="631" height="32" rx="6" stroke="var(--border)" fill="var(--surface)"/>
+<text x="38" y="76" fill="var(--muted)">Search branches...</text>
+<text x="25" y="111" fill="var(--muted)" font-size="11" font-weight="bold">PINNED</text>
+<text x="42" y="136" fill="var(--c2)">★ develop</text>
+<text x="437" y="136" fill="var(--muted)">Up to date</text>
+<text x="575" y="136" fill="var(--muted)">2h ago</text>
+<text x="42" y="162" fill="var(--c2)">★ master</text>
+<text x="437" y="162" fill="var(--muted)">Up to date</text>
+<text x="575" y="162" fill="var(--muted)">1d ago</text>
+<path d="M25 178H655" stroke="var(--border)"/>
+<text x="25" y="199" fill="var(--muted)" font-size="11" font-weight="bold">LOCAL BRANCHES</text>
+<rect x="25" y="209" width="630" height="29" rx="5" fill="var(--accent)" opacity=".12"/>
+<text x="41" y="228" fill="var(--success)" font-weight="bold">● feature/new-login</text>
+<text x="304" y="228" fill="var(--accent)">Current</text>
+<text x="438" y="228" fill="var(--success)">↑ 3</text>
+<text x="478" y="228" fill="var(--warning)">↓ 1</text>
+<text x="575" y="228" fill="var(--muted)">now</text>
+<text x="42" y="259" fill="var(--fg)">feature/payment</text>
+<text x="304" y="259" fill="var(--c5)">Worktree</text>
+<text x="438" y="259" fill="var(--success)">↑ 2</text>
+<text x="575" y="259" fill="var(--muted)">3h ago</text>
+<text x="42" y="289" fill="var(--fg)">fix/old-crash</text>
+<text x="304" y="289" fill="var(--muted)">Merged</text>
+<text x="575" y="289" fill="var(--muted)">12d ago</text>
+<text x="42" y="319" fill="var(--fg)">feature/legacy-api</text>
+<text x="304" y="319" fill="var(--warning)">Upstream gone</text>
+<text x="575" y="319" fill="var(--muted)">30d ago</text>
+<path d="M25 335H655" stroke="var(--border)"/>
+<text x="25" y="362" fill="var(--muted)" font-size="11" font-weight="bold">▸ REMOTES / ORIGIN</text>
+<text x="585" y="362" fill="var(--muted)">86 refs</text>
+</svg>

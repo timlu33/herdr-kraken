@@ -1,0 +1,46 @@
+<svg viewBox="0 0 850 315" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="13">
+<title>左右並排差異</title>
+<style>
+svg{--fg:#1f2937;--muted:#526175;--surface:#f5f7fa;--border:#c1cad5;--accent:#155fc3;--success:#14733f;--warning:#925600;--error:#b42328;--c1:#1e64b7;--c2:#166e46;--c3:#974415;--c4:#6251b7;--c5:#8244ab;}
+@media (prefers-color-scheme: dark){svg{--fg:#e5e7eb;--muted:#a9b5c6;--surface:#222932;--border:#465260;--accent:#85b9ff;--success:#69d998;--warning:#f6bf64;--error:#ff8484;--c1:#8dc1ff;--c2:#6fdaa4;--c3:#f5b375;--c4:#b7a7ff;--c5:#d5a8fa;}}
+</style>
+<rect x="8" y="8" width="834" height="299" rx="9" fill="none" stroke="var(--border)"/>
+<text x="24" y="35" font-size="15" font-weight="bold" fill="var(--fg)">LoginViewModel.kt</text>
+<text x="432" y="35" fill="var(--muted)">Ignore whitespace</text>
+<rect x="581" y="17" width="95" height="27" rx="5" fill="none" stroke="var(--border)"/>
+<text x="605" y="35" fill="var(--muted)">Unified</text>
+<rect x="681" y="17" width="142" height="27" rx="5" fill="var(--accent)" fill-opacity=".12" stroke="var(--accent)"/>
+<text x="705" y="35" fill="var(--accent)">Side by side</text>
+<path d="M8 55H842 M425 55V307 M8 89H842" stroke="var(--border)"/>
+<text x="24" y="77" fill="var(--muted)">Before · 82d4fc1</text>
+<text x="444" y="77" fill="var(--muted)">After · a21cf38</text>
+<rect x="9" y="148" width="415" height="51" fill="var(--error)" opacity=".13"/>
+<rect x="426" y="148" width="415" height="77" fill="var(--success)" opacity=".13"/>
+<rect x="169" y="149" width="69" height="23" fill="var(--error)" opacity=".23"/>
+<rect x="586" y="149" width="102" height="23" fill="var(--success)" opacity=".23"/>
+<g font-family="monospace" font-size="12">
+<g fill="var(--muted)">
+<text x="22" y="116">41</text><text x="22" y="141">42</text><text x="22" y="166">43</text><text x="22" y="191">44</text><text x="22" y="242">45</text><text x="22" y="267">46</text>
+<text x="440" y="116">41</text><text x="440" y="141">42</text><text x="440" y="166">43</text><text x="440" y="191">44</text><text x="440" y="216">45</text><text x="440" y="242">46</text><text x="440" y="267">47</text>
+</g>
+<g fill="var(--fg)">
+<text x="52" y="116">fun login() {</text>
+<text x="52" y="141">    viewModelScope.launch {</text>
+<text x="52" y="242">    }</text>
+<text x="52" y="267">}</text>
+<text x="469" y="116">fun login() {</text>
+<text x="469" y="141">    viewModelScope.launch {</text>
+<text x="469" y="242">    }</text>
+<text x="469" y="267">}</text>
+</g>
+<g fill="var(--error)">
+<text x="52" y="166">        val r = login()</text>
+<text x="52" y="191">        show(r)</text>
+</g>
+<g fill="var(--success)">
+<text x="469" y="166">        val r = login(user)</text>
+<text x="469" y="191">        updateState(r)</text>
+<text x="469" y="216">        trackLogin()</text>
+</g>
+</g>
+</svg>

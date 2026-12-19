@@ -1,0 +1,45 @@
+<svg viewBox="0 0 780 310" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="13">
+<title>單一檔案歷史</title>
+<style>
+svg{--fg:#1f2937;--muted:#526175;--surface:#f5f7fa;--border:#c1cad5;--accent:#155fc3;--success:#14733f;--warning:#925600;--error:#b42328;--c1:#1e64b7;--c2:#166e46;--c3:#974415;--c4:#6251b7;--c5:#8244ab;}
+@media (prefers-color-scheme: dark){svg{--fg:#e5e7eb;--muted:#a9b5c6;--surface:#222932;--border:#465260;--accent:#85b9ff;--success:#69d998;--warning:#f6bf64;--error:#ff8484;--c1:#8dc1ff;--c2:#6fdaa4;--c3:#f5b375;--c4:#b7a7ff;--c5:#d5a8fa;}}
+</style>
+<rect x="8" y="8" width="764" height="294" rx="9" fill="none" stroke="var(--border)"/>
+<text x="25" y="35" font-weight="bold" fill="var(--fg)" font-size="15">File History</text>
+<text x="130" y="35" fill="var(--muted)">app/src/main/java/</text>
+<text x="250" y="35" fill="var(--fg)">LoginViewModel.kt</text>
+<text x="644" y="35" fill="var(--accent)">Follow renames</text>
+<path d="M8 50H772 M342 50V302" stroke="var(--border)"/>
+<rect x="16" y="59" width="318" height="50" rx="5" fill="var(--accent)" opacity=".12"/>
+<path d="M33 78V257" stroke="var(--c1)" stroke-width="2"/>
+<g fill="var(--c1)">
+<circle cx="33" cy="78" r="5"/><circle cx="33" cy="137" r="5"/><circle cx="33" cy="196" r="5"/><circle cx="33" cy="255" r="5"/>
+</g>
+<g fill="var(--fg)">
+<text x="49" y="79">fix: handle login timeout</text>
+<text x="49" y="138">feat: add biometric login</text>
+<text x="49" y="197">refactor: simplify auth state</text>
+<text x="49" y="256">feat: initial login flow</text>
+</g>
+<g fill="var(--muted)" font-size="11.5">
+<text x="49" y="98">a93ce21 · Tim · 2 hours ago</text>
+<text x="49" y="157">f24b1c9 · Alex · 3 days ago</text>
+<text x="49" y="216">02c291e · Tim · 1 week ago</text>
+<text x="49" y="275">14af381 · Mia · 2 months ago</text>
+</g>
+<text x="358" y="79" fill="var(--accent)" font-weight="bold">Diff</text>
+<text x="411" y="79" fill="var(--muted)">Full File</text>
+<text x="490" y="79" fill="var(--muted)">Blame</text>
+<path d="M358 87H389" stroke="var(--accent)" stroke-width="2"/>
+<rect x="353" y="133" width="408" height="26" fill="var(--error)" opacity=".12"/>
+<rect x="353" y="159" width="408" height="52" fill="var(--success)" opacity=".12"/>
+<g font-family="monospace" font-size="12">
+<text x="363" y="122" fill="var(--fg)">  72   try {</text>
+<text x="363" y="150" fill="var(--error)">− 73       login()</text>
+<text x="363" y="176" fill="var(--success)">+ 73       withTimeout(30_000) {</text>
+<text x="363" y="202" fill="var(--success)">+ 74           login() }</text>
+<text x="363" y="228" fill="var(--fg)">  75   }</text>
+</g>
+<rect x="609" y="258" width="141" height="29" rx="5" fill="none" stroke="var(--border)"/>
+<text x="622" y="277" fill="var(--fg)">Restore version…</text>
+</svg>
