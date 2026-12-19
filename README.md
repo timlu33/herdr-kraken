@@ -105,6 +105,8 @@ In the menu, ↑/↓ move, Enter runs, Esc closes. Actions that lose data or aff
 
 ### Committing from the staging popup
 
+After opening a file in **Uncommitted changes**, press Esc to close the diff and return focus to the file list. Press Esc again to close the popup.
+
 Enter a summary and optional body in **Commit message**, then choose **Commit staged**. Only the current index is committed: unstaged and untracked changes stay untouched. Blank messages, no staged changes and unresolved conflicts disable committing. Git hook failures keep the draft and show the error; successful commits clear it. This does not push.
 
 **Ask AI for commit message** sends a draft-only request to the main pane's AI captured when the popup opens. The popup stays open with a loading indicator; the returned summary and body fill **Commit message** for review before you press **Commit staged**. The AI reads staged changes and follows the repository's message style, without staging, committing or pushing. No staged changes or no running target disables the button. **Cancel** uses herdr-core's agent-aware interrupt (Esc for agents reporting status) and waits for confirmation that the task stopped. If it is still working or the interruption fails, the popup shows the error and allows Cancel to retry. The original draft is preserved and late results are ignored. The context menu's **Ask AI to commit** still performs the existing commit workflow.

@@ -195,6 +195,14 @@ export function renderWorkFiles(v, _cx) {
   const staged = v.files.filter(f => !f.untracked && !f.conflict && f.index !== " ");
   const inside = pos => Boolean(v.size && pos && pos.x >= 0 && pos.y >= 0 && pos.x <= v.size.width && pos.y <= v.size.height);
   const diff = shared("git-tree.diffOpen");
+  const diffOpen = diff?.root === p.root && (diff.on ?? null) === (p.on ?? null);
+  if (v.diffOpen && !diff) {
+    // GPUI forbids focus changes during render and layout.
+    _cx.timer.after(0, () => {
+      if (!v.closed && !shared("git-tree.diffOpen")) v.handle.focus();
+    });
+  }
+  v.diffOpen = diffOpen;
   return v_flex().id("git-tree-work").size_full().min_h(0).bg(t.background).text_color(t.foreground).text_size(12)
     .on_size_change((s) => { v.size = s; })
     // A press that began inside (dragging, selecting) never dismisses on release.
@@ -205,7 +213,7 @@ export function renderWorkFiles(v, _cx) {
     .on_window_mouse_up("left", (e) => {
       const startedInside = v.dragFrom; v.dragFrom = null;
       if (startedInside || inside(e.local_position) || v.busy) return;
-      if (diff?.root === p.root && (diff.on ?? null) === (p.on ?? null)) return;
+      if (diffOpen) return;
       closeOverlay(p.overlay);
     })
     .track_focus(v.handle)
