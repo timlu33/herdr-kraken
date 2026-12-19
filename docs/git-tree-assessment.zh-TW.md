@@ -166,7 +166,7 @@
 | 13 | Stash Manager | 9 | 中 | P1 |
 | 14 | 多選 Commit 操作 | 9 | 中高 | P1 |
 | 15 | Amend Staged Changes | 9 | 低至中 | P1 |
-| 16 | PR / MR 狀態整合 | 9 | 中高 | P1 |
+| 16 | [GitLab MR / GitHub PR：分支右鍵與狀態整合](#16-git-provider-integration) | 9 | 中至中高 | P0（右鍵）／P1（狀態） |
 | 17 | Commit 操作預覽 | 9 | 中高 | P1 |
 | 18 | Interactive Rebase 進階功能 | 8.5 | 中 | P2 |
 | 19 | Branch Cleanup | 8.5 | 中 | P2 |
@@ -180,6 +180,8 @@
 ---
 
 # 四、P0：我認為最值得立即開發的功能
+
+除了以下六項，另將 [Git Provider 整合的第一階段](#16-git-provider-integration)列為 P0：從分支右鍵直接開啟對應的 GitLab MR 或 GitHub PR，不必等到 AI 工作流程完成。
 
 ## 01. Compare Commits / Branches
 
@@ -728,35 +730,62 @@ git commit --amend --only -m <message>
 
 ---
 
-## 16. PR / MR 整合
+## 16. Git Provider Integration
 
-目前 Git Tree 可以委託 AI 建立 PR/MR，但無法直接知道目前狀態。
+**決策：優先使用 `glab` 和 `gh`，第一版不提供 PAT 輸入欄位，也不需要新增帳號設定頁。** 公司專案使用 GitLab、個人專案使用 GitHub 時，切換 Repo 就能沿用對應主機的 CLI 登入狀態，不必在 Git Tree 再登入一次。
 
-建議在 Branch Label 附近提供可選的狀態標記：
+第 1 階段已將「查看既有 MR / PR」與委託 AI 建立請求分開。即使沒有執行中的 AI Agent，也能從分支右鍵直接開啟瀏覽器。查看不會切換分支、Push 或建立請求。第 2 至 4 階段仍是提案。
 
-- MR / PR 編號。
-- Draft。
-- Open。
-- Approved。
-- Merged。
-- Changes Requested。
-- Pipeline Running。
-- Pipeline Failed。
-- Pipeline Passed。
+### 第 1 階段（P0，已實作）：分支右鍵與 CLI 認證
 
-右鍵提供：
+使用者若已登入，可直接使用。尚未登入時，在 Repo 所在機器的 Terminal 執行對應指令即可：
 
-- Open in Browser。
-- Copy MR URL。
-- View Pipeline。
-- View Review Comments。
-- Checkout MR Branch。
-- Compare with Target Branch。
-- Ask AI to Address Comments。
+| 使用情境 | 登入範例 | 分支右鍵主要操作 |
+|---|---|---|
+| 公司自架 GitLab | `glab auth login --hostname gitlab.company.com` | `View MR on GitLab`、`Copy MR URL` |
+| GitLab.com | `glab auth login --hostname gitlab.com` | `View MR on GitLab`、`Copy MR URL` |
+| 個人 GitHub | `gh auth login --hostname github.com` | `View PR on GitHub`、`Copy PR URL` |
 
-對同時使用 GitLab、GitHub 的環境來說很實用。
+**如何找到正確的 MR / PR**
 
-技術上建議把 GitHub 與 GitLab 做成獨立 Provider，透過現有的 `gh`、`glab` CLI 取得資料，沒有安裝或沒有登入時不影響基本 Git 功能。
+1. 遠端分支使用被點選的 Remote；本地分支優先使用其 Upstream 指向的 Remote 和遠端分支名稱。若無 Upstream 且有多個可能的 Remote，讓使用者選擇，不直接假設是 `origin`。
+2. 解析 SSH、HTTPS Remote URL，保留完整專案路徑（包含 GitLab 子群組）。辨識自架 GitLab 時比對 CLI 已設定的主機，不能只看網域是否包含 `gitlab`。無法判斷時可指定不含憑證的 Host 與 Provider 對應。
+3. 開啟分支右鍵選單時才查詢；若有多個可能的分支或 Remote，先由使用者選擇。批次取得專案與上游專案開啟中的請求，依來源專案識別碼及來源分支比對，排除其他 Fork 的同名分支。
+4. 在 Herdr 遠端工作時，於 Repo 所在機器執行 CLI；只將結果中的網頁連結交給本機瀏覽器開啟，或複製到本機剪貼簿。
+5. 同一機器、工作目錄、Remote、Provider、主機及專案的分支共用 **1 小時**記憶體快取，包含空結果。並行查詢共用同一次載入；到期後下次開選單才重查，不做背景輪詢。查詢失敗不快取；偵測到登入失效時清除該機器上相同 Provider 與主機的快取。
+6. Push 成功、遠端追蹤分支變動、委託 AI 建立請求及 Agent 結束工作時，清除相關快取。若從網頁異動請求或切換 CLI 帳號，按 Git Tree 的 **↻** 清除目前 Repo 快取，再開分支選單即可重查。
+
+| 查詢結果 | 操作行為 |
+|---|---|
+| 一筆開啟中的 MR / PR（含 Draft） | 直接開啟或複製該筆連結。 |
+| 多筆開啟中的 MR / PR | 列出編號、標題、目標分支及 Draft 狀態，讓使用者選擇。 |
+| 已關閉、已合併、未推送或查無開啟中的請求 | 隱藏 `View` 和 `Copy` 請求選項，保留分支、Commit 和 Repo 網頁連結。 |
+| CLI 未安裝、未登入或認證過期 | 顯示對應機器、主機與可複製的安裝或登入指令。 |
+| 權限不足、網路或 API 錯誤 | 顯示可重試的錯誤，與「查無紀錄」分開；基本 Git 功能照常使用。 |
+
+同時提供 `Open Branch in Browser`、`Open Commit in Browser` 和 `Open Repository in Browser`。能從已辨識的 Remote 直接組出網頁連結時，不強制安裝 CLI。保留既有的 `Ask AI to create…` 選項，與唯讀操作分開。
+
+### 第 2 階段（P1）：在 Graph 顯示狀態
+
+- 在分支標籤旁選擇性顯示 GitLab `!123` 或 GitHub `#123`。點擊開啟網頁，Hover 預覽標題、作者與目標分支。
+- 詳細資訊視窗顯示 Draft、Open、Merged、Closed、Approved、Changes Requested 等適用狀態，以及 Pipeline / Actions 的執行中、成功或失敗狀態。提供 `View Pipeline` 和 `Compare with Target Branch`。
+- 沿用右鍵選單的一小時快取，增加帳號隔離。Graph 與選單共用結果，不將網路請求放進每兩秒的 Git 輪詢，也不逐一查詢各分支。
+
+### 第 3 階段（P1）：建立、檢視與審查
+
+- 不依賴 AI，讓使用者選擇目標分支、確認內容後，透過 CLI 建立 MR / PR。
+- 查看 Review Comments，並提供 Checkout MR / PR 分支的操作。
+- 可選擇 `Ask AI to Review` 或 `Ask AI to Address Comments`。查看與修改分開，不因開啟 MR / PR 自動修改檔案。
+
+### 第 4 階段（P3，選配）：重新評估認證方式
+
+只有當 CLI 無法滿足具體使用情境時，才評估直接輸入 Personal Access Token（PAT）或支援其他 Provider。若 CLI 足夠，可略過此階段。
+
+目前規劃由 CLI 負責認證與憑證儲存，實際儲存方式取決於 CLI 和系統設定。Git Tree 不讀取、保存或轉交 Token 給 AI，不將憑證寫入設定檔、`localStorage` 或日誌。若未來新增 PAT，必須先確認安全的輸入與系統憑證儲存機制，不以明文檔案替代。
+
+### 實作邊界
+
+`main.js` 和 `menu.js` 只處理顯示與互動。由 `providers/` 統一提供認證狀態、查找 MR / PR、取得網頁連結與查詢 CI 狀態的介面。優先使用 `glab`、`gh` 的結構化輸出；高階指令不足時，用 `glab api` 或 `gh api` 沿用既有登入狀態，不必取出 PAT。兩個 Provider 都回傳一致的編號、標題、網址、來源專案、來源與目標分支及狀態，讓 UI 不必解析各平台的原始回應。
 
 ---
 
@@ -1241,6 +1270,13 @@ git-tree/
 │   ├── compare.js
 │   └── reflog.js
 │
+├── providers/
+│   ├── index.js        # 選擇 Provider、提供共用操作
+│   ├── remote.js       # 解析主機、專案路徑與追蹤分支
+│   ├── gitlab.js       # glab / glab api
+│   ├── github.js       # gh / gh api
+│   └── cache.js        # MR / PR 查詢快取（第 1 階段）
+│
 ├── graph/
 │   ├── layout.js
 │   ├── render.js
@@ -1336,6 +1372,8 @@ git-tree/
 - [ ] AI 草稿與 Staged Snapshot 一致性。
 - [ ] Force Push 預覽版本綁定。
 - [ ] Conflict File 的 Stage 保護。
+- [x] [Git Provider：CLI 認證與分支右鍵](#16-git-provider-integration)（P0），支援自架 GitLab、GitLab.com、GitHub.com 與 Herdr 遠端機器。
+- [x] 從分支查看 MR / PR、複製連結，並開啟分支、Commit 或 Repo 網頁。
 
 ## Phase 2 — 建立完整的歷史分析能力
 
@@ -1347,6 +1385,7 @@ git-tree/
 - [ ] Advanced Search。
 - [ ] Branch Manager。
 - [ ] Reflog / Recovery Center。
+- [ ] Graph 顯示 MR / PR 編號、審核與 CI 狀態，支援詳細資訊、快取與背景更新。
 
 ## Phase 3 — 提升 Diff 與大型專案體驗
 
@@ -1368,6 +1407,7 @@ git-tree/
 - [ ] Interactive Rebase Fixup / Edit。
 - [ ] Conflict Resolver。
 - [ ] Git Operation History。
+- [ ] 透過 CLI 直接建立 MR / PR、查看 Review Comments 及 Checkout 對應分支。
 
 ## Phase 5 — 建立 AI-native Git 工作流程
 
@@ -1377,8 +1417,9 @@ git-tree/
 - [ ] AI Commit Split。
 - [ ] AI Conflict Resolution。
 - [ ] AI Release Notes。
-- [ ] GitHub PR / GitLab MR 整合。
-- [ ] CI / Pipeline 狀態。
+- [ ] AI 協助審查 MR / PR 與處理 Review Comments。
+
+**選配（P3）**：只在確認 CLI 無法滿足需求時，才評估 PAT 認證及其他 Provider，不列為前述階段的必要條件。
 
 ---
 

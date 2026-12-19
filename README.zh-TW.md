@@ -103,6 +103,16 @@ Stash：Apply、Pop、Copy stash SHA、Drop。
 
 選單裡可以用 ↑/↓ 移動、Enter 執行、Esc 關閉。會丟失資料或影響別人的動作（hard reset、discard 變更、detached checkout、刪除遠端分支或 tag、drop stash）要點兩次才會執行。
 
+### 從分支查看 GitLab MR / GitHub PR
+
+右鍵分支標籤查看開啟中的請求；若有多個可能的分支或遠端，先點 **Choose branch / remote…** 選擇。只有確認有開啟中的請求（含 Draft），才顯示 **View MR on GitLab**／**View PR on GitHub** 和 **Copy MR URL**／**Copy PR URL**。不顯示已關閉或合併的紀錄。多筆時可依目標分支選擇。分支、commit 與 repo 網頁連結不需要登入 CLI。
+
+首次查詢會取得專案開啟中的請求。同一個 remote 的分支共用 **1 小時**的記憶體快取，查無結果也會快取，不在背景輪詢。Push 成功或遠端追蹤分支有變動時，會清除相關快取。若剛在網頁新增、關閉或合併請求，或切換了 CLI 帳號，按 Git Tree 的 **↻** 再開分支選單即可立即重查。查詢失敗不快取。
+
+- GitLab 使用 `glab auth login --hostname gitlab.com`（自架時換成自己的主機），GitHub 使用 `gh auth login --hostname github.com`。沿用 CLI 的登入狀態，Git Tree 不要求輸入或保存 PAT。缺少 CLI 或需要登入時，選單會提供安裝或登入指引。
+- 遠端分支使用該 remote；本地分支使用 upstream 的 remote 與分支名。沒有 upstream 且有多個可用 remote 時由你選擇。支援 HTTPS、SSH 與 GitLab 子群組。自架主機若無法自動辨識，可執行 `git config --local gitTree.code.example.com.provider gitlab`（替換主機名；也可指定 `github`），再按 ↻。
+- 使用 Herdr 遠端機器時，請在 repo 所在機器安裝並登入 CLI。查詢在該機器執行；網頁與剪貼簿在本機開啟與使用。
+
 ### 從 staging popup 提交
 
 從 **Uncommitted changes** 開啟檔案後，按 Esc 關閉 diff，焦點會回到檔案清單。再按一次 Esc 即可關閉清單視窗。
@@ -228,6 +238,7 @@ Git Tree 會放在 Herdr 預設 layout 右側的面板裡，tab bar 右上角、
 |---|---|
 | `main.js` | 主 view：讀取 repo、排 lane、畫圖、搜尋、鍵盤、拖曳、Fetch/Pull/Push、衝突提示 |
 | `menu.js` | 右鍵選單與拖曳後的選單；以同一個 mod 的 popup 開啟（`props.menu`） |
+| `provider-menu.js`、`providers/` | 遠端與分支判斷、CLI 查詢、MR / PR 選單與瀏覽器連結 |
 | `diff.js` | 單一檔案的 diff 視窗；以同一個 mod 的 window 開啟（`props.diff`） |
 | `work.js`／`work-git.js` | Worktree staging popup 與單檔 Git 操作 |
 | `partial.js` | 單行／hunk patch 與安全套用 Git 操作 |

@@ -103,6 +103,16 @@ Uncommitted changes: Ask *agent* to commit, Stash all changes (`git stash push -
 
 In the menu, ↑/↓ move, Enter runs, Esc closes. Actions that lose data or affect others (hard reset, discarding changes, detached checkout, deleting remote branches or tags, dropping a stash) need two clicks.
 
+### View a GitLab MR or GitHub PR from a branch
+
+Right-click a branch label to check for open requests. If the branch or remote is ambiguous, use **Choose branch / remote…** first. **View MR on GitLab** / **View PR on GitHub** and **Copy MR URL** / **Copy PR URL** appear only for confirmed open requests, including drafts. Closed and merged requests are excluded. Choose by target branch when several match. Branch, commit and repository web links work without CLI login.
+
+The first lookup fetches open requests for the project. Branches on the same remote share the result in memory for **one hour**, even when there are no matches. There is no background polling. Pushes and changes to remote-tracking branches invalidate cached results. If you opened, closed or merged a request on the web or switched CLI accounts, click **↻** in Git Tree and reopen the branch menu to check immediately. Failed lookups are not cached.
+
+- Sign in with `glab auth login --hostname gitlab.com` (substitute your self-managed host) or `gh auth login --hostname github.com`. Git Tree uses the CLI session and never asks for or stores a PAT. The menu offers installation or login help when needed.
+- Remote branches use their own remote. Local branches use their upstream remote and branch name. Without an upstream, choose among available remotes. HTTPS, SSH and GitLab subgroups are supported. If a custom host is not recognized, run `git config --local gitTree.code.example.com.provider gitlab` (replace the hostname; `github` also works), then refresh with ↻.
+- For a remote Herdr machine, install and sign in to the CLI on the machine hosting the repo. Lookups run there; browser and clipboard actions stay local.
+
 ### Committing from the staging popup
 
 After opening a file in **Uncommitted changes**, press Esc to close the diff and return focus to the file list. Press Esc again to close the popup.
@@ -228,6 +238,7 @@ Git Tree then sits in the right-hand panel of Herdr's default layout, with a **G
 |---|---|
 | `main.js` | Main view: reads the repo, lays out lanes, draws the graph, search, keyboard, dragging, Fetch/Pull/Push, conflict bar |
 | `menu.js` | Context menu and drop menu; opened as a popup of the same mod (`props.menu`) |
+| `provider-menu.js`, `providers/` | Remote and branch resolution, CLI lookups, MR / PR menu and browser links |
 | `diff.js` | Single-file diff window; opened as a window of the same mod (`props.diff`) |
 | `work.js` / `work-git.js` | Worktree staging popup and per-file Git operations |
 | `partial.js` | Single-line/hunk patches and guarded Git apply |

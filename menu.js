@@ -8,6 +8,8 @@ import { props, closeOverlay, openOverlay, exec, notify, theme, setShared, run, 
 import { openRebase } from "./rebase.js";
 import { DEL } from "./diff.js";
 import { commitPrompt, requestCommit, sendAgentPrompt } from "./ai-commit.js";
+import { providerItems, chooseProvider, checkBranch, trackCreation } from "./provider-menu.js";
+import { invalidateRequests } from "./providers/cache.js";
 
 // `git switch` refused because another worktree has the branch checked out: show the tab whose
 // pane is in that worktree instead. True when one was found and shown.
@@ -84,11 +86,12 @@ function items(p) {
     // Show only one branch's history (git log <branch>), or every branch again.
     for (const b of p.filterable ?? []) if (b !== p.only) list.push({ label: `Show only ${b}`, op: "filter", filter: b });
     if (p.only) list.push({ label: "Show all branches", op: "filter", filter: null });
+    list.push(...providerItems(p.targets));
     // Hands a branch to an agent working in this repo: it finds the main branch itself and targets it.
     (p.requests ?? []).forEach((b, n) => {
       const kind = b.host === "github" ? "pull request" : "merge request";
       list.push({ label: `Ask ${p.agent.name} to create a ${kind}${p.requests.length > 1 ? ` for ${b.name}` : ""}`, op: "ai",
-        separator: n === 0, ask: requestPrompt(p.root, b), sent: `It opens a ${kind} for ${b.name} on ${b.remote}.` });
+        separator: n === 0, remote: b.remote, ask: requestPrompt(p.root, b), sent: `It opens a ${kind} for ${b.name} on ${b.remote}.` });
     });
     if (!p.head) list.push({ label: "Cherry pick commit", op: "cherry-pick", done: `Cherry-picked ${p.short}`, body: p.subject, separator: true,
       steps: [["cherry-pick", ...mainline, p.hash]] });
@@ -148,12 +151,13 @@ function items(p) {
 
 function open(p) {
   const list = items(p), seps = list.filter(it => it.separator).length;
-  if (list.length) openOverlay({ mod: "git-tree", kind: "popup", width: 340, height: Math.min(MENU_MAX, 34 + list.length * 31 + seps * 9), props: p });
+  const extra = p.targets?.length === 1 && p.targets[0].branch ? 2 : 0;
+  if (list.length) openOverlay({ mod: "git-tree", kind: "popup", width: 340, height: Math.min(MENU_MAX, 34 + (list.length + extra) * 31 + seps * 9), props: p });
 }
 
 /** The right-click menu for a commit row. */
-export function openCommitMenu(root, on, r, { branch, deletable, filterable, only, remotes, tags, remote, rebase, agent, requests }) {
-  open({ menu: "commit", root, on, branch, deletable, filterable, only, remotes, tags, remote, rebase, agent, requests,
+export function openCommitMenu(root, on, r, options) {
+  open({ menu: "commit", root, on, ...options,
     hash: r.hash, short: r.short, subject: r.subject, head: r.head, merge: r.parents.length > 1 });
 }
 
@@ -176,17 +180,25 @@ export function initMenu(v, cx) {
   v.at = 0; v.busy = null; v.confirming = -1; v.scroll = ScrollHandle.new();
   v.handle = cx.focus_handle();
   v.handle.focus();
+  const p = props();
+  v.list = items(p);
+  if (p.targets?.length === 1 && p.targets[0].branch) checkBranch(v, p, p.targets[0], cx);
 }
 
 // Runs here, then closes: closing first would cancel the git calls.
 function choose(v, i, cx) {
-  const p = props(), it = v.force && v.confirming === i ? v.force : items(p)[i];
+  const p = props(), it = v.force && v.confirming === i ? v.force : (v.page?.items ?? v.list)[i];
   if (!it || v.busy) return;
+  if (it.op === "provider") return chooseProvider(v, p, it, cx);
+  if (it.op === "back") {
+    v.page = null; v.at = 0; v.scroll.scroll_to_item(0); cx.notify();
+    return;
+  }
   if (it.confirm && v.confirming !== i) { v.confirming = i; v.at = i; cx.notify(); return; }
   if (it.prompt) return askName(v, it.prompt, cx);
   if (it.copy) {
     cx.write_to_clipboard(it.copy);
-    notify({ title: "Copied SHA", body: it.copy, level: "success", timeout: 2500 });
+    notify({ title: v.page ? "Copied command" : "Copied SHA", body: it.copy, level: "success", timeout: 2500 });
     return closeOverlay(p.overlay);
   }
   if (it.op === "filter") {
@@ -214,7 +226,10 @@ function choose(v, i, cx) {
       for (const args of it.steps) {
         // Pushes never prompt: a credential prompt would hang with no terminal to answer it.
         const r = await exec("env", ["GIT_TERMINAL_PROMPT=0", "git", ...args], { cwd: p.root, on: p.on, timeout: 120000 });
-        if (r.code === 0) continue;
+        if (r.code === 0) {
+          if (it.op === "delete" && args[0] === "push") invalidateRequests(p.root, p.on, args[1]);
+          continue;
+        }
         const out = (r.stderr || r.stdout).trim().split("\n").slice(0, 6).join("\n");
         // -d refused: the branch has commits no other branch has. Offer -D, asked once more.
         if (it.unmerged && args[1] === "-d" && /not fully merged/i.test(out)) {
@@ -269,7 +284,10 @@ function askAgent(v, p, it, cx) {
   cx.spawn(async (cx) => {
     try {
       if (p.menu === "work") await requestCommit(p.root, a);
-      else await sendAgentPrompt(a, it.ask);
+      else {
+        await sendAgentPrompt(a, it.ask);
+        trackCreation(p.root, p.on, it.remote, a.address);
+      }
       notify({ title: `Sent to ${a.name}`, body: it.sent, level: "success" });
     } catch (e) {
       notify({ title: `Couldn't reach ${a.name}`, body: String(e?.message ?? e), level: "error" });
@@ -319,7 +337,7 @@ function renderName(v, t, p) {
 }
 
 export function renderMenu(v, _cx) {
-  const t = theme(), p = props() ?? {}, list = items(p);
+  const t = theme(), p = props() ?? {}, list = v.page?.items ?? v.list;
   if (v.naming) return renderName(v, t, p);
   const c = p.counts ?? {}, work = [["! ", c.conflicts], ["+", c.added], ["~", c.modified], ["−", c.deleted]].filter(([, n]) => n > 0).map(([s, n]) => s + n).join(" ");
   const title = p.menu === "drop" ? `${p.src} → ${p.target?.label}` : p.menu === "stash" ? `${p.stash} · ${p.subject ?? ""}`
@@ -335,14 +353,17 @@ export function renderMenu(v, _cx) {
       else return;
       cx.notify();
     })
-    .child(div().flex_none().px(8).pt(3).pb(5).text_size(11).text_color(t.dim).truncate().child(title))
+    .child(div().flex_none().px(8).pt(3).pb(5).text_size(11).text_color(t.dim).truncate()
+      .child(v.checkingHost ? `Checking ${v.checkingHost}…` : v.page?.title ?? title))
     // A long menu (many branches on one commit) scrolls; ↑/↓ keep the highlighted item shown.
     .child(v_flex().id("git-tree-menu-items").max_h(MENU_MAX - 34).overflow_y_scrollbar().track_scroll(v.scroll).children(list.map((it, i) => v_flex()
       .when(Boolean(it.separator), el => el.child(div().mx(7).my(4).h(1).bg(t.border)))
-      .child(h_flex().id(`gm-${i}`).h(31).flex_none().px(8).gap(9).rounded(7).items_center()
+      .child(h_flex().id(`gm-${i}-${it.op}-${it.action ?? ""}`).h(it.detail ? 48 : 31).flex_none().px(8).gap(9).rounded(7).items_center()
         .text_color(v.busy ? t.dim : it.danger ? DEL : t.foreground)
         .when(i === v.at, el => el.bg(v.confirming === i ? DEL + "33" : t.selected)).hover(s => s.bg(t.hover))
-        .on_click((_e, cx) => choose(v, i, cx))
-        .child(div().flex_1().min_w(0).truncate().when(v.confirming === i, el => el.font_semibold())
-          .child(v.busy === it.label ? `${it.label}…` : v.confirming === i ? (v.force?.confirm ?? it.confirm) : it.label))))));
+        .on_click((_e, cx) => choose(v, list.indexOf(it), cx))
+        .child(v_flex().flex_1().min_w(0).gap(2)
+          .child(div().truncate().when(v.confirming === i, el => el.font_semibold())
+            .child(v.busy === it.label ? `${it.label}…` : v.confirming === i ? (v.force?.confirm ?? it.confirm) : it.label))
+          .when(Boolean(it.detail), el => el.child(div().text_size(11).text_color(t.muted).truncate().child(it.detail))))))));
 }

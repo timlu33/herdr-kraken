@@ -7,6 +7,8 @@ import { initRebase, renderRebase, closeRebase } from "./rebase.js";
 import { openForcePush, initForce, renderForce } from "./force.js";
 import { openWorkFiles, initWorkFiles, renderWorkFiles, closeWorkFiles } from "./work.js";
 import { repoAgent } from "./ai-commit.js";
+import { PROVIDER_CONFIG, readProviders, menuTargets } from "./providers/remote.js";
+import { invalidateRequests, invalidateChangedRefs } from "./providers/cache.js";
 
 // Row geometry, shared by drawing and by hit-testing a press (rows can't own handlers).
 const LANE_W = 14, GAP = 6, MONO = 0.6, LABEL_TEXT = 10, LABEL_PAD = 12;
@@ -40,12 +42,6 @@ function location() {
 }
 
 const key = () => JSON.stringify(location());
-
-// GitHub or GitLab, from a remote's URL host (git@host:o/r, https://host/o/r, ssh://git@host:22/o/r); null for other hosts.
-function hosting(url) {
-  const host = url.match(/^(?:[a-z+]+:\/\/)?(?:[^@/]+@)?([^/:]+)/i)?.[1] ?? "";
-  return /github/i.test(host) ? "github" : /gitlab/i.test(host) ? "gitlab" : null;
-}
 
 // A `--decorate=full` name, typed: a local "feature/x" and a remote "origin/x" look alike when short.
 function parseRef(s) {
@@ -374,7 +370,7 @@ export default class GitTree extends View {
         if (top.code !== 0) { this.root = null; this.rows = []; this.error = "Not a git repository"; return; }
         const root = top.stdout.trim(), git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
         const o = shared("git-tree.only"), only = o && o.root === root ? o.ref : null;
-        const [refs, head, branch, log, upstream, counts, work, stash, urls] = await Promise.all([
+        const [refs, head, branch, log, upstream, counts, work, stash, hosting] = await Promise.all([
           git(["for-each-ref", "--format=%(refname) %(objectname)"]),
           git(["rev-parse", "HEAD"]),
           git(["branch", "--show-current"]),
@@ -386,7 +382,7 @@ export default class GitTree extends View {
           git(["rev-list", "--left-right", "--count", "@{upstream}...HEAD"]),
           workState(root, on),
           git(["stash", "list", `--format=%gd${SEP}%H${SEP}%P${SEP}%gs${SEP}%ar`]),
-          git(["config", "--get-regexp", "^remote\\..*\\.url$"]),
+          git(PROVIDER_CONFIG).then(r => readProviders(r.stdout, exec, root, on)),
         ]);
         if (key() !== next) return;
         this.shownOnly = only;
@@ -395,16 +391,20 @@ export default class GitTree extends View {
           this.root = root; this.on = on; this.rows = []; this.error = head.code !== 0 ? "No commits yet" : log.stderr.trim();
           return;
         }
+        const previous = this.root === root && this.on === on ? this.remoteRefs : null;
         this.root = root; this.on = on; this.error = null;
         this.stamp = `${refs.stdout}\n${head.stdout}`;
         // Branches by short name: remote ones ("origin/feature/x") for offering to delete them too,
         // local ones for telling whether a remote branch already has a local copy.
-        const names = refs.stdout.split("\n").map(l => l.split(" ")[0]);
-        this.remoteRefs = new Set(names.filter(n => n.startsWith("refs/remotes/")).map(n => n.slice(13)));
-        this.localRefs = new Set(names.filter(n => n.startsWith("refs/heads/")).map(n => n.slice(11)));
-        // Each remote's hosting, for offering a pull request (GitHub) or merge request (GitLab).
-        this.hosts = new Map(urls.stdout.split("\n").map(l => l.match(/^remote\.(.+)\.url (.+)$/)).filter(Boolean)
-          .map(([, name, url]) => [name, hosting(url)]).filter(([, h]) => h));
+        const remoteRefs = new Map(), localRefs = new Set();
+        for (const line of refs.stdout.split("\n")) {
+          const [ref, hash] = line.split(" ");
+          if (ref.startsWith("refs/remotes/")) remoteRefs.set(ref.slice(13), hash);
+          else if (ref.startsWith("refs/heads/")) localRefs.add(ref.slice(11));
+        }
+        invalidateChangedRefs(root, on, previous, remoteRefs);
+        this.remoteRefs = remoteRefs; this.localRefs = localRefs;
+        this.hosting = hosting;
         this.branch = branch.stdout.trim() || `detached at ${head.stdout.trim().slice(0, 7)}`;
         this.headHash = head.stdout.trim();
         this.detached = !branch.stdout.trim();
@@ -467,7 +467,10 @@ export default class GitTree extends View {
           if (op === "pull" && /not possible to fast-forward|diverg/i.test(body)) body = `${branch} and ${upstream} have diverged. Drag ${branch} onto ${upstream} to rebase or merge.`;
           if (rejected) body = `${upstream ?? "The remote"} has commits you don't have. Pull (or rebase) first, then push.`;
           notify({ title: `${op[0].toUpperCase()}${op.slice(1)} failed`, body, level: "error", timeout: 15000 });
-        } else notify({ title: done, level: "success", timeout: 3000 });
+        } else {
+          if (op === "push") invalidateRequests(root, on);
+          notify({ title: done, level: "success", timeout: 3000 });
+        }
       } catch (e) {
         notify({ title: `${op[0].toUpperCase()}${op.slice(1)} failed`, body: String(e?.message ?? e), level: "error", timeout: 10000 });
       } finally { this.remoteOp = null; this.stamp = null; this.refresh(cx); }
@@ -727,25 +730,27 @@ export default class GitTree extends View {
     });
     // Branches this row can filter the graph to: the label right-clicked, else every branch label here.
     const branches = r.refs.filter(x => (x.kind === "local" || x.kind === "remote") && !x.name.endsWith("/HEAD"));
-    const filterable = (under && branches.includes(under) ? [under] : branches).map(x => x.name);
+    const selectedBranches = under && branches.includes(under) ? [under] : branches;
+    const filterable = selectedBranches.map(x => x.name);
+    const targets = menuTargets(this.hosting, under?.kind === "tag" ? [] : selectedBranches);
     // Branches an agent can open a pull or merge request for: the same labels. A remote branch's request goes to
     // its own remote; a local one's to origin, else the first remote. Only remotes on GitHub or GitLab.
-    const agent = repoAgent(this.root, this.on), hosts = this.hosts ?? new Map();
+    const agent = repoAgent(this.root, this.on), hosts = this.hosting.remotes;
     const fallback = hosts.has("origin") ? "origin" : [...hosts.keys()][0];
     const requests = [];
-    if (agent) for (const x of under && branches.includes(under) ? [under] : branches) {
+    if (agent) for (const x of selectedBranches) {
       const slash = x.name.indexOf("/");
       const b = x.kind === "remote" ? { remote: x.name.slice(0, slash), name: x.name.slice(slash + 1) } : { remote: fallback, name: x.name };
-      if (hosts.has(b.remote) && !requests.some(o => o.name === b.name)) requests.push({ ...b, host: hosts.get(b.remote) });
+      if (hosts.has(b.remote) && !requests.some(o => o.name === b.name)) requests.push({ ...b, host: hosts.get(b.remote).provider });
     }
     // Tags here: the label right-clicked, else every one. They push to origin, else the first remote.
     const tags = r.refs.filter(x => x.kind === "tag" && (!under || under === x)).map(x => x.name);
-    const remoteNames = [...new Set([...(this.remoteRefs ?? [])].map(n => n.slice(0, n.indexOf("/"))))];
+    const remoteNames = [...new Set([...this.remoteRefs.keys()].map(n => n.slice(0, n.indexOf("/"))))];
     const remote = remoteNames.includes("origin") ? "origin" : remoteNames[0] ?? null;
     // Reset moves the current branch; a detached HEAD has none to name.
     const branch = this.branch?.startsWith("detached") ? null : this.branch;
     openCommitMenu(this.root, this.on, r, {
-      branch, deletable, filterable, only: this.shownOnly, remotes: remotePicked, tags, remote, agent, requests,
+      branch, deletable, filterable, only: this.shownOnly, remotes: remotePicked, tags, remote, agent, requests, targets,
       // Interactive rebase rewrites the current branch after this commit: it needs a branch, an ancestor of HEAD, and no stopped operation.
       rebase: Boolean(branch && !r.head && !this.op && this.isAncestor(r.hash)),
     });
@@ -1066,7 +1071,7 @@ export default class GitTree extends View {
           .on_click((_e, cx) => this.searching ? this.closeSearch(cx) : this.openSearch(cx))
           .child(svg("mods/workspace-chrome/search.svg").size(13).text_color(this.searching ? t.accent : t.muted))))
         .child(div().id("git-tree-reload").px(6).rounded(4).text_size(12).text_color(t.muted).cursor_pointer().hover(s => s.bg(t.hover))
-          .on_click((_e, cx) => { this.stamp = null; this.refresh(cx); }).child(this.loading ? "…" : "↻")))
+          .on_click((_e, cx) => { invalidateRequests(this.root, this.on); this.stamp = null; this.refresh(cx); }).child(this.loading ? "…" : "↻")))
       .when(Boolean(this.op && this.root), e => e.child(this.opBanner(t)))
       .when(Boolean(this.searching || this.shownOnly), e => e.child(this.searchBar(t)))
       .child(div().id("git-tree-area").flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size)

@@ -7,6 +7,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { props, closeOverlay, openOverlay, exec, notify, theme } from "herdr";
 import { DEL } from "./diff.js";
+import { invalidateRequests } from "./providers/cache.js";
 
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "color.ui=never"];
 const SEP = "\x1f";
@@ -44,8 +45,10 @@ function forcePush(v, cx) {
   cx.spawn(async (cx) => {
     try {
       const r = await exec("env", ["GIT_TERMINAL_PROMPT=0", "git", "push", "--force-with-lease"], { cwd: p.root, on: p.on, timeout: 180000 });
-      if (r.code === 0) notify({ title: `Force pushed ${p.branch} to ${p.upstream}`, level: "success", timeout: 4000 });
-      else {
+      if (r.code === 0) {
+        invalidateRequests(p.root, p.on);
+        notify({ title: `Force pushed ${p.branch} to ${p.upstream}`, level: "success", timeout: 4000 });
+      } else {
         const out = (r.stderr || r.stdout).trim();
         const body = /stale info|remote ref updated since checkout/i.test(out)
           ? `${p.upstream} changed since your last fetch, so nothing was replaced. Fetch and look at the new commits first.`
