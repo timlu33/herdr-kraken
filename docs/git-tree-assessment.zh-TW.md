@@ -734,7 +734,7 @@ git commit --amend --only -m <message>
 
 **決策：優先使用 `glab` 和 `gh`，第一版不提供 PAT 輸入欄位，也不需要新增帳號設定頁。** 公司專案使用 GitLab、個人專案使用 GitHub 時，切換 Repo 就能沿用對應主機的 CLI 登入狀態，不必在 Git Tree 再登入一次。
 
-第 1 階段已將「查看既有 MR / PR」與委託 AI 建立請求分開。即使沒有執行中的 AI Agent，也能從分支右鍵直接開啟瀏覽器。查看不會切換分支、Push 或建立請求。第 2 至 4 階段仍是提案。
+第 1 階段已將「查看既有 MR / PR」與委託 AI 建立請求分開。查看不會切換分支、Push 或建立請求。第 2 階段暫緩；第 3 階段聚焦原生建立流程，審查交由 MR Review Center。第 4 階段仍是提案。
 
 ### 第 1 階段（P0，已實作）：分支右鍵與 CLI 認證
 
@@ -765,17 +765,19 @@ git commit --amend --only -m <message>
 
 同時提供 `Open Branch in Browser`、`Open Commit in Browser` 和 `Open Repository in Browser`。能從已辨識的 Remote 直接組出網頁連結時，不強制安裝 CLI。保留既有的 `Ask AI to create…` 選項，與唯讀操作分開。
 
-### 第 2 階段（P1）：在 Graph 顯示狀態
+### 第 2 階段（P1，暫緩）：在 Graph 顯示狀態
 
 - 在分支標籤旁選擇性顯示 GitLab `!123` 或 GitHub `#123`。點擊開啟網頁，Hover 預覽標題、作者與目標分支。
 - 詳細資訊視窗顯示 Draft、Open、Merged、Closed、Approved、Changes Requested 等適用狀態，以及 Pipeline / Actions 的執行中、成功或失敗狀態。提供 `View Pipeline` 和 `Compare with Target Branch`。
 - 沿用右鍵選單的一小時快取，增加帳號隔離。Graph 與選單共用結果，不將網路請求放進每兩秒的 Git 輪詢，也不逐一查詢各分支。
 
-### 第 3 階段（P1）：建立、檢視與審查
+### 第 3 階段（已實作）：建立 MR / PR
 
-- 不依賴 AI，讓使用者選擇目標分支、確認內容後，透過 CLI 建立 MR / PR。
-- 查看 Review Comments，並提供 Checkout MR / PR 分支的操作。
-- 可選擇 `Ask AI to Review` 或 `Ask AI to Address Comments`。查看與修改分開，不因開啟 MR / PR 自動修改檔案。
+- **3A**：右鍵來源分支，若查無開啟中的請求，可直接選擇目標分支並建立 MR / PR（含 Draft）。需要推送時另行確認，送出前重新檢查分支版本與重複請求，不使用快取判定是否能寫入。
+- **3B**：支援目標分支的範本、AI 產生標題與描述、本機自動保存表單。AI 草稿不會直接送出；原有的全權委託建立選項獨立保留。
+- **3C**：可指定 Assignees、Reviewers、Labels 與 Milestone，GitLab 依專案設定提供 Squash 與合併後刪除來源分支。
+- **3D**：支援自訂目標分支規則、記住上次選擇，建立前可查看以 merge base 為起點的完整提交差異。
+- Review Comments、Checkout MR / PR 與 AI 審查不在此流程內，避免與 MR Review Center 重複。
 
 ### 第 4 階段（P3，選配）：重新評估認證方式
 
@@ -1407,7 +1409,7 @@ git-tree/
 - [ ] Interactive Rebase Fixup / Edit。
 - [ ] Conflict Resolver。
 - [ ] Git Operation History。
-- [ ] 透過 CLI 直接建立 MR / PR、查看 Review Comments 及 Checkout 對應分支。
+- [x] 透過 CLI 直接建立 MR / PR，支援草稿、範本、目標分支規則與差異預覽。
 
 ## Phase 5 — 建立 AI-native Git 工作流程
 
@@ -1417,7 +1419,7 @@ git-tree/
 - [ ] AI Commit Split。
 - [ ] AI Conflict Resolution。
 - [ ] AI Release Notes。
-- [ ] AI 協助審查 MR / PR 與處理 Review Comments。
+- [x] AI 協助產生 MR / PR 標題與描述，由使用者確認後送出。
 
 **選配（P3）**：只在確認 CLI 無法滿足需求時，才評估 PAT 認證及其他 Provider，不列為前述階段的必要條件。
 

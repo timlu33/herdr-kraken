@@ -6,6 +6,7 @@ import { openDiff, initDiff, renderDiff, closeDiff, ADD, DEL } from "./diff.js";
 import { initRebase, renderRebase, closeRebase } from "./rebase.js";
 import { openForcePush, initForce, renderForce } from "./force.js";
 import { openWorkFiles, initWorkFiles, renderWorkFiles, closeWorkFiles } from "./work.js";
+import { initRequest, renderRequest, closeRequest } from "./request.js";
 import { repoAgent } from "./ai-commit.js";
 import { PROVIDER_CONFIG, readProviders, menuTargets } from "./providers/remote.js";
 import { invalidateRequests, invalidateChangedRefs } from "./providers/cache.js";
@@ -251,6 +252,7 @@ export default class GitTree extends View {
     if (props()?.rebase) { this.isRebase = true; return initRebase(this, cx); }
     if (props()?.forcePush) { this.isForce = true; return initForce(this, cx); }
     if (props()?.workFiles) { this.isWorkFiles = true; return initWorkFiles(this, cx); }
+    if (props()?.createRequest) { this.isRequest = true; return initRequest(this, cx); }
     this.rows = []; this.selected = null; this.detail = null; this.error = null; this.drag = null; this.work = null;
     this.listScroll = VirtualListScrollHandle.new(); this.xScroll = ScrollHandle.new(); this.focus = cx.focus_handle();
     this.filesScroll = ScrollHandle.new(); this.fileFocus = cx.focus_handle(); this.selectedFile = -1; this.lastDiffSeq = 0;
@@ -345,6 +347,7 @@ export default class GitTree extends View {
     if (this.isDiff) return closeDiff(this);
     if (this.isRebase) return closeRebase(this);
     if (this.isWorkFiles) return closeWorkFiles(this);
+    if (this.isRequest) return closeRequest(this);
     this.watching?.pending?.cancel(); this.watching = null;
   }
 
@@ -733,6 +736,9 @@ export default class GitTree extends View {
     const selectedBranches = under && branches.includes(under) ? [under] : branches;
     const filterable = selectedBranches.map(x => x.name);
     const targets = menuTargets(this.hosting, under?.kind === "tag" ? [] : selectedBranches);
+    for (const target of targets) {
+      if (target.local) target.unpublished = !this.remoteRefs.has(`${target.remote}/${target.branch}`);
+    }
     // Branches an agent can open a pull or merge request for: the same labels. A remote branch's request goes to
     // its own remote; a local one's to origin, else the first remote. Only remotes on GitHub or GitLab.
     const agent = repoAgent(this.root, this.on), hosts = this.hosting.remotes;
@@ -1037,6 +1043,7 @@ export default class GitTree extends View {
     if (this.isRebase) return renderRebase(this, cx);
     if (this.isForce) return renderForce(this, cx);
     if (this.isWorkFiles) return renderWorkFiles(this, cx);
+    if (this.isRequest) return renderRequest(this, cx);
     if (key() !== this.key) this.refresh(cx);
     // The commit menu set or cleared the branch filter: reload with it.
     else if (this.root && !this.loading && this.only() !== this.shownOnly) { this.stamp = null; this.refresh(cx); }

@@ -83,6 +83,7 @@ Commit:
 
 - Copy commit SHA
 - Show only \<branch\> / Show all branches
+- Create a pull request (GitHub) or merge request (GitLab) without an agent
 - Ask *agent* to create a pull request (GitHub) or merge request (GitLab) for the branch
 - Cherry pick (merge commits get `-m 1`), Revert
 - Create branch here, Create tag here (name typed in the menu)
@@ -112,6 +113,17 @@ The first lookup fetches open requests for the project. Branches on the same rem
 - Sign in with `glab auth login --hostname gitlab.com` (substitute your self-managed host) or `gh auth login --hostname github.com`. Git Tree uses the CLI session and never asks for or stores a PAT. The menu offers installation or login help when needed.
 - Remote branches use their own remote. Local branches use their upstream remote and branch name. Without an upstream, choose among available remotes. HTTPS, SSH and GitLab subgroups are supported. If a custom host is not recognized, run `git config --local gitTree.code.example.com.provider gitlab` (replace the hostname; `github` also works), then refresh with ↻.
 - For a remote Herdr machine, install and sign in to the CLI on the machine hosting the repo. Lookups run there; browser and clipboard actions stay local.
+
+### Create a GitLab MR or GitHub PR
+
+Right-click a source branch. If the lookup succeeds and finds no open request, choose **Create Merge Request…** or **Create Pull Request…**. The menu may say **Push & Create…** for a branch with no remote-tracking ref. The form checks the actual remote before offering a push. This is separate from asking an agent to create a request.
+
+1. Search **Target branch** for a branch in the source project or its direct parent. To compare against the parent, add its Git remote first. A local branch uses its selected upstream name; a remote label uses the remote commit, not a local namesake. **View changes** shows the committed diff from the merge base, excluding staged and unstaged edits. Missing commits may be fetched without checking out a branch.
+2. Edit the title (prefilled for a single commit) and Markdown description. Choose a template from the target branch or ask a running repository agent to draft both fields. The draft prompt requests no push or creation. Git Tree saves the form locally for this source, restores it on reopening, and clears it after creation. Check the comparison again if the branch moved.
+3. Optionally select assignees, reviewers, labels, a milestone or **Create as draft**. GitLab also offers squash and source deletion after merge where supported. GitHub applies metadata after creating the PR; if that step fails, use the returned link rather than creating another PR.
+4. Review the destination, then choose **Create**. If unpublished commits need pushing, confirm the exact source and destination separately. Git Tree never force pushes. It checks for duplicate open requests and changed branch tips independently of the menu cache. Sync behind or diverged branches first. After a network error, check the remote before retrying.
+
+**Rules…** saves target preferences for new drafts. Enter one rule per line, for example `feature/* -> develop`, `hotfix/* -> main` or `* -> develop`. The first matching exact name or prefix wins, then the repo default (`*`), last selected target, provider default and remote HEAD. An existing draft keeps its target.
 
 ### Committing from the staging popup
 
@@ -238,12 +250,13 @@ Git Tree then sits in the right-hand panel of Herdr's default layout, with a **G
 |---|---|
 | `main.js` | Main view: reads the repo, lays out lanes, draws the graph, search, keyboard, dragging, Fetch/Pull/Push, conflict bar |
 | `menu.js` | Context menu and drop menu; opened as a popup of the same mod (`props.menu`) |
-| `provider-menu.js`, `providers/` | Remote and branch resolution, CLI lookups, MR / PR menu and browser links |
+| `provider-menu.js`, `providers/` | Remote and branch resolution, CLI lookups, branch checks, push and MR / PR creation |
+| `request.js`, `request-view.js`, `request-form.js` | MR / PR form, target rules, preview and draft lifecycle |
 | `diff.js` | Single-file diff window; opened as a window of the same mod (`props.diff`) |
 | `work.js` / `work-git.js` | Worktree staging popup and per-file Git operations |
 | `partial.js` | Single-line/hunk patches and guarded Git apply |
 | `ai-commit.js` | Shared Ask AI to commit prompt, target selection and dispatch |
-| `ai-draft.js` | Draft-only AI request, structured message response and cancellation |
+| `ai-draft.js`, `ai-request.js` | Draft-only commit and MR / PR prompts, structured results and cancellation |
 | `rebase.js` | Interactive rebase window; opened as a window of the same mod (`props.rebase`) |
 | `mod.json` | Placement settings and the command palette entry |
 | `git-tree.svg` | Icon |

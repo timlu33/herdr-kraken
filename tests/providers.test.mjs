@@ -23,11 +23,11 @@ test("Git config: a local alias tracks a differently named branch, not the other
 ` });
   const repo = await readProviders(config);
   const selected = menuTargets(repo, [{ kind: "local", name: "my.local" }, { kind: "remote", name: "work/issue/4+#3" }]);
-  assert.deepEqual(selected, [lab]);
+  assert.deepEqual(selected, [{ ...lab, local: "my.local" }]);
   assert.equal(webLink(selected[0], "branch"), "https://code.example.org/a/b/c/-/tree/issue/4%2B%233");
   assert.equal(webLink(selected[0], "commit", "abc"), "https://code.example.org/a/b/c/-/commit/abc");
-  assert.deepEqual(menuTargets(repo, [{ kind: "local", name: hub.branch }]), [hub, { ...lab, branch: hub.branch }]);
-  assert.deepEqual(menuTargets(repo, [{ kind: "remote", name: "origin/fix/login" }]), [hub]);
+  assert.deepEqual(menuTargets(repo, [{ kind: "local", name: hub.branch }]), [{ ...hub, local: hub.branch }, { ...lab, branch: hub.branch, local: hub.branch }]);
+  assert.deepEqual(menuTargets(repo, [{ kind: "remote", name: "origin/fix/login" }]), [{ ...hub, local: null }]);
   assert.equal(webLink(hub, "repository"), "https://github.com/me/repo");
   assert.equal(webLink(hub, "commit", "abc"), "https://github.com/me/repo/commit/abc");
 });
@@ -37,7 +37,7 @@ test("custom GitLab hosts are recognized by the repo machine's CLI, not arbitrar
     assert.equal(options.on, "builder");
     return { code: 0, stdout: args.includes(lab.host) ? "dev" : "" };
   }, "/repo", "builder");
-  assert.deepEqual(menuTargets(repo, [{ kind: "local", name: lab.branch }]), [lab]);
+  assert.deepEqual(menuTargets(repo, [{ kind: "local", name: lab.branch }]), [{ ...lab, local: lab.branch }]);
 });
 
 function replies(...responses) {

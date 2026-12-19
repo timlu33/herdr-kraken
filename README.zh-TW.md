@@ -83,6 +83,7 @@ Commit：
 
 - Copy commit SHA
 - Show only \<branch\> / Show all branches
+- 不透過 Agent 直接建立 GitHub PR 或 GitLab MR
 - Ask *agent* to create a pull request（GitHub）或 merge request（GitLab）
 - Cherry pick（merge commit 自動加 `-m 1`）、Revert
 - Create branch here、Create tag here（在選單裡輸入名稱）
@@ -112,6 +113,17 @@ Stash：Apply、Pop、Copy stash SHA、Drop。
 - GitLab 使用 `glab auth login --hostname gitlab.com`（自架時換成自己的主機），GitHub 使用 `gh auth login --hostname github.com`。沿用 CLI 的登入狀態，Git Tree 不要求輸入或保存 PAT。缺少 CLI 或需要登入時，選單會提供安裝或登入指引。
 - 遠端分支使用該 remote；本地分支使用 upstream 的 remote 與分支名。沒有 upstream 且有多個可用 remote 時由你選擇。支援 HTTPS、SSH 與 GitLab 子群組。自架主機若無法自動辨識，可執行 `git config --local gitTree.code.example.com.provider gitlab`（替換主機名；也可指定 `github`），再按 ↻。
 - 使用 Herdr 遠端機器時，請在 repo 所在機器安裝並登入 CLI。查詢在該機器執行；網頁與剪貼簿在本機開啟與使用。
+
+### 建立 GitLab MR / GitHub PR
+
+右鍵點選來源分支。查詢成功且沒有開啟中的請求時，選 **Create Merge Request…** 或 **Create Pull Request…**。沒有遠端追蹤紀錄時，選單可能顯示 **Push & Create…**；表單會查實際遠端狀態，再決定是否需要推送。這與委託 Agent 直接建立請求是兩個獨立操作。
+
+1. 在 **Target branch** 搜尋同專案或 Fork 直屬上游的分支。若要與上游比較，請先加入對應 Git remote。本地分支沿用選定的 upstream 分支名稱；點遠端標籤則使用遠端 commit，不使用同名本地分支。**View changes** 預覽從 merge base 開始的已提交差異，不含暫存或未暫存內容。缺少 commit 時可能會抓取 Git 物件，不切換分支。
+2. 編輯標題（單一 commit 自動帶入）和 Markdown 描述。可選用目標分支的範本，或請執行中的 repo Agent 產生標題與描述。草稿提示只要求撰寫內容，不要求推送或建立請求。表單依來源分支自動儲存在本機，重新開啟時還原，建立成功後清除。若分支有變動，請重新檢查差異。
+3. 可選擇 Assignees、Reviewers、Labels、Milestone 或 **Create as draft**。GitLab 依專案設定提供 Squash 和合併後刪除來源分支。GitHub 先建立 PR 再設定成員與標籤等資料；若後續設定失敗，請從回傳的連結補上，不要重建 PR。
+4. 確認目標後按 **Create**。需要推送時，另行確認要推送的來源版本和目的分支，不會 Force Push。送出前會重新檢查重複請求與分支版本，不依賴選單快取。若本地落後或分歧，請先同步；若網路中斷，重試前請先確認遠端結果。
+
+**Rules…** 設定新草稿的目標分支，每行一條，例如 `feature/* -> develop`、`hotfix/* -> main` 或 `* -> develop`。優先採用第一條符合名稱或前綴的規則，其次是 Repo 預設值（`*`）、上次選擇、Provider 預設分支及遠端 HEAD。已儲存的草稿保留原目標。
 
 ### 從 staging popup 提交
 
@@ -238,12 +250,13 @@ Git Tree 會放在 Herdr 預設 layout 右側的面板裡，tab bar 右上角、
 |---|---|
 | `main.js` | 主 view：讀取 repo、排 lane、畫圖、搜尋、鍵盤、拖曳、Fetch/Pull/Push、衝突提示 |
 | `menu.js` | 右鍵選單與拖曳後的選單；以同一個 mod 的 popup 開啟（`props.menu`） |
-| `provider-menu.js`、`providers/` | 遠端與分支判斷、CLI 查詢、MR / PR 選單與瀏覽器連結 |
+| `provider-menu.js`、`providers/` | 遠端與分支判斷、CLI 查詢、分支檢查、推送與建立 MR / PR |
+| `request.js`、`request-view.js`、`request-form.js` | MR / PR 表單、目標分支規則、預覽與草稿管理 |
 | `diff.js` | 單一檔案的 diff 視窗；以同一個 mod 的 window 開啟（`props.diff`） |
 | `work.js`／`work-git.js` | Worktree staging popup 與單檔 Git 操作 |
 | `partial.js` | 單行／hunk patch 與安全套用 Git 操作 |
 | `ai-commit.js` | 共用的 Ask AI to commit prompt、目標選擇與送出 |
-| `ai-draft.js` | 只產生訊息的 AI 請求、結構化結果回傳與取消等待 |
+| `ai-draft.js`、`ai-request.js` | 產生 Commit 和 MR / PR 草稿的提示、結構化結果回傳與取消等待 |
 | `rebase.js` | Interactive rebase 視窗；以同一個 mod 的 window 開啟（`props.rebase`） |
 | `mod.json` | 放置設定與指令面板項目 |
 | `git-tree.svg` | 圖示 |

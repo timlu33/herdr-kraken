@@ -1,5 +1,5 @@
 // Keep credentials and the raw remote URL out of view state and overlay props.
-function parseRemote(remote, url) {
+export function parseRemote(remote, url) {
   const ssh = url.match(/^ssh:\/\/(?:[^/@]+@)?([^/:]+)(?::\d+)?\/(.+)$/i);
   const web = url.match(/^https:\/\/(?:[^/@]+@)?([^/]+)\/(.+)$/i);
   const scp = !url.includes("://") && url.match(/^(?:[^/@]+@)?([^/:]+):(.+)$/);
@@ -56,9 +56,9 @@ export async function readProviders(config, exec, root, on) {
 // A local with no upstream gets a choice, never an implicit push destination.
 export function menuTargets({ remotes, upstreams }, refs) {
   const targets = new Map();
-  const add = (remote, branch) => {
-    const r = remotes.get(remote);
-    if (r && branch) targets.set(`${remote}\0${branch}`, { ...r, branch });
+  const add = (remote, branch, local = null) => {
+    const r = remotes.get(remote), key = `${remote}\0${branch}`;
+    if (r && branch && !targets.has(key)) targets.set(key, { ...r, branch, local });
   };
   for (const ref of refs) {
     if (ref.kind === "remote") {
@@ -66,8 +66,8 @@ export function menuTargets({ remotes, upstreams }, refs) {
       if (name) add(name, ref.name.slice(name.length + 1));
     } else {
       const upstream = upstreams.get(ref.name);
-      if (upstream?.remote && upstream.remote !== ".") add(upstream.remote, upstream.merge?.replace(/^refs\/heads\//, "") || ref.name);
-      else for (const name of remotes.keys()) add(name, ref.name);
+      if (upstream?.remote && upstream.remote !== ".") add(upstream.remote, upstream.merge?.replace(/^refs\/heads\//, "") || ref.name, ref.name);
+      else for (const name of remotes.keys()) add(name, ref.name, ref.name);
     }
   }
   return refs.length ? [...targets.values()] : [...remotes.values()];

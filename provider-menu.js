@@ -1,4 +1,4 @@
-import { agents, exec, closeOverlay, notify } from "herdr";
+import { agents, exec, closeOverlay, openOverlay, notify } from "herdr";
 import { providers, findRequests } from "./providers/index.js";
 import { webLink } from "./providers/remote.js";
 import { invalidateRequests } from "./providers/cache.js";
@@ -68,6 +68,10 @@ export function checkBranch(v, p, target, cx, submenu = false) {
         const request = (action, label) => ({ op: "provider", action, label: choices.length > 1 ? `${label}…` : label,
           url: choices.length === 1 ? choices[0].url : null, choices });
         actions = [request("view", `View ${kind} on ${name}`), request("copy", `Copy ${kind} URL`)];
+      } else {
+        const noun = kind === "MR" ? "Merge Request" : "Pull Request";
+        actions = [{ op: "provider", action: "create", target,
+          label: `${target.unpublished ? "Push & " : ""}Create ${noun}…` }];
       }
     } catch (e) {
       actions.push({ op: "provider", label: `${name} connection help…`, error: e, target });
@@ -75,8 +79,8 @@ export function checkBranch(v, p, target, cx, submenu = false) {
     v.checkingHost = null;
     if (submenu) {
       v.busy = null;
-      page(v, actions.length ? target.branch : `No open ${kind} · ${target.branch}`, actions, cx);
-    } else if (actions.length) {
+      page(v, target.branch, actions, cx);
+    } else {
       // Keep keyboard selection and any armed confirmation on the same command.
       const i = v.list.findIndex(it => it.action === "branch");
       actions[0].separator = true;
@@ -91,6 +95,12 @@ export function checkBranch(v, p, target, cx, submenu = false) {
 
 export function chooseProvider(v, p, item, cx) {
   const { action, targets } = item;
+  if (action === "create") {
+    const { local, unpublished, ...source } = item.target;
+    closeOverlay(p.overlay);
+    return openOverlay({ mod: "git-tree", kind: "window", width: 760, height: 680,
+      key: "git-tree-create", props: { createRequest: true, root: p.root, on: p.on ?? null, target: source, local } });
+  }
   if (item.url) return finish(p, action, item.url, cx);
   if (item.choices) return page(v, item.label, item.choices.map(choice => ({ ...choice, action })), cx);
   if (item.error) {
