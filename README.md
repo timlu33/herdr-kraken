@@ -77,6 +77,10 @@ After clicking the list (or reaching it with `pane.go`):
 - Search matches messages, authors, hash prefixes and label names. Non-matching commits are dimmed, and typing jumps to the first match. Enter/↓ goes to the next match, Shift-Enter/↑ to the previous, Esc closes.
 - "Show only \<branch\>" in the context menu shows only that branch's history; the chip under the title removes the filter.
 
+### File History
+
+Right-click files in commit details, staging or Compare to copy paths, open local files on macOS or browse tracked history. Follow renames uses Git similarity detection. Use Full File, Show in graph, or Cmd/Ctrl-click two versions for a single-file comparison. Restore this version previews replacement at the displayed working path; dirty files require extra confirmation. Conflicts and symlinks are blocked. The index stays unchanged. Requires Bash on the repository machine.
+
 ### Compare commits and branches
 
 - Right-click the first commit → **Select for compare**, then right-click another → **Compare with selected**. Alternatively, ⌘-click (Ctrl-click) each commit in order. The first commit is pinned by SHA; × clears it.

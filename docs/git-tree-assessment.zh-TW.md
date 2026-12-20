@@ -222,7 +222,7 @@ Commit 數只計右側獨有的 `A..B`。Working Tree 僅支援 Direct，包含 
 
 ## 02. File History
 
-目前使用者可以知道某個 Commit 改了哪些檔案，但是不能反過來查：
+**A～D 已實作**：從 Commit、Staging 或 Compare 的檔案選單進入。Blame 留待 E。可查詢：
 
 > 這個檔案過去被哪些 Commit 修改過？
 
@@ -1378,7 +1378,7 @@ git-tree/
 - [x] Compare Commits。
 - [x] Compare Branches。
 - [x] Compare with Working Tree。
-- [ ] File History。
+- [x] File History。
 - [ ] Git Blame。
 - [ ] Advanced Search。
 - [ ] Branch Manager。

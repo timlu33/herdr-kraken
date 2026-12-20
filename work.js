@@ -2,6 +2,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Scrollbar, TextareaState, Textarea } from "gpui-base";
 import { props, openOverlay, closeOverlay, theme, checking, window, shared } from "herdr";
+import { openFileMenu } from "./file-menu.js";
 import { readChanges, applyChange, commitStaged } from "./work-git.js";
 import { openDiff } from "./diff.js";
 import { repoAgent } from "./ai-commit.js";
@@ -158,6 +159,15 @@ function preview(files, file, scope) {
     file, files, index);
 }
 
+function fileMenu(v, f, cx) {
+  cx.stop_propagation();
+  if (v.busy) return;
+  const { root, on } = props();
+  const added = !f.conflict && f.index === "A";
+  openFileMenu({ root, on, path: f.path, hash: "HEAD", work: true, untracked: f.untracked, conflict: f.conflict,
+    added, mayRename: added && v.files.some(file => file.index === "D"), deleted: f.index === "D" || f.worktree === "D" });
+}
+
 function section(v, files, staged, t) {
   const scope = staged ? "staged" : "unstaged", idle = !v.busy && !v.loading;
   const label = staged ? "Staged Files" : "Unstaged Files";
@@ -173,6 +183,7 @@ function section(v, files, staged, t) {
           const status = f.conflict ? "!" : f.untracked ? "?" : staged ? f.index : f.worktree;
           return h_flex().id(`gt-work-${scope}-${i}`).h(32).flex_none().px(6).gap(8).items_center().rounded(5)
             .cursor_pointer().hover(s => s.bg(t.hover))
+            .on_mouse_down("right", (_e, cx) => fileMenu(v, f, cx))
             .on_click(() => { if (!v.busy && !v.loading) preview(files, f, scope); })
             .child(div().w(16).flex_none().text_center().text_color(f.conflict ? t.ansi1 : t.ansi2).child(status))
             .child(div().flex_1().min_w(0).truncate().text_size(12).child(f.path))
@@ -185,6 +196,14 @@ function section(v, files, staged, t) {
       .child(Scrollbar.vertical(`gt-work-${scope}-list`).absolute().inset_0()));
 }
 
+const CHILDREN = ["git-tree.diffOpen", "git-tree.fileMenuOpen", "git-tree.historyOpen", "git-tree.restoreOpen"];
+function childOpen(p) {
+  return CHILDREN.some(key => {
+    const child = shared(key);
+    return child?.root === p.root && (child.on ?? null) === (p.on ?? null);
+  });
+}
+
 export function renderWorkFiles(v, _cx) {
   const p = props(), t = theme(), unstaged = v.files.filter(f => f.untracked || f.worktree !== " " || f.conflict);
   const changed = shared("git-tree.workChanged");
@@ -194,15 +213,14 @@ export function renderWorkFiles(v, _cx) {
   }
   const staged = v.files.filter(f => !f.untracked && !f.conflict && f.index !== " ");
   const inside = pos => Boolean(v.size && pos && pos.x >= 0 && pos.y >= 0 && pos.x <= v.size.width && pos.y <= v.size.height);
-  const diff = shared("git-tree.diffOpen");
-  const diffOpen = diff?.root === p.root && (diff.on ?? null) === (p.on ?? null);
-  if (v.diffOpen && !diff) {
+  const hasChild = childOpen(p);
+  if (v.hadChild && !hasChild) {
     // GPUI forbids focus changes during render and layout.
     _cx.timer.after(0, () => {
-      if (!v.closed && !shared("git-tree.diffOpen")) v.handle.focus();
+      if (!v.closed && !childOpen(p)) v.handle.focus();
     });
   }
-  v.diffOpen = diffOpen;
+  v.hadChild = hasChild;
   return v_flex().id("git-tree-work").size_full().min_h(0).bg(t.background).text_color(t.foreground).text_size(12)
     .on_size_change((s) => { v.size = s; })
     // A press that began inside (dragging, selecting) never dismisses on release.
@@ -213,7 +231,7 @@ export function renderWorkFiles(v, _cx) {
     .on_window_mouse_up("left", (e) => {
       const startedInside = v.dragFrom; v.dragFrom = null;
       if (startedInside || inside(e.local_position) || v.busy) return;
-      if (diffOpen) return;
+      if (hasChild || childOpen(p)) return;
       closeOverlay(p.overlay);
     })
     .track_focus(v.handle)

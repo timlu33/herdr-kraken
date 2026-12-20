@@ -17,6 +17,12 @@ const gutterWidth = (v, size) => Math.ceil(v.gutter * size * 0.62) + 8;
 export const ADD = "#3fb950", DEL = "#f85149";
 
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|ico|tiff?|svg)$/i;
+
+export function previewImage(v, version, cx) {
+  if (!IMAGE.test(version.path)) return false;
+  loadDiff(v, cx, { to: version.hash }, version);
+  return true;
+}
 // Keep binary bytes out of exec's UTF-8 output; positional arguments preserve unusual file names.
 const IMAGE_SCRIPT = `
 set -e -o pipefail
@@ -190,18 +196,8 @@ function loadDiff(v, cx, snapshot, file, args) {
           v.note = (r.stderr || r.stdout).trim() || "Cannot read this diff"; return;
         }
       }
-      const all = r.stdout.replace(/\n$/, "").split("\n"), first = all.findIndex(l => l.startsWith("@@"));
-      if (first < 0) {
-        v.note = /^Binary files/m.test(r.stdout) ? "Binary file · no text diff"
-          : cur.status === "R" && cur.oldPath ? `Renamed from ${cur.oldPath} · no text changes` : "No text changes";
-        return;
-      }
-      const lines = all.slice(first, first + MAX_LINES).map(l => l.length > MAX_LINE ? l.slice(0, MAX_LINE) + "… (line cut)" : l);
-      v.rows = diffRows(lines);
-      v.longest = v.rows.reduce((n, r) => Math.max(n, r.text.length), 0);
-      v.gutter = String(v.rows.reduce((n, r) => Math.max(n, r.old ?? 0, r.next ?? 0), 0)).length;
-      const cut = all.length - first > MAX_LINES || lines.some(l => l.endsWith("… (line cut)"));
-      v.note = all.length - first > MAX_LINES ? `Showing the first ${MAX_LINES} lines` : null;
+      const cut = showPatch(v, r.stdout, cur.oldPath);
+      if (!v.rows.length) return;
       if (work && !cur.conflict && (cur.scope === "unstaged" || cur.untracked)) {
         if (cut) v.partialReason = "Partial actions are unavailable for truncated diffs.";
         else {
@@ -209,11 +205,25 @@ function loadDiff(v, cx, snapshot, file, args) {
           catch (e) { v.partialReason = String(e?.message ?? e); }
         }
       }
-      if (v.diffXScroll.offset().x) v.diffXScroll = ScrollHandle.new();
-      v.listScroll.scroll_to_item(0, "top");
     } catch (e) { if (v.loadId === id) v.note = String(e?.message ?? e); }
     finally { if (v.loadId === id) cx.notify(); }
   });
+}
+
+export function showPatch(v, raw, oldPath) {
+  const all = raw.replace(/\n$/, "").split("\n"), first = all.findIndex(l => l.startsWith("@@"));
+  if (first < 0) {
+    v.note = /^Binary files/m.test(raw) ? "Binary file · no text diff" : oldPath ? `Renamed from ${oldPath} · no text changes` : "No text changes";
+    return;
+  }
+  const lines = all.slice(first, first + MAX_LINES).map(l => l.length > MAX_LINE ? l.slice(0, MAX_LINE) + "… (line cut)" : l);
+  v.rows = diffRows(lines);
+  v.longest = v.rows.reduce((n,r) => Math.max(n,r.text.length),0);
+  v.gutter = String(v.rows.reduce((n,r) => Math.max(n,r.old ?? 0,r.next ?? 0),0)).length;
+  v.note = all.length - first > MAX_LINES ? `Showing the first ${MAX_LINES} lines` : null;
+  if (v.diffXScroll.offset().x) v.diffXScroll = ScrollHandle.new();
+  v.listScroll.scroll_to_item(0, "top");
+  return Boolean(v.note) || lines.some(l => l.endsWith("… (line cut)"));
 }
 
 function stepFile(v, delta, cx) {

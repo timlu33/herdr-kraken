@@ -8,6 +8,9 @@ import { openForcePush, initForce, renderForce } from "./force.js";
 import { openWorkFiles, initWorkFiles, renderWorkFiles, closeWorkFiles } from "./work.js";
 import { initRequest, renderRequest, closeRequest } from "./request.js";
 import { initCompare, renderCompare, closeCompare, selectedBase, selectBase, compareSelected } from "./compare.js";
+import { openFileMenu, initFileMenu, renderFileMenu, closeFileMenu } from "./file-menu.js";
+import { initHistory, renderHistory, closeHistory } from "./history.js";
+import { initRestore, renderRestore, closeRestore } from "./restore.js";
 import { repoAgent } from "./ai-commit.js";
 import { PROVIDER_CONFIG, readProviders, menuTargets } from "./providers/remote.js";
 import { invalidateRequests, invalidateChangedRefs } from "./providers/cache.js";
@@ -237,9 +240,12 @@ function matches(r, q) {
 
 // `git show --numstat -z`: "added\tdeleted\tpath\0" per file; "-" counts mean binary.
 function parseNumstat(out) {
-  return out.split("\0").filter(Boolean).map(e => {
+  const parts = out.split("\0");
+  let at = 0;
+  while (parts[at]?.startsWith(":")) at += 2;
+  return parts.slice(at).filter(Boolean).map((e,i) => {
     const [add, del, ...rest] = e.split("\t");
-    return { path: rest.join("\t"), add: add === "-" ? null : Number(add), del: del === "-" ? null : Number(del) };
+    return { path: rest.join("\t"), deleted: at > 0 && parts[i*2].endsWith(" D"), add: add === "-" ? null : Number(add), del: del === "-" ? null : Number(del) };
   });
 }
 
@@ -255,6 +261,10 @@ export default class GitTree extends View {
     if (props()?.workFiles) { this.isWorkFiles = true; return initWorkFiles(this, cx); }
     if (props()?.createRequest) { this.isRequest = true; return initRequest(this, cx); }
     if (props()?.compare) { this.isCompare = true; return initCompare(this, cx); }
+    if (props()?.fileMenu) { this.isFileMenu = true; return initFileMenu(this,cx); }
+    if (props()?.history) { this.isHistory = true; return initHistory(this,cx); }
+    if (props()?.restore) { this.isRestore = true; return initRestore(this,cx); }
+    this.jumpSeq = shared("git-tree.jump")?.seq;
     this.rows = []; this.selected = null; this.detail = null; this.error = null; this.drag = null; this.work = null;
     this.listScroll = VirtualListScrollHandle.new(); this.xScroll = ScrollHandle.new(); this.focus = cx.focus_handle();
     this.filesScroll = ScrollHandle.new(); this.fileFocus = cx.focus_handle(); this.selectedFile = -1; this.lastDiffSeq = 0;
@@ -351,6 +361,9 @@ export default class GitTree extends View {
     if (this.isWorkFiles) return closeWorkFiles(this);
     if (this.isRequest) return closeRequest(this);
     if (this.isCompare) return closeCompare(this);
+    if (this.isFileMenu) return closeFileMenu(this);
+    if (this.isHistory) return closeHistory(this);
+    if (this.isRestore) return closeRestore(this);
     this.watching?.pending?.cancel(); this.watching = null;
   }
 
@@ -615,7 +628,7 @@ export default class GitTree extends View {
     cx.spawn(async cx => {
       const r = await exec("git", [...READ, "show", "--no-patch", "--format=%H%n%an <%ae>%n%ad%n%n%B", hash], { cwd: root, on }).catch(e => ({ code: 1, stderr: String(e) }));
       // Changed files against the first parent (a root commit against nothing), each opening its diff.
-      const files = await exec("git", [...READ, "show", "--numstat", "-z", "--no-renames", "--diff-merges=first-parent", "--format=", hash], { cwd: root, on }).catch(() => null);
+      const files = await exec("git", [...READ, "show", "--raw", "--numstat", "-z", "--no-renames", "--diff-merges=first-parent", "--format=", hash], { cwd: root, on }).catch(() => null);
       if (this.selected !== hash) return;
       this.detail = r.code === 0 ? r.stdout.trimEnd() : r.stderr.trim();
       // The message alone, after the hash, author, date and blank line.
@@ -638,7 +651,8 @@ export default class GitTree extends View {
       const lines = new Map(num?.code === 0 ? parseNumstat(num.stdout).map(f => [f.path, f]) : []);
       this.files = st?.code === 0 ? st.stdout.split("\0").filter(Boolean).map(e => {
         const path = e.slice(3), f = lines.get(path);
-        return { path, add: f?.add ?? null, del: f?.del ?? null, untracked: e.startsWith("??") };
+        return { path, add: f?.add ?? null, del: f?.del ?? null, added: e.startsWith("A"), conflict: UNMERGED.has(e.slice(0, 2)),
+          deleted: e.slice(0, 2).includes("D"), untracked: e.startsWith("??") };
       }) : [];
       if (this.selectedFile >= this.files.length) this.selectedFile = this.files.length ? this.files.length - 1 : -1;
       const base = r.parents[0].slice(0, 7), n = this.files.length;
@@ -1061,6 +1075,14 @@ export default class GitTree extends View {
     if (this.isWorkFiles) return renderWorkFiles(this, cx);
     if (this.isRequest) return renderRequest(this, cx);
     if (this.isCompare) return renderCompare(this);
+    if (this.isFileMenu) return renderFileMenu(this);
+    if (this.isHistory) return renderHistory(this);
+    if (this.isRestore) return renderRestore(this);
+    const jump = shared("git-tree.jump");
+    if (jump && jump.seq !== this.jumpSeq && !this.loading && this.matchesJump(jump)) {
+      this.jumpSeq = jump.seq;
+      cx.timer.after(0, cx => this.jumpTo(jump, cx));
+    }
     if (key() !== this.key) this.refresh(cx);
     // The commit menu set or cleared the branch filter: reload with it.
     else if (this.root && !this.loading && this.only() !== this.shownOnly) { this.stamp = null; this.refresh(cx); }
@@ -1222,6 +1244,23 @@ export default class GitTree extends View {
       .child(Scrollbar.vertical(id).absolute().inset_0());
   }
 
+  matchesJump(jump) {
+    return (jump.on ?? null) === (this.on ?? null) &&
+      (jump.root === this.root || this.work?.trees?.some(tree => tree.path === jump.root));
+  }
+
+  jumpTo(jump, cx) {
+    if (this.jumpSeq !== jump.seq || !this.matchesJump(jump)) return;
+    const i = this.rows.findIndex(r => r.hash === jump.hash);
+    if (i >= 0) {
+      this.pick(jump.hash, cx); this.listScroll.scroll_to_item(i, "center"); this.focus.focus(); return;
+    }
+    if (this.shownOnly) setShared("git-tree.only", null);
+    else if (this.limited && !this.error) this.limit = (this.limit ?? LIMIT) * 2;
+    else return notify({title:"Commit not in graph", body:jump.hash, level:"warning"});
+    this.jumpSeq = null; this.refresh(cx);
+  }
+
   // The commit's (or worktree's) files: a click opens that file's diff in a window.
   fileList(t) {
     return v_flex().id("git-tree-detail-files").h(this.paneH("files")).px(6).pb(8).text_size(11.5)
@@ -1231,6 +1270,13 @@ export default class GitTree extends View {
         return h_flex().id(`gt-file-${i}`).h(24).flex_none().px(6).gap(8).items_center().rounded(6).cursor_pointer()
           .when(i === this.selectedFile, e => e.bg(t.selected))
           .hover(s => s.bg(t.hover))
+          .on_mouse_down("right", (_e, cx) => {
+            cx.stop_propagation();
+            const r = this.selectedRow();
+            openFileMenu({ root: r.work ? r.dir : this.root, on: this.on, path: f.path, hash: r.work ? "HEAD" : r.hash,
+              mayRename: f.added && this.files.some(file => file.deleted), conflict: f.conflict,
+              work: Boolean(r.work), added: f.added, untracked: Boolean(f.untracked), deleted: f.deleted, subject: r.subject });
+          })
           .on_click((_e, cx) => { this.selectedFile = i; this.fileFocus.focus(); this.openDiff(f, i); cx.notify(); })
           .child(h_flex().flex_1().min_w(0)
             .child(div().min_w(0).truncate().text_color(t.dim).child(slash < 0 ? "" : f.path.slice(0, slash + 1)))

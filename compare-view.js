@@ -2,6 +2,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex, Input, Scrollbar, v_virtual_list } from "gpui-base";
 import { props, theme } from "herdr";
 import { ADD, DEL, renderDiffBody } from "./diff.js";
+import { openFileMenu } from "./file-menu.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
 const line = () => h_flex().items_center().flex_none().gap(8);
@@ -30,11 +31,13 @@ export function revealFile(scroll, index) {
   if (index * ROW < top || (index + 1) * ROW > top + scroll.viewport_size().height) scroll.scroll_to_item(index, "center");
 }
 
-function list(id, items, scroll, row, choose) {
+function list(id, items, scroll, row, choose, secondary) {
+  let list = v_virtual_list(id, items.length, ROW, i => String(i), range =>
+    items.slice(range.start, range.end).map((item, j) => row(item, range.start + j)))
+    .track_scroll(scroll).on_item_click((key, cx) => choose(Number(key), cx));
+  if (secondary) list = list.on_item_secondary_click((key, _e, cx) => secondary(Number(key), cx));
   return div().relative().flex_1().min_h(0)
-    .child(v_virtual_list(id, items.length, ROW, i => String(i), range =>
-      items.slice(range.start, range.end).map((item, j) => row(item, range.start + j)))
-      .track_scroll(scroll).on_item_click((key, cx) => choose(Number(key), cx)).size_full())
+    .child(list.size_full())
     .child(Scrollbar.vertical(id).viewport_from_layout().absolute().inset_0());
 }
 
@@ -63,6 +66,24 @@ function fileRow(v, t, f, i) {
     .when(f.added == null, el => el.child(text(f.untracked ? "untracked" : "binary", t.dim).text_size(10)));
 }
 
+function fileMenu(s, f, leftRef) {
+  const { root, on } = props();
+  // An untracked row is always a working file, even when reversing the diff makes it a D.
+  const work = s.to === null || Boolean(f.untracked);
+  const hash = work ? (f.status === "A" || f.untracked ? "HEAD" : s.from) : s.to;
+  const c = { root, on, hash, path: f.path, work, untracked: f.untracked,
+    deleted: !f.untracked && f.status === "D", oldPath: f.oldPath };
+  if (work && f.status === "A" && leftRef === "HEAD") c.added = true;
+  if (s.from === null) c.workMissing = f.status === "A";
+  if (f.status === "R") {
+    if (work) {
+      c.historyPath = f.oldPath;
+      if (leftRef === "HEAD") c.headPath = f.oldPath;
+    } else if (s.from === null) c.workPath = f.oldPath;
+  }
+  openFileMenu(c);
+}
+
 function changes(v, t, s) {
   const file = s.files[v.index], name = file.oldPath ? `${pathLabel(file.oldPath)} → ${pathLabel(file.path)}` : pathLabel(file.path);
   return h_flex().flex_1().min_h(0).border_t(1).border_color(t.border)
@@ -70,6 +91,8 @@ function changes(v, t, s) {
       .child(line().h(34).px(12).bg(t.surface).child(div().font_semibold().child("Changed files")))
       .child(list("compare-files", s.files, v.fileScroll, (f, i) => fileRow(v, t, f, i), (i, cx) => {
         if (v.snapshot === s) v.action("file", cx, i);
+      }, i => {
+        if (v.snapshot === s) fileMenu(s, s.files[i], v.left.ref);
       })))
     .child(v_flex().flex_1().h_full().min_w(0).min_h(0).overflow_hidden()
       .child(line().h(34).px(12).bg(t.surface).child(text(name, t.foreground).flex_1().font_semibold()))
