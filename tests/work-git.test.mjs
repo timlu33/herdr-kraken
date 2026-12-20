@@ -15,6 +15,7 @@ const hook = registerHooks({ resolve(id, ctx, next) {
   return id === 'herdr' ? {shortCircuit:true,url:'data:text/javascript,' + encodeURIComponent(host)} : next(id,ctx);
 }});
 const { readChanges, applyChange, commitStaged, stagedSnapshot, draftSource, amendPreview } = await import('../work-git.js');
+const { changeStash } = await import('../stash.js');
 hook.deregister();
 
 function fixture(t) {
@@ -27,6 +28,26 @@ function fixture(t) {
   git('init','-q','-b','main');
   return {root,git,write,ctx:[root,env], snapshot:()=>stagedSnapshot(root,env), files:async()=> (await readChanges(root,env)).files};
 }
+
+test('stash rename preserves neighbours and parents; stale pop and drop refuse moved entries', async t => {
+  const {root,git,write,ctx:[,on]} = fixture(t);
+  write('a','base'); git('add','a'); git('commit','-qm','base');
+  const push = text => { write('a',text); git('stash','push','-qm',text); };
+  const stack = () => git('stash','list','--format=%H %gs');
+  push('one'); push('two');
+  const hash = git('rev-parse','stash@{1}'), p = {root,on,hash,stash:'stash@{1}'}, before = stack();
+  push('three');
+  for (const op of ['pop','drop','rename']) await assert.rejects(changeStash(p,op,before,'wrong'),/changed/);
+  assert.equal(readFileSync(join(root,'a'),'utf8'),'base');
+  const original = stack(), renamed = await changeStash(p,'rename',original,'new\n\nbody');
+  assert.equal(stack(),original.replace(`${hash} On main: one`,`${renamed} new`));
+  assert.equal(git('show','-s','--format=%T %P',renamed),git('show','-s','--format=%T %P',hash));
+  await changeStash({...p,hash:git('rev-parse',p.stash)},'drop');
+  await changeStash({...p,hash:renamed},'pop');
+  assert.equal(readFileSync(join(root,'a'),'utf8'),'one');
+  await changeStash({...p,stash:'stash@{0}',hash:git('rev-parse','stash')},'drop');
+  assert.equal(stack(),'');
+});
 
 test('literal batch selection leaves hidden paths alone, including before first commit', async t => {
   const {ctx,git,write,files,snapshot} = fixture(t);

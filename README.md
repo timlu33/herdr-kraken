@@ -111,7 +111,9 @@ Commit:
 - Remote branches: check out as a tracking local branch (switches to it if a local branch of that name exists), or delete the branch on the remote
 - Tags: push to origin (the first remote if there is no origin), delete the local tag, or delete it on the remote too
 
-Stash: Apply, Pop, Copy stash SHA, Drop.
+Stash: Apply uses the selected SHA. Pop applies that SHA and removes the entry only on success. Pop and Drop check the slot and SHA; refresh if the list moved. Copy stash SHA remains available. Editing a message checks the entire stack and backs up the original reflog before replacement. Pop, Drop and editing require Python 3.8+ and file-based Git refs on the repository machine. After an interruption, check the stash list and working tree before retrying; the original reflog may remain as `git-tree-backup-*` in the Git common directory.
+
+For a conflicted working file, choose **Mark as Resolved…** to stage the current file or its deletion after confirmation. Suspected conflict markers trigger an extra warning. This does not continue a merge or rebase.
 
 Uncommitted changes: Ask *agent* to commit, Stash all changes (`git stash push --include-untracked`), Discard all changes (`git reset --hard HEAD` then `git clean -fd`: untracked files are deleted, ignored files are kept).
 
@@ -200,7 +202,7 @@ Right-click a commit below HEAD and choose **Interactive rebase \<branch\> onto 
 When **Push ↑** is rejected because the upstream has commits your branch doesn't (usually after amending or rebasing commits you had already pushed), a dialog opens instead of the error:
 
 - It shows how many commits the branch is ahead and behind, and lists the upstream commits a force push would remove (the first 8, then a count).
-- **Force push** runs `git push --force-with-lease`. Git refuses if the upstream moved since your last fetch, so commits someone else pushed meanwhile are never removed unseen.
+- **Force push** pins the previewed local and upstream commits. Git checks the remote branch against that exact SHA, even after a background fetch. If the branch or destination changes, preview again.
 - **Cancel** or Esc leaves the remote as it is.
 - If the upstream only has commits you're missing (nothing to replace), the usual "Pull (or rebase) first" error shows instead.
 

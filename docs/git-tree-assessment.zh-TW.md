@@ -1267,10 +1267,10 @@ git-tree/
 - [ ] Jump to HEAD。
 - [ ] Copy Branch Name / Short SHA / File Path。
 - [ ] Pin Repository。
-- [ ] Stash Message 修改安全機制。
+- [x] Stash Message 修改前核對清單、備份 reflog;Apply、Pop、Drop 綁定 SHA。
 - [x] AI 草稿與 Staged Snapshot 一致性。
-- [ ] Force Push 預覽版本綁定。
-- [ ] Conflict File 的 Stage 保護。
+- [x] Force Push 預覽版本綁定。
+- [x] Conflict File 的 Stage 保護、Mark as Resolved 與衝突標記警告。
 - [x] [Git Provider：CLI 認證與分支右鍵](#16-git-provider-integration)（P0），支援自架 GitLab、GitLab.com、GitHub.com 與 Herdr 遠端機器。
 - [x] 從分支查看 MR / PR、複製連結，並開啟分支、Commit 或 Repo 網頁。
 

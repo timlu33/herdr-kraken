@@ -2,7 +2,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Scrollbar, TextareaState, Textarea, InputState, Input } from "gpui-base";
 import { props, openOverlay, closeOverlay, theme, checking, window, shared, setShared } from "herdr";
-import { openFileMenu } from "./file-menu.js";
+import { openFileMenu, openResolve } from "./file-menu.js";
 import { readChanges, applyChange, commitStaged, stagedSnapshot, amendPreview, draftSource } from "./work-git.js";
 import { openDiff } from "./diff.js";
 import { repoAgent } from "./ai-commit.js";
@@ -295,16 +295,17 @@ function section(v, files, staged, t) {
               .child(selected.has(f.path) ? "☑" : "☐"))
             .child(div().w(16).flex_none().text_center().text_color(f.conflict ? t.ansi1 : t.ansi2).child(status))
             .child(div().flex_1().min_w(0).truncate().text_size(12).child(f.path))
-            .when(f.conflict, e => e.child(div().text_size(10).text_color(t.ansi1).child("conflict")))
-            .child(button(`gt-work-${scope}-stage-${i}`, staged ? "Unstage" : "Stage", staged ? t.muted : t.ansi2,
-              idle && eligible(f, scope), cx => change(v, op, [f], cx), t))
-            .when(!staged, e => e.child(button(`gt-work-discard-${i}`, "Discard", t.ansi1,
-              idle && !f.conflict, cx => change(v, "discard", f, cx), t)));
+            .when(f.conflict, el => el.child(button(`gt-work-resolve-${i}`, "Mark as Resolved…", t.ansi3, idle,
+              () => openResolve(props(), f.path), t)))
+            .when(!f.conflict, el => el.child(button(`gt-work-${scope}-stage-${i}`, staged ? "Unstage" : "Stage", staged ? t.muted : t.ansi2,
+              idle && eligible(f, scope), cx => change(v, op, [f], cx), t)))
+            .when(!staged && !f.conflict, e => e.child(button(`gt-work-discard-${i}`, "Discard", t.ansi1,
+              idle, cx => change(v, "discard", f, cx), t)));
         })))
       .child(Scrollbar.vertical(`gt-work-${scope}-list`).absolute().inset_0()));
 }
 
-const CHILDREN = ["git-tree.diffOpen", "git-tree.fileMenuOpen", "git-tree.historyOpen", "git-tree.restoreOpen"];
+const CHILDREN = ["git-tree.diffOpen", "git-tree.fileMenuOpen", "git-tree.resolveOpen", "git-tree.historyOpen", "git-tree.restoreOpen"];
 function childOpen(p) {
   return CHILDREN.some(key => {
     const child = shared(key);

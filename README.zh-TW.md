@@ -111,7 +111,9 @@ Commit：
 - 遠端分支：checkout 成追蹤它的本地分支（已有同名本地分支時改成切過去），或刪除遠端上的分支
 - Tag：推到 origin（沒有 origin 時用第一個 remote）、刪除本地 tag、連同遠端一起刪
 
-Stash：Apply、Pop、Copy stash SHA、Drop。
+Stash:Apply 使用選取的 SHA。Pop 套用該 SHA,成功後才移除。Pop、Drop 會核對位置與 SHA,清單變動時請重新整理。仍可用 Copy stash SHA 複製版本。修改訊息會核對整份清單,替換前備份原始 reflog。Pop、Drop 與修改訊息需在 repo 所在機器安裝 Python 3.8+,且 Git 使用 files 格式的 refs。若中途異常關閉,請先檢查 stash 清單與工作目錄再重試;原始 reflog 備份可能保留在 Git 共用目錄的 `git-tree-backup-*`。
+
+在衝突檔案選擇 **Mark as Resolved…**,確認後暫存目前內容或刪除結果。偵測到疑似衝突標記時會額外警告。不會自動繼續 merge 或 rebase。
 
 未提交的變更：Ask *agent* to commit、Stash all changes（`git stash push --include-untracked`）、Discard all changes（`git reset --hard HEAD` 再 `git clean -fd`：未追蹤的檔案會被刪除，被 ignore 的檔案保留）。
 
@@ -200,7 +202,7 @@ merge、rebase、cherry-pick 或 revert 停在衝突時，標題下方會出現�
 **Push ↑** 因為 upstream 有你的分支沒有的 commit 而被拒絕時（通常是 amend 或 rebase 了已經 push 過的 commit），會跳出對話框，而不是只顯示錯誤：
 
 - 顯示分支超前與落後 upstream 的 commit 數，並列出 force push 會從遠端移除的 commit（最多 8 個，其餘只顯示數量）。
-- **Force push** 執行 `git push --force-with-lease`。如果 upstream 在你上次 fetch 之後又有人 push，git 會拒絕，別人新推的 commit 不會在你沒看到的情況下被蓋掉。
+- **Force push** 綁定預覽的本地與 upstream SHA。即使背景 fetch,Git 仍以預覽時的 SHA 核對遠端分支。分支或推送目標改變時需重新預覽。
 - **Cancel** 或 Esc 不改動遠端。
 - 如果沒有需要取代的 commit，會照舊顯示「Pull (or rebase) first」的錯誤。
 

@@ -6,6 +6,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { props, closeOverlay, openOverlay, exec, notify, theme, setShared, run, spaces, panes } from "herdr";
 import { openRebase } from "./rebase.js";
+import { changeStash } from "./stash.js";
 import { DEL } from "./diff.js";
 import { commitPrompt, requestCommit, sendAgentPrompt } from "./ai-commit.js";
 import { providerItems, chooseProvider, checkBranch, trackCreation } from "./provider-menu.js";
@@ -55,13 +56,13 @@ function items(p) {
     ];
   }
   if (p.menu === "stash") {
-    // stash@{n} as of the last refresh; git needs the reflog name, not the hash, to pop or drop.
+    // Apply by object ID; destructive actions also check the displayed slot.
     const s = p.stash;
     return [
-      { label: "Apply stash", op: "stash", done: `Applied ${s}`, body: p.subject, steps: [["stash", "apply", s]] },
-      { label: "Pop stash", op: "stash", done: `Popped ${s}`, body: p.subject, steps: [["stash", "pop", s]] },
+      { label: "Apply stash", op: "stash", done: `Applied ${s}`, body: p.subject, steps: [["stash", "apply", p.hash]] },
+      { label: "Pop stash", op: "stash", done: `Popped ${s}`, body: p.subject, stashAction: "pop" },
       { label: "Copy stash SHA", op: "copy", copy: p.hash, separator: true },
-      { label: "Drop stash", op: "stash", done: `Dropped ${s}`, body: p.subject, steps: [["stash", "drop", s]],
+      { label: "Drop stash", op: "stash", done: `Dropped ${s}`, body: p.subject, stashAction: "drop",
         danger: true, separator: true, confirm: "Click again: delete this stash" },
     ];
   }
@@ -231,7 +232,8 @@ function choose(v, i, cx) {
   v.busy = it.label; v.force = null;
   cx.spawn(async (cx) => {
     try {
-      for (const args of it.steps) {
+      if (it.stashAction) await changeStash(p, it.stashAction);
+      else for (const args of it.steps) {
         // Pushes never prompt: a credential prompt would hang with no terminal to answer it.
         const r = await exec("env", ["GIT_TERMINAL_PROMPT=0", "git", ...args], { cwd: p.root, on: p.on, timeout: 120000 });
         if (r.code === 0) {

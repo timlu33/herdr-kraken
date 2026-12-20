@@ -3,8 +3,10 @@ import { h_flex, v_flex } from "gpui-base";
 import { checking, closeOverlay, exec, notify, openOverlay, props, setShared, shared, theme } from "herdr";
 import { openHistory } from "./history.js";
 import { openRestore } from "./restore.js";
+import { applyResolve, previewResolve } from "./resolve-git.js";
 
 const OPEN = "git-tree.fileMenuOpen";
+const RESOLVE_OPEN = "git-tree.resolveOpen";
 const absolute = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
 function name(path) {
   const end = path.endsWith("/") ? path.length - 1 : path.length;
@@ -28,6 +30,7 @@ export function openFileMenu(c) {
   add("absolute", "Copy File Path", true);
   add("relative", "Copy Relative Path");
   add("name", "Copy File Name");
+  if (c.work && c.conflict) add("resolve", "Mark as Resolved…", true);
   if (version && !c.conflict && (c.work || !c.deleted)) {
     add("restore", c.work ? `Restore ${c.hash.slice(0, 8)} version…` : "Restore this version…", true);
   }
@@ -35,13 +38,27 @@ export function openFileMenu(c) {
   openOverlay({ mod: "git-tree", kind: "popup", width: 282, height, props: { fileMenu: true, c, items } });
 }
 
+export function openResolve({ root, on, path }, target = path) {
+  openOverlay({ mod: "git-tree", kind: "window", key: "git-tree-resolve", width: 560, height: 240,
+    props: { fileMenu: true, resolve: true, c: { root, on, path: target } } });
+}
+
 export function initFileMenu(v, cx) {
-  const { c, items, overlay } = props();
+  const { c, items, overlay, resolve } = props();
+  v.openKey = resolve ? RESOLVE_OPEN : OPEN;
   v.file = c; v.items = items; v.menuOverlay = overlay; v.at = 0;
   v.filename = name(c.path);
   v.handle = cx.focus_handle(); v.handle.focus();
   if (checking()) return;
-  setShared(OPEN, { root: c.root, on: c.on ?? null, overlay });
+  setShared(v.openKey, { root: c.root, on: c.on ?? null, overlay });
+  if (resolve) {
+    cx.spawn(async cx => {
+      try { v.preview = await previewResolve(exec, c); }
+      catch (e) { v.error = e.message ?? String(e); }
+      if (!v.closed) cx.notify();
+    });
+    return;
+  }
   if (c.mayRename && !c.conflict) {
     v.detecting = true;
     cx.spawn(async cx => {
@@ -78,7 +95,8 @@ function enabled(v, { action }) {
 }
 
 export function closeFileMenu(v) {
-  if (v.menuOverlay != null && shared(OPEN)?.overlay === v.menuOverlay) setShared(OPEN, null);
+  v.closed = true;
+  if (v.menuOverlay != null && shared(v.openKey)?.overlay === v.menuOverlay) setShared(v.openKey, null);
 }
 
 function choose(v, item, cx) {
@@ -98,7 +116,9 @@ function choose(v, item, cx) {
     });
     return;
   }
-  if (action === "restore") {
+  if (action === "resolve") {
+    openResolve(c);
+  } else if (action === "restore") {
     const target = c.workPath ? { ...c, path: c.workPath } : c;
     openRestore(target, { hash: c.hash, path: c.historyPath ?? c.path, subject: c.subject });
   } else if (["history", "blame", "head", "work"].includes(action)) {
@@ -111,7 +131,61 @@ function choose(v, item, cx) {
   closeOverlay(v.menuOverlay);
 }
 
+function resolve(v, preview, confirmMarkers, cx) {
+  if (v.closed || v.busy || v.preview !== preview || v.confirmMarkers !== confirmMarkers) return;
+  if (preview.markers && !confirmMarkers) { v.confirmMarkers = true; cx.notify(); return; }
+  const c = v.file;
+  v.busy = true; cx.notify();
+  cx.spawn(async cx => {
+    try {
+      await applyResolve(exec, c, preview, confirmMarkers);
+    } catch (e) {
+      v.busy = false; v.preview = null; v.error = e.message ?? String(e);
+      if (!v.closed) cx.notify();
+      return;
+    }
+    setShared("git-tree.workChanged", { root: c.root, on: c.on ?? null, seq: Date.now() });
+    notify({ title: preview.deleted ? "Deletion marked as resolved" : "File marked as resolved", body: c.path, level: "success" });
+    if (!v.closed) closeOverlay(v.menuOverlay);
+  });
+}
+
+function renderResolve(v) {
+  const t = theme(), { root, path } = v.file, { preview, confirmMarkers } = v;
+  const cancel = () => { if (!v.busy) closeOverlay(v.menuOverlay); };
+  const button = (id, label, color, action) => div().id(`gt-resolve-${id}`).flex_none().px(10).py(6).rounded(6)
+    .border_1().border_color(t.border).text_color(v.busy ? t.dim : color)
+    .when(!v.busy, el => el.cursor_pointer().hover(s => s.bg(t.hover)).on_click((_e, cx) => action(cx))).child(label);
+  return v_flex().id("git-tree-resolve").size_full().bg(t.background).text_color(t.foreground).text_size(12)
+    .track_focus(v.handle).on_key_down((e, cx) => {
+      if (e.key === "escape") { cancel(); cx.stop_propagation(); }
+    })
+    .child(h_flex().h(42).flex_none().items_center().gap(12).px(14).bg(t.chrome)
+      .child(div().font_semibold().text_size(14).child("Mark as Resolved"))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(root)))
+    .child(v_flex().flex_1().min_h(0).gap(8).p(14).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .child(div().font_semibold().truncate().child(/[\r\n\t]/.test(path) ? JSON.stringify(path) : path))
+      .when(!preview, el => el.child(div().text_color(v.error ? t.ansi1 : t.muted).child(v.error || "Checking conflict and working file…")))
+      .when(Boolean(preview), el => el.child(div().child(preview.deleted
+        ? "The file is missing. Stage its deletion as the resolution?"
+        : "Stage the entire working file as the resolution?"))
+        .child(div().text_color(t.muted).child("Only this path will be staged. No commit or merge continuation."))
+        .when(preview.markers, row => row.child(div().text_color(confirmMarkers ? t.ansi1 : t.ansi3)
+          .child(confirmMarkers ? "Conflict markers may remain. Are you sure you want to stage them?"
+            : "Possible conflict markers found. An additional confirmation is required.")))))
+    .child(h_flex().h(52).flex_none().items_center().gap(8).px(14).border_t(1).border_color(t.border)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .when(Boolean(preview && confirmMarkers), el => el.child(button("markers", v.busy ? "Staging…" : "Stage with Markers",
+        t.ansi1, cx => resolve(v, preview, confirmMarkers, cx))))
+      .child(div().flex_1())
+      .child(button("cancel", v.error ? "Close" : "Cancel", t.foreground, cancel))
+      .when(Boolean(preview && !confirmMarkers), el => el.child(button("confirm",
+        v.busy ? "Staging…" : preview.deleted ? "Confirm Deletion" : "Mark as Resolved", t.ansi3,
+        cx => resolve(v, preview, confirmMarkers, cx)))));
+}
+
 export function renderFileMenu(v) {
+  if (v.openKey === RESOLVE_OPEN) return renderResolve(v);
   const t = theme(), { items } = v;
   const title = v.detecting ? "Checking staged rename…" : v.filename;
   return v_flex().id("git-tree-file-menu").track_focus(v.handle).w_full().p(5).bg(t.popover).text_size(12.8)

@@ -5,6 +5,7 @@ import { openCommitMenu, openDropMenu, openStashMenu, openWorkMenu, initMenu, re
 import { openDiff, initDiff, renderDiff, closeDiff, ADD, DEL } from "./diff.js";
 import { initRebase, renderRebase, closeRebase } from "./rebase.js";
 import { openForcePush, initForce, renderForce } from "./force.js";
+import { changeStash } from "./stash.js";
 import { openWorkFiles, initWorkFiles, renderWorkFiles, closeWorkFiles } from "./work.js";
 import { initRequest, renderRequest, closeRequest } from "./request.js";
 import { initCompare, renderCompare, closeCompare, selectedBase, selectBase, compareSelected } from "./compare.js";
@@ -73,7 +74,7 @@ function parseStashes(out) {
   return out.split("\n").filter(Boolean).map((line) => {
     const [ref, hash, parents, subject, when] = line.split(SEP);
     return { stash: ref, hash, short: hash.slice(0, 7), base: parents.split(" ")[0], subject: subject.replace(/^(WIP on|On) [^:]+: /, ""),
-      author: "", when, parents: [], refs: [] };
+      logMessage: subject, author: "", when, parents: [], refs: [] };
   });
 }
 
@@ -436,7 +437,9 @@ export default class GitTree extends View {
         const commits = withWork(log.stdout.replace(/\n$/, "").split("\n").filter(Boolean).map(parse), head.stdout.trim(), work, root);
         const lanes = layoutGraph(commits);
         markWork(commits);
-        ({ rows: this.rows, width: this.lanes } = withStashes(commits, stash.code === 0 ? parseStashes(stash.stdout) : [], lanes));
+        const entries = stash.code === 0 ? parseStashes(stash.stdout) : [];
+        this.stashSnapshot = entries.map(s => `${s.hash} ${s.logMessage}`).join("\n");
+        ({ rows: this.rows, width: this.lanes } = withStashes(commits, entries, lanes));
         this.stashLane = this.lanes > lanes ? lanes : -1;
         this.limited = commits.filter(c => !c.work).length >= (this.limit ?? LIMIT);
         this.findHits();
@@ -519,6 +522,7 @@ export default class GitTree extends View {
 
   startAmend(cx) {
     if (!this.canAmend()) return;
+    this.editStack = this.stashSnapshot;
     this.editing = this.selected; this.amendText.set_value(this.message); this.amendText.focus(); cx.notify();
   }
   cancelAmend(cx) { this.editing = null; this.amendText.blur(); this.focus.focus(); cx.notify(); }
@@ -555,33 +559,7 @@ export default class GitTree extends View {
     this.amending = true; cx.notify();
     cx.spawn(async cx => {
       try {
-        const listRes = await exec("git", [...READ, "stash", "list", `--format=%gd${SEP}%H${SEP}%gs`], { cwd: root, on });
-        if (listRes.code !== 0) throw new Error((listRes.stderr || listRes.stdout).trim() || "Failed to read stash list");
-        const entries = listRes.stdout.split("\n").filter(Boolean).map(l => {
-          const [, h, ...rest] = l.split(SEP);
-          return { hash: h, msg: rest.join(SEP) };
-        });
-        const idx = entries.findIndex(e => e.hash === hash);
-        if (idx < 0) throw new Error("This stash changed or was dropped since you started editing. Refresh and try again.");
-        const metaRes = await exec("git", [...READ, "show", "-s", "--format=%P%n%an%n%ae%n%aI%n%cn%n%ce%n%cI", hash], { cwd: root, on });
-        if (metaRes.code !== 0) throw new Error((metaRes.stderr || metaRes.stdout).trim() || "Failed to read stash commit");
-        const [parentsLine = "", an = "", ae = "", ai = "", cn = "", ce = "", ci = ""] = metaRes.stdout.trimEnd().split("\n");
-        const parentArgs = parentsLine.split(" ").filter(Boolean).flatMap(p => ["-p", p]);
-        const envArgs = [
-          `GIT_AUTHOR_NAME=${an}`, `GIT_AUTHOR_EMAIL=${ae}`, `GIT_AUTHOR_DATE=${ai}`,
-          `GIT_COMMITTER_NAME=${cn}`, `GIT_COMMITTER_EMAIL=${ce}`, `GIT_COMMITTER_DATE=${ci}`,
-        ];
-        const treeRes = await exec("env", [...envArgs, "git", "commit-tree", `${hash}^{tree}`, ...parentArgs, "-m", msg], { cwd: root, on, timeout: 60000 });
-        if (treeRes.code !== 0) throw new Error((treeRes.stderr || treeRes.stdout).trim().split("\n").slice(-6).join("\n"));
-        const newHash = treeRes.stdout.trim();
-        const reflogMsg = msg.split("\n")[0].trim() || msg;
-        entries[idx] = { hash: newHash, msg: reflogMsg };
-        const delRes = await exec("git", ["update-ref", "-d", "refs/stash"], { cwd: root, on });
-        if (delRes.code !== 0) throw new Error((delRes.stderr || delRes.stdout).trim() || "Failed to clear refs/stash");
-        for (let i = entries.length - 1; i >= 0; i--) {
-          const st = await exec("git", ["stash", "store", "-m", entries[i].msg, entries[i].hash], { cwd: root, on });
-          if (st.code !== 0) throw new Error((st.stderr || st.stdout).trim() || "Failed to restore stash entry");
-        }
+        const newHash = await changeStash({ root, on, hash }, "rename", this.editStack, msg);
         notify({ title: "Stash message updated", level: "success", timeout: 3000 });
         this.editing = null; this.amendText.blur(); this.focus.focus();
         if (this.selected === hash) { this.selected = null; this.pick(newHash, cx); }
