@@ -20,13 +20,13 @@ export function selectBase(root, on, row) {
   setShared("git-tree.compareBase", row ? { root, on: on ?? null, ref: row.hash, label: row.short, subject: row.subject } : null);
 }
 
-function open(root, on, left, right, pickRight = false) {
+export function openComparison(root, on, left, right, pickRight = false) {
   openOverlay({ mod: "git-tree", kind: "window", key: "git-tree-compare", width: 1020, height: 680,
     props: { compare: true, root, on, left, right, pickRight, agent: repoAgent(root, on) } });
 }
 
 export function compareSelected(root, on, base, right) {
-  open(root, on, { ref: base.ref, label: base.label }, right);
+  openComparison(root, on, { ref: base.ref, label: base.label }, right);
   selectBase(root, on, null);
 }
 
@@ -37,7 +37,7 @@ export function chooseCompare(p, action) {
     : { ref: p.hash, label: p.short };
   if (action === "select") selectBase(root, on, compareBase?.ref === p.hash ? null : p);
   else if (action === "selected") compareSelected(root, on, compareBase, current);
-  else open(root, on, current, action === "work" ? WORK : HEAD, action === "pickBranch");
+  else openComparison(root, on, current, action === "work" ? WORK : HEAD, action === "pickBranch");
   closeOverlay(p.overlay);
 }
 

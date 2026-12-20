@@ -94,6 +94,15 @@ Click the branch name in the Git Tree header (also available on detached HEAD). 
 - **Merged into** chooses the target for Git ancestry checks, not a merge operation. The target itself is excluded from both merge filters. Squash merges may still appear unmerged. The initial target prefers the remote default, then main/master, current or another available branch. Linked worktrees share favorites, sorting, filter and target per machine and repository.
 - Double-click or press Enter to check out a branch. Right-click or use **⋯** for graph navigation, compare, create, local rename, upstream settings, merge, rebase, deletion and applicable GitHub/GitLab actions. Renaming does not rename the remote. For branches in another worktree, jump to its open Herdr tab or copy the path. Individual remote branches can be fetched or checked out with tracking. Remote deletion checks the expected SHA; local deletion uses `git branch -d`.
 
+### Tag Manager
+
+Click **Tags** in the graph header or switch from **Branches**. Search all tags by name, message, tagger or SHA, independent of the graph limit. Sort by **Version** (numeric components and prereleases), **Name** or **Date** (UTC, falling back to commit date for lightweight tags). Double-click or press Enter for details. A remote listing alone does not include dates or messages.
+
+- **+ New Tag** or **Create tag here…** opens a form. Choose a branch, tag or commit SHA and review the resolved commit. Lightweight tags point directly at it; unsigned annotated tags require a message. Push is opt-in. A failed push keeps the local tag; **Retry Push** does not recreate it.
+- **Refresh local** never contacts the server. Select a remote and click **Check remote**. Results are cached for one hour; **Refresh remote** bypasses the cache. Unchecked or failed lookups are not evidence that a tag is local only. **Conflict** means the tag object IDs differ, even if both point to the same commit.
+- Right-click or use **⋯** to push, fetch a remote-only tag or confirm deletion. Remote deletion requires a checked version. Combined deletion is available only for identical objects and removes the remote first. Nothing force-overwrites a tag. Push and remote deletion require one matching fetch/push URL. Remote changes invalidate the cached list; check again to refresh it.
+- **Compare with Previous Tag** looks for a reachable earlier release, preferring the same prefix and excluding the same commit. Use **Select for Compare** on one tag and compare from another to override the choice. Also available: compare with HEAD, show in graph, create a branch, detached checkout, copy names and SHAs, and open GitHub/GitLab tag pages on recognized remotes. Fetch a remote-only tag before using local history actions.
+
 ### Compare commits and branches
 
 - Right-click the first commit → **Select for compare**, then right-click another → **Compare with selected**. Alternatively, ⌘-click (Ctrl-click) each commit in order. The first commit is pinned by SHA; × clears it.
@@ -111,7 +120,7 @@ Commit:
 - Create a pull request (GitHub) or merge request (GitLab) without an agent
 - Ask *agent* to create a pull request (GitHub) or merge request (GitLab) for the branch
 - Cherry pick (merge commits get `-m 1`), Revert
-- Create branch here, Create tag here (name typed in the menu)
+- Create branch here (inline), Create tag here… (Tag Manager form)
 - Interactive rebase \<branch\> onto \<sha\>… (see [Interactive rebase](#interactive-rebase))
 - Checkout \<sha\> (detached HEAD)
 - Reset the current branch to this commit: soft, mixed, hard
@@ -283,7 +292,7 @@ Git Tree then sits in the right-hand panel of Herdr's default layout, with a **G
 | `menu.js` | Context menu and drop menu; opened as a popup of the same mod (`props.menu`) |
 | `provider-menu.js`, `providers/` | Remote and branch resolution, CLI lookups, branch checks, push and MR / PR creation |
 | `request.js`, `request-view.js`, `request-form.js` | MR / PR form, target rules, preview and draft lifecycle |
-| `refs/` | Branch Manager, preferences, tracking status and branch actions |
+| `refs/` | Branch and Tag Managers, preferences, version sorting and local/remote actions |
 | `compare.js`, `compare-view.js`, `compare-git.js` | Comparison window, revision selection and read-only Git comparisons |
 | `diff.js` | Single-file diff window and shared text/image preview |
 | `work.js` / `work-git.js` | Worktree staging popup and per-file Git operations |

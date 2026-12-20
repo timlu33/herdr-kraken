@@ -260,7 +260,9 @@ Commit 數只計右側獨有的 `A..B`。Working Tree 僅支援 Direct，包含 
 
 ## 04. Branch Manager
 
-**A～D 已實作**：點標題列分支名稱開啟列表。支援搜尋、篩選、排序、可選合併基準、追蹤及工作樹狀態、單一分支操作與跨工作樹收藏。批次清理及 Tag Manager 尚未實作。
+**A～D 已實作**：點標題列分支名稱開啟列表。支援搜尋、篩選、排序、可選合併基準、追蹤及工作樹狀態、單一分支操作與跨工作樹收藏。批次清理尚未實作。
+
+**Tag Manager F～I 已實作**：從標題列 Tags 或 Branches 視窗切換。支援版本排序、輕量與附註標籤、手動查詢遠端（一小時快取）、以物件 SHA 比對同步狀態、單筆推送／抓取／刪除、前版與自訂比較、圖表定位及 GitHub／GitLab 連結。
 
 目前 Git Tree 的 Branch 操作主要依賴圖上的標籤。
 
@@ -1285,7 +1287,8 @@ git-tree/
 - [x] Git Blame。
 - [ ] Advanced Search。
 - [x] Branch Manager A～D。
-- [ ] Branch Cleanup 與 Tag Manager。
+- [x] Tag Manager F～I。
+- [ ] Branch Cleanup。
 - [ ] Reflog / Recovery Center。
 - [ ] Graph 顯示 MR / PR 編號、審核與 CI 狀態，支援詳細資訊、快取與背景更新。
 

@@ -13,6 +13,8 @@ import { openFileMenu, initFileMenu, renderFileMenu, closeFileMenu } from "./fil
 import { initHistory, renderHistory, closeHistory } from "./history.js";
 import { initRestore, renderRestore, closeRestore } from "./restore.js";
 import { openManager, initManager, renderManager, closeManager } from "./refs/manager.js";
+import { initTagForm, renderTagForm, closeTagForm } from "./refs/tag-form.js";
+import { initTagDetails, renderTagDetails } from "./refs/tag-details.js";
 import { initBranchActions, renderBranchActions, closeBranchActions } from "./refs/actions.js";
 import { repoAgent } from "./ai-commit.js";
 import { PROVIDER_CONFIG, readProviders, menuTargets } from "./providers/remote.js";
@@ -258,6 +260,9 @@ export default class GitTree extends View {
   init(_props, cx) {
     // Opened as its own popup menu, diff window, rebase window or force push dialog, not the tree.
     if (props()?.branchActions) { this.isBranchActions = true; return initBranchActions(this, cx); }
+    if (props()?.tagForm) { this.isTagForm = true; return initTagForm(this, cx); }
+    if (props()?.tagDetails) { this.isTagDetails = true; return initTagDetails(this, cx); }
+    this.tagSeq = shared("git-tree.tagsChanged")?.seq;
     if (props()?.refsManager) { this.isManager = true; return initManager(this, cx); }
     this.branchSeq = shared("git-tree.branchesChanged")?.seq;
     if (props()?.menu) { this.isMenu = true; return initMenu(this, cx); }
@@ -363,6 +368,7 @@ export default class GitTree extends View {
 
   async close() {
     if (this.isBranchActions) return closeBranchActions(this);
+    if (this.isTagForm) return closeTagForm(this);
     if (this.isManager) return closeManager(this);
     if (this.isDiff) return closeDiff(this);
     if (this.isRebase) return closeRebase(this);
@@ -425,10 +431,12 @@ export default class GitTree extends View {
         // Branches by short name: remote ones ("origin/feature/x") for offering to delete them too,
         // local ones for telling whether a remote branch already has a local copy.
         const remoteRefs = new Map(), localRefs = new Set();
+        this.tagObjects = new Map();
         for (const line of refs.stdout.split("\n")) {
           const [ref, hash] = line.split(" ");
           if (ref.startsWith("refs/remotes/")) remoteRefs.set(ref.slice(13), hash);
           else if (ref.startsWith("refs/heads/")) localRefs.add(ref.slice(11));
+          else if (ref.startsWith("refs/tags/")) this.tagObjects.set(ref.slice(10), hash);
         }
         invalidateChangedRefs(root, on, previous, remoteRefs);
         this.remoteRefs = remoteRefs; this.localRefs = localRefs;
@@ -763,7 +771,8 @@ export default class GitTree extends View {
       if (hosts.has(b.remote) && !requests.some(o => o.name === b.name)) requests.push({ ...b, host: hosts.get(b.remote).provider });
     }
     // Tags here: the label right-clicked, else every one. They push to origin, else the first remote.
-    const tags = r.refs.filter(x => x.kind === "tag" && (!under || under === x)).map(x => x.name);
+    const tags = r.refs.filter(x => x.kind === "tag" && (!under || under === x))
+      .map(x => ({ name: x.name, oid: this.tagObjects.get(x.name), hash: r.hash }));
     const remoteNames = [...new Set([...this.remoteRefs.keys()].map(n => n.slice(0, n.indexOf("/"))))];
     const remote = remoteNames.includes("origin") ? "origin" : remoteNames[0] ?? null;
     // Reset moves the current branch; a detached HEAD has none to name.
@@ -1055,6 +1064,8 @@ export default class GitTree extends View {
 
   render(cx) {
     if (this.isBranchActions) return renderBranchActions(this, cx);
+    if (this.isTagForm) return renderTagForm(this, cx);
+    if (this.isTagDetails) return renderTagDetails(this);
     if (this.isManager) return renderManager(this, cx);
     if (this.isMenu) return renderMenu(this, cx);
     if (this.isDiff) return renderDiff(this, cx);
@@ -1066,6 +1077,10 @@ export default class GitTree extends View {
     if (this.isFileMenu) return renderFileMenu(this);
     if (this.isHistory) return renderHistory(this);
     if (this.isRestore) return renderRestore(this);
+    const tagChange = shared("git-tree.tagsChanged");
+    if (tagChange && tagChange.seq !== this.tagSeq && !this.loading && this.matchesJump(tagChange)) {
+      this.tagSeq = tagChange.seq; this.stamp = null; this.refresh(cx);
+    }
     const changed = shared("git-tree.branchesChanged");
     if (changed && changed.seq !== this.branchSeq && !this.loading && this.matchesJump(changed)) {
       this.branchSeq = changed.seq;
@@ -1110,6 +1125,8 @@ export default class GitTree extends View {
             .tooltip("Manage branches").on_click(() => openManager(this.root, this.on)).text_size(11).text_color(this.switching ? t.dim : t.ansi2)
             .truncate().child(this.switching ? `switching to ${this.switching}…` : `${this.branch || "Branches"} ⌄`))))
         .when(Boolean(this.root), e => e
+          .child(div().id("git-tree-tags").flex_none().px(5).py(4).rounded(4).text_size(11).text_color(t.ansi3)
+            .cursor_pointer().hover(s => s.bg(t.hover)).tooltip("Manage tags").on_click(() => openManager(this.root, this.on, "tags")).child("Tags"))
           .child(this.remoteButton("fetch", "Fetch", 0, t))
           .child(this.remoteButton("pull", "Pull ↓", this.behind, t))
           .child(this.remoteButton("push", "Push ↑", this.ahead, t)))

@@ -79,5 +79,6 @@ export function webLink(target, action, hash) {
   const base = `https://${target.host}/${urlPath(target.project)}`;
   if (action === "repository") return base;
   const prefix = target.provider === "gitlab" ? `${base}/-` : base;
+  if (action === "tag") return `${prefix}/${target.provider === "gitlab" ? "tags" : "releases/tag"}/${urlPath(target.tag)}`;
   return action === "branch" ? `${prefix}/tree/${urlPath(target.branch)}` : `${prefix}/commit/${hash}`;
 }

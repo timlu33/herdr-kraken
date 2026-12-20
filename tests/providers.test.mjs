@@ -30,6 +30,8 @@ test("Git config: a local alias tracks a differently named branch, not the other
   assert.deepEqual(menuTargets(repo, [{ kind: "remote", name: "origin/fix/login" }]), [{ ...hub, local: null }]);
   assert.equal(webLink(hub, "repository"), "https://github.com/me/repo");
   assert.equal(webLink(hub, "commit", "abc"), "https://github.com/me/repo/commit/abc");
+  assert.equal(webLink({ ...hub, tag: "build/v1+2" }, "tag"), "https://github.com/me/repo/releases/tag/build/v1%2B2");
+  assert.equal(webLink({ ...selected[0], tag: "v1#3" }, "tag"), "https://code.example.org/a/b/c/-/tags/v1%233");
 });
 
 test("custom GitLab hosts are recognized by the repo machine's CLI, not arbitrary local paths", async () => {

@@ -94,6 +94,15 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 - **Merged into** 只切換 Git 祖先關係的判定基準，不會執行合併。兩個合併篩選都排除基準本身；Squash Merge 可能仍顯示未合併。預設優先使用遠端預設分支，再找 main／master、目前或其他可用分支。同機器、同 repo 的工作樹共用收藏、排序、篩選及基準。
 - 雙擊或按 Enter 切換分支。右鍵或 **⋯** 可定位圖表、比較、建立、本地改名、設定或取消 upstream、合併、rebase、刪除及使用適用的 GitHub／GitLab 操作。改名不會修改遠端。其他工作樹使用中的分支可跳到已開啟的 Herdr 分頁或複製路徑。遠端分支可單獨 Fetch 或建立追蹤分支。遠端刪除核對預期 SHA；本地刪除使用 `git branch -d`。
 
+### Tag Manager 標籤管理
+
+點圖表標題列的 **Tags** 或從 **Branches** 切換。可搜尋名稱、訊息、標記者或 SHA，不受圖表載入筆數限制。支援 **Version**（數字版本與預發行版）、**Name**、**Date**（UTC，輕量標籤採 commit 日期）排序。雙擊或按 Enter 查看詳細資訊。僅查詢遠端清單不會取得日期與訊息。
+
+- 點 **+ New Tag** 或在圖表右鍵選 **Create tag here…**，從分支、標籤或 SHA 選定目標並確認 commit。Lightweight 直接指向 commit；Annotated 需填訊息，不簽章。預設只建立本地標籤。勾選推送後若失敗，本地標籤仍保留，按 **Retry Push** 只重試推送。
+- **Refresh local** 不會連線。選擇遠端後按 **Check remote** 查詢，快取一小時；**Refresh remote** 可強制更新。未查詢或查詢失敗不會被當作僅存在本地。**Conflict** 表示標籤物件 SHA 不同，即使兩者指向同一 commit 也算衝突。
+- 右鍵或 **⋯** 可推送、抓取遠端獨有標籤、確認後刪除。刪除遠端標籤需核對已查詢的版本。兩端物件相同才提供合併刪除，先刪遠端再刪本地。不強制覆寫標籤。推送與遠端刪除要求唯一且相同的 fetch／push URL。遠端操作後快取失效，需再次查詢。
+- **Compare with Previous Tag** 從歷史可達的較早版本中優先找同前綴標籤，排除相同 commit。也可在第一個標籤選 **Select for Compare**，再從另一個標籤比較。另支援與 HEAD 比較、定位圖表、建立分支、切換至 detached HEAD、複製名稱與 SHA，以及開啟已辨識的 GitHub／GitLab 標籤頁。僅存在遠端的標籤需先 Fetch 才能操作本地歷史。
+
 ### 比較 Commit 與分支
 
 - 右鍵第一筆 commit → **Select for compare**，再右鍵第二筆 → **Compare with selected**。也可以按住 ⌘（或 Ctrl）依序點兩筆 commit。第一筆以 SHA 固定，按 × 可取消。
@@ -111,7 +120,7 @@ Commit：
 - 不透過 Agent 直接建立 GitHub PR 或 GitLab MR
 - Ask *agent* to create a pull request（GitHub）或 merge request（GitLab）
 - Cherry pick（merge commit 自動加 `-m 1`）、Revert
-- Create branch here、Create tag here（在選單裡輸入名稱）
+- Create branch here（在選單輸入名稱）、Create tag here…（開啟建立標籤表單）
 - Interactive rebase \<branch\> onto \<sha\>…（見 [Interactive rebase](#interactive-rebase)）
 - Checkout \<sha\>（detached HEAD）
 - Reset 目前分支到這個 commit：soft、mixed、hard
@@ -283,7 +292,7 @@ Git Tree 會放在 Herdr 預設 layout 右側的面板裡，tab bar 右上角、
 | `menu.js` | 右鍵選單與拖曳後的選單；以同一個 mod 的 popup 開啟（`props.menu`） |
 | `provider-menu.js`、`providers/` | 遠端與分支判斷、CLI 查詢、分支檢查、推送與建立 MR / PR |
 | `request.js`、`request-view.js`、`request-form.js` | MR / PR 表單、目標分支規則、預覽與草稿管理 |
-| `refs/` | 分支管理視窗、偏好、追蹤狀態與分支操作 |
+| `refs/` | 分支與標籤管理、偏好、版本排序及本地／遠端操作 |
 | `compare.js`、`compare-view.js`、`compare-git.js` | 比較視窗、版本選擇及唯讀 Git 比較 |
 | `diff.js` | 單檔 diff 視窗與共用的文字、圖片預覽 |
 | `work.js`／`work-git.js` | Worktree staging popup 與單檔 Git 操作 |

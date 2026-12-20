@@ -4,11 +4,12 @@ import { readBranches } from "./branch-git.js";
 import { filters, sorts, indexBranches, preferenceKey, visibleBranches } from "./branches.js";
 import { openBranchActions } from "./actions.js";
 import { managerView } from "./manager-view.js";
+import { initTags, renderTags } from "./tags.js";
 
 const CHANGED = "git-tree.branchesChanged";
-export function openManager(root, on) {
+export function openManager(root, on, section = "branches") {
   openOverlay({ mod: "git-tree", kind: "window", key: "git-tree-refs", width: 1000, height: 660,
-    props: { refsManager: true, root, on } });
+    props: { refsManager: true, root, on, section } });
 }
 
 export function initManager(v, cx) {
@@ -16,6 +17,8 @@ export function initManager(v, cx) {
   v.ctx = { root, on, manager: overlay };
   v.handle = cx.focus_handle(); v.handle.focus();
   v.scroll = VirtualListScrollHandle.new();
+  v.switchSection = section => openManager(root, on, section);
+  if (props().section === "tags") return initTags(v, cx);
   v.search = InputState.new({ placeholder: "Search branch, upstream, SHA, author or message" });
   v.search.on("change", (_, cx) => update(v, cx));
   v.search.on("submit", (_, cx) => act(v, "enter", cx));
@@ -25,7 +28,9 @@ export function initManager(v, cx) {
   if (!checking()) load(v, cx);
 }
 
-export function closeManager(v) { v.search.release(); }
+export function closeManager(v) {
+  v.expiry?.cancel(); v.search.release(); v.scroll.release();
+}
 
 function save(v, patch) {
   setShared(v.prefKey, { ...shared(v.prefKey), ...patch });
@@ -99,6 +104,7 @@ function act(v, action, cx, value) {
 }
 
 export function renderManager(v, cx) {
+  if (props().section === "tags") return renderTags(v, cx);
   const change = shared(CHANGED);
   if (change && change.seq !== v.seq && !v.loading && change.root === v.ctx.root && (change.on ?? null) === (v.ctx.on ?? null)) {
     v.seq = change.seq;
