@@ -3,6 +3,7 @@ import { checking, closeOverlay, openOverlay, props, setShared, shared } from "h
 import { clearDiffBody, closeDiff, initDiffBody, previewImage, showPatch } from "./diff.js";
 import { history, fileDiff, fullFile } from "./history-git.js";
 import { openRestore } from "./restore.js";
+import { startBlame } from "./blame.js";
 export { renderHistory } from "./history-view.js";
 
 export function openHistory(c, mode = "history") {
@@ -19,9 +20,14 @@ export function initHistory(v, cx) {
   v.handle = cx.focus_handle(); v.handle.focus();
   v.scroll = VirtualListScrollHandle.new();
   v.action = (action, cx, i) => act(v, action, cx, i);
+  v.jump = hash => {
+    setShared("git-tree.jump", { root: p.root, on: p.on, hash, seq: Date.now() });
+    closeOverlay(v.overlay);
+  };
   initDiffBody(v);
   if (checking()) return;
   setShared("git-tree.historyOpen", { root: p.root, on: p.on ?? null, overlay: p.overlay });
+  if (p.mode === "blame") return startBlame(v, { hash: p.hash, path: p.historyPath ?? p.path }, cx);
   // A shortcut compares the exact clicked tree, even if its last file change was many commits earlier.
   if (p.mode === "head" || p.mode === "work") {
     const a = { hash: p.work ? "HEAD" : p.hash, path: p.historyPath ?? p.path, deleted: !p.work && p.deleted };
@@ -33,6 +39,7 @@ export function initHistory(v, cx) {
 
 export function closeHistory(v) {
   ++v.generation;
+  v.blameScroll?.release();
   if (shared("git-tree.historyOpen")?.overlay === v.overlay) setShared("git-tree.historyOpen", null);
   v.editor?.release(); v.scroll.release();
   return closeDiff(v);
@@ -46,6 +53,7 @@ function reset(v) {
 
 function load(v, cx) {
   const previous = v.entries[v.index]?.hash, id = reset(v);
+  v.blame = null;
   v.shortcut = false; v.entries = []; v.pinned = null; v.index = 0;
   v.loading = true; v.error = null; cx.notify();
   cx.spawn(async cx => {
@@ -114,9 +122,10 @@ function act(v, action, cx, i) {
   if (action === "follow" || action === "history") return load(v, cx);
   const row = v.entries[v.index];
   if (!row) return;
-  if (action === "graph") {
-    setShared("git-tree.jump", { root: v.context.root, on: v.context.on, hash: row.hash, seq: Date.now() });
-    return closeOverlay(v.overlay);
+  if (action === "graph") return v.jump(row.hash);
+  if (action === "blame") {
+    reset(v);
+    return startBlame(v, version(row), cx);
   }
   if (action === "restore") return openRestore({ ...v.context, path: v.destination }, version(row));
   if (action === "select" || action === "modified") {

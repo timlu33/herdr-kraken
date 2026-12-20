@@ -222,7 +222,7 @@ Commit 數只計右側獨有的 `A..B`。Working Tree 僅支援 Direct，包含 
 
 ## 02. File History
 
-**A～D 已實作**：從 Commit、Staging 或 Compare 的檔案選單進入。Blame 留待 E。可查詢：
+**A～E 已實作**：從 Commit、Staging 或 Compare 的檔案選單進入。可查詢：
 
 > 這個檔案過去被哪些 Commit 修改過？
 
@@ -432,7 +432,7 @@ Git Tree 已經可以執行相當多會改寫歷史的操作：
 
 ## 07. Git Blame
 
-我認為 Git Blame 應該和 File History 一起設計。
+已整合至 File History 與檔案右鍵選單。以選定的已提交版本追溯，工作目錄預設使用 HEAD；不將尚未提交的修改歸給歷史作者。
 
 ### 功能需求
 
@@ -1379,7 +1379,7 @@ git-tree/
 - [x] Compare Branches。
 - [x] Compare with Working Tree。
 - [x] File History。
-- [ ] Git Blame。
+- [x] Git Blame。
 - [ ] Advanced Search。
 - [ ] Branch Manager。
 - [ ] Reflog / Recovery Center。

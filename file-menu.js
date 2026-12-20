@@ -17,6 +17,7 @@ export function openFileMenu(c) {
   const add = (action, label, separator = false) => items.push({ action, label, separator: separator && items.length > 0 });
   if (!c.untracked) {
     if (version) add("history", "File History");
+    if (version && (c.work || !c.deleted)) add("blame", c.work ? `Blame ${c.hash.slice(0, 8)}` : "Blame");
     add("head", "Compare with HEAD");
     if (!c.work) add("work", "Compare with Working Tree");
   }
@@ -72,7 +73,7 @@ async function stagedSource(c) {
 }
 
 function enabled(v, { action }) {
-  if (action === "history" || action === "restore") return !v.file.work || !v.file.added;
+  if (["history", "blame", "restore"].includes(action)) return !v.file.work || !v.file.added;
   return action !== "head" || !v.detecting;
 }
 
@@ -100,7 +101,7 @@ function choose(v, item, cx) {
   if (action === "restore") {
     const target = c.workPath ? { ...c, path: c.workPath } : c;
     openRestore(target, { hash: c.hash, path: c.historyPath ?? c.path, subject: c.subject });
-  } else if (action === "history" || action === "head" || action === "work") {
+  } else if (["history", "blame", "head", "work"].includes(action)) {
     // A comparison can start from an arbitrary pinned commit, not necessarily HEAD.
     const head = action === "head" && c.work && c.hash !== "HEAD";
     openHistory(head ? { ...c, hash: "HEAD", historyPath: c.headPath } : c, action);

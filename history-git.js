@@ -125,3 +125,56 @@ export async function fileDiff(c, a, b) {
   // rename threshold. Compare only the two selected blobs, never both trees.
   return git(c, [...DIFF, `${from.hash}:${from.path}`, `${to.hash}:${to.path}`, "--"]);
 }
+
+// With core.quotePath=false Git only escapes ASCII controls, quotes and backslashes.
+function blamePath(value) {
+  if (!value.startsWith('"')) return value;
+  const escapes = { a: "\x07", b: "\b", t: "\t", n: "\n", v: "\v", f: "\f", r: "\r" };
+  return value.slice(1, -1).replace(/\\([0-7]{3}|.)/g, (_, code) =>
+    code.length === 3 ? String.fromCharCode(parseInt(code, 8)) : escapes[code] ?? code);
+}
+
+export async function blame(c, version, ignoreWhitespace = false) {
+  const file = await side(c, version);
+  if (!file?.hash) throw new Error("Select an existing committed file.");
+  const raw = await git(c, ["-c", "core.quotePath=false", "blame", "--porcelain", "--no-textconv",
+    ...(ignoreWhitespace ? ["-w"] : []), file.hash, "--", file.path]);
+  if (raw.includes("\0")) throw new Error("Binary file · no blame available");
+  const lines = raw.split("\n"), commits = new Map(), rows = [];
+  for (let i = 0; i < lines.length - 1;) {
+    const [hash, original, number] = lines[i++].split(" ");
+    if (+number !== rows.length + 1) throw new Error("Incomplete blame output.");
+    let commit = commits.get(hash);
+    if (!commit || lines[i]?.startsWith("filename ") || lines[i]?.startsWith("previous ")) {
+      commit = { ...commit, hash, previous: null };
+      commits.set(hash, commit);
+    }
+    while (i < lines.length && !lines[i].startsWith("\t")) {
+      const field = lines[i++], at = field.indexOf(" "), value = field.slice(at + 1);
+      switch (field.slice(0, at)) {
+        case "author": commit.author = value; break;
+        case "author-time": commit.time = Number(value) * 1000; break;
+        case "summary": commit.subject = value; break;
+        case "filename": commit.path = blamePath(value); break;
+        case "previous": commit.previous = { hash: value.slice(0, hash.length), path: blamePath(value.slice(hash.length + 1)) }; break;
+      }
+    }
+    if (!commit.path || i >= lines.length) throw new Error("Incomplete blame output.");
+    rows.push({ commit, original: +original, start: rows.at(-1)?.commit.hash !== hash, text: lines[i++].slice(1).replace(/\r$/, "") });
+  }
+  return { ...file, rows };
+}
+
+// Git reports the origin line in the introducing commit, not in its parent.
+// Inside a replacement use the corresponding old line, or the insertion boundary.
+export async function previousLine(c, { commit, original }) {
+  const patch = await git(c, [...DIFF, "--unified=0", `${commit.previous.hash}:${commit.previous.path}`, `${commit.hash}:${commit.path}`, "--"]);
+  let shift = 0;
+  for (const match of patch.matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm)) {
+    const old = +match[1], removed = Number(match[2] ?? 1), next = +match[3], added = Number(match[4] ?? 1);
+    if (original < next || (!added && original === next)) break;
+    if (original < next + added) return Math.max(1, old + Math.min(original - next, Math.max(0, removed - 1)));
+    shift += removed - added;
+  }
+  return original + shift;
+}

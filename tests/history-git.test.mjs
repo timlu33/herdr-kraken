@@ -18,7 +18,7 @@ const hook = registerHooks({
     return name === "herdr" ? { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(host)}` } : next(name, context);
   },
 });
-const { history, fullFile, fileDiff } = await import("../history-git.js");
+const { history, fullFile, fileDiff, blame, previousLine } = await import("../history-git.js");
 hook.deregister();
 
 function fixture(t, path = "file") {
@@ -144,4 +144,36 @@ test("working files do not follow symlinks through a replaced directory", async 
   assert.equal(await fullFile(c, version(null, "dir")), "other");
   await assert.rejects(fullFile(c, version(null, "dir/file")), /symbolic link/);
   await assert.rejects(fileDiff(c, version(initial, "dir/file"), version(null, "dir/file")), /symbolic link/);
+});
+
+test("blame follows quoted paths, groups adjacent lines and maps a replacement to its parent", async t => {
+  const path = '-新\t"file', old = 'old\n\\name';
+  const { root, c, write, commit } = fixture(t, path);
+  write(old, "alpha\nbeta\ngamma\ndelta\nlast\n");
+  const base = commit("original");
+  renameSync(join(root, old), join(root, path));
+  write(path, "alpha\nbeta\nchanged\ndelta\nlast\n");
+  const tip = commit("move and edit");
+  write(path, "alpha\n  beta\nchanged\ndelta\nlast\n");
+  const format = commit("indent");
+  const { rows } = await blame(c, c);
+  assert.deepEqual(rows.map(r => r.commit.hash), [base, format, tip, base, base]);
+  assert.equal(rows[1].text, "  beta");
+  assert.equal(rows[2].commit.subject, "move and edit");
+  assert.deepEqual(rows[2].commit.previous, { hash: base, path: old });
+  assert.equal(await previousLine(c, rows[2]), 3);
+  const ignored = await blame(c, c, true);
+  assert.deepEqual(ignored.rows.map(r => r.start), [true, false, true, true, false]);
+  assert.equal(ignored.rows[1].commit.path, old);
+  assert.equal((await blame(c, rows[2].commit.previous)).rows[2].text, "gamma");
+});
+
+test("blame distinguishes empty, binary and root files and keeps the selected revision", async t => {
+  const { c, write, commit } = fixture(t);
+  write("file", ""); const empty = commit("empty");
+  write("file", "no newline"); const text = commit("text");
+  write("file", "bin\0ary"); commit("binary");
+  assert.deepEqual((await blame(c, version(empty))).rows, []);
+  assert.equal((await blame(c, version(text))).rows[0].text, "no newline");
+  await assert.rejects(blame(c, c), /Binary/);
 });

@@ -77,6 +77,10 @@ After clicking the list (or reaching it with `pane.go`):
 - Search matches messages, authors, hash prefixes and label names. Non-matching commits are dimmed, and typing jumps to the first match. Enter/↓ goes to the next match, Shift-Enter/↑ to the previous, Esc closes.
 - "Show only \<branch\>" in the context menu shows only that branch's history; the chip under the title removes the filter.
 
+### Git Blame
+
+Right-click a file or choose **Blame** in File History. Working changes use the indicated committed revision, not uncommitted edits. Select a line (↑/↓ or j/k), click a SHA or press Enter to locate its commit. **Blame Previous Revision** follows the selected line's origin to its parent, using the nearest location for insertions. **Back** returns to the previous view. **Ignore Whitespace** recomputes attribution with `-w`. Ask a running agent to explain the original change on demand.
+
 ### File History
 
 Right-click files in commit details, staging or Compare to copy paths, open local files on macOS or browse tracked history. Follow renames uses Git similarity detection. Use Full File, Show in graph, or Cmd/Ctrl-click two versions for a single-file comparison. Restore this version previews replacement at the displayed working path; dirty files require extra confirmation. Conflicts and symlinks are blocked. The index stays unchanged. Requires Bash on the repository machine.

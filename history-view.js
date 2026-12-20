@@ -2,6 +2,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex, Editor, v_virtual_list, Scrollbar } from "gpui-base";
 import { theme } from "herdr";
 import { renderDiffBody, ADD, DEL } from "./diff.js";
+import { renderBlame } from "./blame.js";
 
 const bar = () => h_flex().flex_none().h(40).px(10).gap(7).items_center();
 const text = (s, color) => div().min_w(0).truncate().text_color(color).child(s);
@@ -40,6 +41,7 @@ function toolbar(v, row, button) {
 
 export function renderHistory(v) {
   const t = theme(), row = v.entries[v.index];
+  if (v.blame) return renderBlame(v, t);
   const button = (id, label, active = false) => text(label, active ? t.accent : t.foreground)
     .id("hist-" + id).px(8).py(5).rounded(5).border_1().border_color(active ? t.accent : t.border)
     .cursor_pointer().hover(e => e.bg(t.hover)).on_mouse_down("left", stop).on_click((_, cx) => v.action(id, cx));
@@ -54,6 +56,7 @@ export function renderHistory(v) {
     })
     .child(bar().bg(t.chrome).child(div().font_semibold().child(v.shortcut ? "Compare File" : "File History"))
       .child(text(v.destination, t.muted).flex_1())
+      .when(Boolean(row && !row.deletedFile), el => el.child(button("blame", "Blame")))
       .child(v.shortcut ? button("history", "File History") : button("follow", `${v.follow ? "✓ " : ""}Follow renames`, v.follow))
       .child(button("close", "×")))
     .child(v_flex().flex_1().min_h(0).on_mouse_down("left", stop)

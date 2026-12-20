@@ -77,6 +77,10 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 - 搜尋比對訊息、作者、hash 開頭與標籤名稱；不符合的 commit 會變淡，打字時自動跳到第一筆。Enter/↓ 下一筆，Shift-Enter/↑ 上一筆，Esc 關閉。
 - 右鍵選單的「Show only \<branch\>」會只顯示那個分支的歷史；標題下方的 chip 可以取消。
 
+### Git Blame
+
+在檔案上按右鍵或從 File History 選 **Blame**。工作目錄以選單標示的已提交版本為準，不含未提交修改。點選一行（或 ↑/↓、j/k），點 SHA 或按 Enter 跳到對應 Commit。**Blame Previous Revision** 追溯該行來源的上一版，新增行定位到鄰近位置；**Back** 返回。**Ignore Whitespace** 用 `-w` 重新計算歸屬。有執行中的 Agent 時，可主動請它解釋該行的原始修改。
+
 ### 檔案歷史
 
 在 Commit 詳細資訊、Staging 或 Compare 的檔案上按右鍵，可複製路徑、在 macOS 開啟本機檔案，或查看已追蹤檔案的 File History。Follow renames 依 Git 相似度追蹤改名。Full File 查看完整內容，Show in graph 跳回圖表；按住 Cmd/Ctrl 點兩個版本可比較單檔。Restore this version 會先預覽寫入的工作目錄路徑與差異，有未提交變更時需再次確認。不改動暫存區，拒絕衝突檔案與符號連結。Repo 所在機器需有 Bash。
