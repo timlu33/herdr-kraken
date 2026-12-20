@@ -260,7 +260,7 @@ Commit 數只計右側獨有的 `A..B`。Working Tree 僅支援 Direct，包含 
 
 ## 04. Branch Manager
 
-**A～D 已實作**：點標題列分支名稱開啟列表。支援搜尋、篩選、排序、可選合併基準、追蹤及工作樹狀態、單一分支操作與跨工作樹收藏。批次清理尚未實作。
+**A～E 已實作**：點標題列分支名稱開啟列表。支援搜尋、篩選、排序、可選合併基準、追蹤及工作樹狀態、單一分支操作、跨工作樹收藏與批次清理本地分支。
 
 **Tag Manager F～I 已實作**：從標題列 Tags 或 Branches 視窗切換。支援版本排序、輕量與附註標籤、手動查詢遠端（一小時快取）、以物件 SHA 比對同步狀態、單筆推送／抓取／刪除、前版與自訂比較、圖表定位及 GitHub／GitLab 連結。
 
@@ -767,7 +767,7 @@ Cancel                          Reset Hard
 
 ## 19. Branch Cleanup
 
-適合大型團隊與長期開發的 Repo。
+**E 已實作**：從 Branch Manager 的 **Clean Up…** 進入，沿用 **Merged into** 基準。使用本機 Git 資料，不會自動 Fetch，也不刪遠端分支。
 
 集中列出：
 
@@ -778,11 +778,11 @@ Cancel                          Reset Hard
 - 仍有未推送 Commit 的 Branch。
 - 正被其他 Worktree 使用的 Branch。
 
-可以多選後批次刪除。
+可逐筆勾選或全選符合資格的本地分支，經 Review 核對清單與 SHA 後才刪除。執行前重查資格、工作樹、基準與分支版本，再逐筆以 `git branch -d` 刪除；遇錯停止並回報已完成數量，不自動回滾。
 
 但不應該直接把「長期未使用」判定為「可以安全刪除」。
 
-應預設保護：
+**Protect** 支援完整名稱及結尾 `*` 前綴，依機器和 Repo 保存，預設 `main master develop release/* hotfix/*`。另外固定排除預設分支、合併目標、收藏及使用中的分支。保護範圍包含：
 
 - 目前所在 Branch。
 - Main / Master。
@@ -1288,7 +1288,7 @@ git-tree/
 - [ ] Advanced Search。
 - [x] Branch Manager A～D。
 - [x] Tag Manager F～I。
-- [ ] Branch Cleanup。
+- [x] Branch Cleanup。
 - [ ] Reflog / Recovery Center。
 - [ ] Graph 顯示 MR / PR 編號、審核與 CI 狀態，支援詳細資訊、快取與背景更新。
 
@@ -1308,7 +1308,7 @@ git-tree/
 - [ ] Stash Manager。
 - [ ] Worktree Manager。
 - [ ] Multi-select Commits。
-- [ ] Branch Cleanup。
+- [x] Branch Cleanup。
 - [ ] Interactive Rebase Fixup / Edit。
 - [ ] Conflict Resolver。
 - [ ] Git Operation History。

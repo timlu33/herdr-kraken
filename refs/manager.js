@@ -5,6 +5,7 @@ import { filters, sorts, indexBranches, preferenceKey, visibleBranches } from ".
 import { openBranchActions } from "./actions.js";
 import { managerView } from "./manager-view.js";
 import { initTags, renderTags } from "./tags.js";
+import { startCleanup, endCleanup, cleanupView } from "./cleanup.js";
 
 const CHANGED = "git-tree.branchesChanged";
 export function openManager(root, on, section = "branches") {
@@ -19,6 +20,7 @@ export function initManager(v, cx) {
   v.scroll = VirtualListScrollHandle.new();
   v.switchSection = section => openManager(root, on, section);
   if (props().section === "tags") return initTags(v, cx);
+  v.openCleanup = props().section === "cleanup";
   v.search = InputState.new({ placeholder: "Search branch, upstream, SHA, author or message" });
   v.search.on("change", (_, cx) => update(v, cx));
   v.search.on("submit", (_, cx) => act(v, "enter", cx));
@@ -29,6 +31,7 @@ export function initManager(v, cx) {
 }
 
 export function closeManager(v) {
+  if (v.cleanup) endCleanup(v);
   v.expiry?.cancel(); v.search.release(); v.scroll.release();
 }
 
@@ -53,6 +56,9 @@ function load(v, cx, base) {
       if (base && state.base !== base) v.error = "That base no longer exists. The default is shown instead.";
       v.state = state;
       reindex(v, cx);
+      if (v.openCleanup && state.base) {
+        v.openCleanup = false; startCleanup(v, cx);
+      }
     } catch (e) { v.error = String(e?.message ?? e); }
     finally { v.loading = false; cx.notify(); }
   });
@@ -87,6 +93,7 @@ function act(v, action, cx, value) {
   const r = v.visible[v.index];
   switch (action) {
     case "base": return picker(v, cx, !v.picking);
+    case "cleanup": return v.switchSection("cleanup");
     case "sort": v.sort = value; save(v, { sort: value }); return reindex(v, cx);
     case "filter": v.filter = value; save(v, { filter: value }); return update(v, cx);
     case "favorite":
@@ -105,6 +112,7 @@ function act(v, action, cx, value) {
 
 export function renderManager(v, cx) {
   if (props().section === "tags") return renderTags(v, cx);
+  if (v.cleanup) return cleanupView(v);
   const change = shared(CHANGED);
   if (change && change.seq !== v.seq && !v.loading && change.root === v.ctx.root && (change.on ?? null) === (v.ctx.on ?? null)) {
     v.seq = change.seq;

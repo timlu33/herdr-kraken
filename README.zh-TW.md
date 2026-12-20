@@ -94,6 +94,10 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 - **Merged into** 只切換 Git 祖先關係的判定基準，不會執行合併。兩個合併篩選都排除基準本身；Squash Merge 可能仍顯示未合併。預設優先使用遠端預設分支，再找 main／master、目前或其他可用分支。同機器、同 repo 的工作樹共用收藏、排序、篩選及基準。
 - 雙擊或按 Enter 切換分支。右鍵或 **⋯** 可定位圖表、比較、建立、本地改名、設定或取消 upstream、合併、rebase、刪除及使用適用的 GitHub／GitLab 操作。改名不會修改遠端。其他工作樹使用中的分支可跳到已開啟的 Herdr 分頁或複製路徑。遠端分支可單獨 Fetch 或建立追蹤分支。遠端刪除核對預期 SHA；本地刪除使用 `git branch -d`。
 
+**Clean Up…** 依 **Merged into** 的目標列出所有本地分支，不沿用列表篩選。逐一勾選或按 **Select eligible**，再按 **Review** 核對分支名稱與 SHA，最後按 **Confirm delete**。上游消失、未設定上游或最後提交超過 90 天（日期標色）都不代表可刪除。只有分支 tip 已包含在目標歷史中才符合資格；Squash Merge 可能不符合。
+
+目前分支、預設分支、合併目標、任何工作樹正在使用的分支及收藏分支一律排除。**Protect** 可輸入完整名稱或以 `*` 結尾的前綴，依機器與 Repo 自動儲存，預設為 `main master develop release/* hotfix/*`。編輯規則會清空選取。刪除前會重新檢查資格與 SHA，再逐筆執行 `git branch -d`。Git 仍可能依 HEAD 或上游拒絕刪除；遇錯即停，先前已刪除的分支不會自動還原。不強制刪除、不 Fetch，也不刪遠端分支。
+
 ### Tag Manager 標籤管理
 
 點圖表標題列的 **Tags** 或從 **Branches** 切換。可搜尋名稱、訊息、標記者或 SHA，不受圖表載入筆數限制。支援 **Version**（數字版本與預發行版）、**Name**、**Date**（UTC，輕量標籤採 commit 日期）排序。雙擊或按 Enter 查看詳細資訊。僅查詢遠端清單不會取得日期與訊息。

@@ -1085,7 +1085,8 @@ export default class GitTree extends View {
     if (changed && changed.seq !== this.branchSeq && !this.loading && this.matchesJump(changed)) {
       this.branchSeq = changed.seq;
       const only = this.only();
-      if (only && changed.oldRef && (only === changed.oldRef || only === changed.oldRef.replace(/^refs\/(heads|remotes)\//, ""))) {
+      const removed = changed.deleted?.some(ref => ref === only || ref.slice("refs/heads/".length) === only);
+      if (only && (removed || (changed.oldRef && (only === changed.oldRef || only === changed.oldRef.replace(/^refs\/(heads|remotes)\//, ""))))) {
         setShared("git-tree.only", changed.newRef ? { root: this.root, on: this.on, ref: changed.newRef } : null);
       }
       this.stamp = null; this.refresh(cx);

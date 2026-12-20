@@ -97,6 +97,7 @@ export function managerView(v) {
         .on_mouse_down("left", stop).on_click(() => v.switchSection("tags")).child("Tags")))
       .child(text(v.ctx.root,t.muted).flex_1())
       .when(!v.picking, el => el.child(button(v,t,"refresh", "Refresh"))
+        .when(Boolean(state?.base && state.rows.some(r => !r.remote)), el => el.child(button(v,t,"cleanup","Clean Up…")))
         .when(Boolean(state?.rows.length), el => el.child(button(v,t,"create","+ New Branch",true))))
       .child(button(v,t,v.picking ? "base" : "close",v.picking ? "Back" : "×")))
     .child(line().px(14).gap(10).h(51)

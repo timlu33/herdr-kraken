@@ -17,6 +17,7 @@ const hook = registerHooks({
   },
 });
 const { readBranches } = await import("../refs/branch-git.js");
+const { cleanupRows, DEFAULT_RULES, deleteMerged } = await import("../refs/cleanup-git.js");
 hook.deregister();
 
 function fixture(t) {
@@ -98,4 +99,66 @@ test("remote HEAD fallback, slash remotes and a worktree's saved merge base use 
   assert.equal(saved.base, team);
   assert.equal(row(saved, "refs/heads/main").worktree, ctx.root);
   assert.equal(row(saved, "refs/heads/main").merged, true);
+});
+
+test("cleanup excludes remote, current, target, default, protected, favorite and checked-out branches", async t => {
+  const { ctx, git, dir, commit } = fixture(t);
+  commit("shared");
+  for (const name of ["target", "topic", "saved", "develop", "release/v1", "hotfix/a", "other", "keep/a", "keeper", "ready"]) git("branch", name);
+  git("switch", "-q", "topic");
+  git("worktree", "add", "-q", join(dir, "linked"), "other");
+  git("update-ref", "refs/remotes/origin/ready", "HEAD");
+  const state = await readBranches(ctx, "refs/heads/target");
+  const items = cleanupRows(state, new Set(["refs/heads/saved"]), DEFAULT_RULES + ",keep/*");
+  assert.deepEqual(Object.fromEntries(items.map(({row, reason}) => [row.name, reason])), {
+    main: "Default", topic: "Current", target: "Merge target", saved: "Favorite", other: "In worktree",
+    develop: "Protected", "release/v1": "Protected", "hotfix/a": "Protected", "keep/a": "Protected", keeper: null, ready: null,
+  });
+});
+
+test("gone upstream is not a merge; cleanup deletes only selected merged locals and preserves same-name refs", async t => {
+  const { ctx, git, commit } = fixture(t);
+  commit("base");
+  git("remote", "add", "origin", ".");
+  git("update-ref", "refs/remotes/origin/old", "HEAD");
+  for (const name of ["merged", "unique"]) git("branch", "--track", name, "origin/old");
+  git("update-ref", "-d", "refs/remotes/origin/old");
+  git("switch", "-q", "unique"); commit("not merged"); git("switch", "-q", "main");
+  git("branch", "local"); git("branch", "untouched"); git("tag", "merged");
+  git("update-ref", "refs/remotes/origin/merged", "HEAD");
+  const state = await readBranches(ctx);
+  const merged = row(state, "refs/heads/merged"), unique = row(state, "refs/heads/unique");
+  assert.ok(merged.gone && unique.gone);
+  await assert.rejects(deleteMerged(ctx, state, [merged, unique], () => ({})), /review again/);
+  const selected = [merged, row(state, "refs/heads/local")];
+  assert.deepEqual(await deleteMerged(ctx, state, selected, () => ({})), { deleted: selected.map(r => r.ref) });
+  assert.equal(git("for-each-ref", "--format=%(refname)"),
+    "refs/heads/main\nrefs/heads/unique\nrefs/heads/untouched\nrefs/remotes/origin/merged\nrefs/tags/merged");
+});
+
+test("cleanup aborts the whole selection on changed protections, worktree, branch tip or target", async t => {
+  const { ctx, dir, git, commit } = fixture(t);
+  commit("base"); git("branch", "one"); git("branch", "two"); commit("newer");
+  const state = await readBranches(ctx);
+  const selected = [row(state, "refs/heads/one"), row(state, "refs/heads/two")];
+  const refuse = prefs => assert.rejects(deleteMerged(ctx, state, selected, () => prefs), /review again/);
+  await refuse({ favorites: ["refs/heads/two"] });
+  await refuse({ cleanupRules: "tw*" });
+  const linked = join(dir, "linked");
+  git("worktree", "add", "-q", linked, "two"); await refuse({}); git("worktree", "remove", linked);
+  git("branch", "-f", "two", "HEAD"); await refuse({});
+  git("branch", "-f", "two", "HEAD^"); commit("moved target"); await refuse({});
+  for (const r of selected) assert.equal(git("rev-parse", r.ref), r.hash);
+});
+
+test("cleanup respects branch -d refusal even when merged into a different target and reports prior deletions", async t => {
+  const { ctx, git, commit } = fixture(t);
+  commit("base"); git("branch", "first"); git("branch", "last");
+  git("switch", "-qc", "target"); commit("only on target"); git("branch", "second"); git("switch", "-q", "main");
+  const state = await readBranches(ctx, "refs/heads/target");
+  const selected = ["first", "second", "last"].map(name => row(state, `refs/heads/${name}`));
+  const result = await deleteMerged(ctx, state, selected, () => ({}));
+  assert.deepEqual(result.deleted, ["refs/heads/first"]);
+  assert.match(result.error, /Git refused second/);
+  assert.equal(git("for-each-ref", "--format=%(refname:short)", "refs/heads"), "last\nmain\nsecond\ntarget");
 });
