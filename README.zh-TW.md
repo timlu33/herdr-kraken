@@ -86,6 +86,12 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 
 在 Commit 詳細資訊、Staging 或 Compare 的檔案上按右鍵，可複製路徑、在 macOS 開啟本機檔案，或查看已追蹤檔案的 File History。Follow renames 依 Git 相似度追蹤改名。Full File 查看完整內容，Show in graph 跳回圖表；按住 Cmd/Ctrl 點兩個版本可比較單檔。Restore this version 會先預覽寫入的工作目錄路徑與差異，有未提交變更時需再次確認。不改動暫存區，拒絕衝突檔案與符號連結。Repo 所在機器需有 Bash。
 
+### Recovery Center 歷史復原中心
+
+點圖表標題列的歷史圖示，或在 Branch Manager 對本地分支按右鍵選 **View Branch Reflog...**。可查看目前工作樹的 HEAD 或本地分支紀錄，每次載入 100 筆。用 SHA、分支、操作者或訊息搜尋已載入的紀錄，並依操作類型篩選。可比較操作前後版本，或將任一可用版本與 HEAD 比較。
+
+從操作前或後的提交建立新本地分支，不會自動切換、重設或改動暫存區。建立後可另選 Checkout。Reflog 會過期，無法找回未提交的檔案或已清除的物件。使用 reftable 等非 files 後端時只顯示操作後 SHA。
+
 ### Branch Manager 分支管理
 
 點 Git Tree 標題列的分支名稱（含 detached HEAD）開啟 **Branches**。列表涵蓋所有本地與遠端追蹤分支，不受圖表載入筆數限制。**Refresh** 只重讀本機 Git 資料；要更新遠端追蹤資料請用 Fetch。開啟列表不會連線查詢伺服器。
@@ -305,6 +311,7 @@ Git Tree 會放在 Herdr 預設 layout 右側的面板裡，tab bar 右上角、
 | `provider-menu.js`、`providers/` | 遠端與分支判斷、CLI 查詢、分支檢查、推送與建立 MR / PR |
 | `request.js`、`request-view.js`、`request-form.js` | MR / PR 表單、目標分支規則、預覽與草稿管理 |
 | `refs/` | 分支與標籤管理、偏好、版本排序及本地／遠端操作 |
+| `recovery/` | Reflog 瀏覽、比較與分支復原 |
 | `compare.js`、`compare-view.js`、`compare-git.js` | 比較視窗、版本選擇及唯讀 Git 比較 |
 | `diff.js` | 單檔 diff 視窗與共用的文字、圖片預覽 |
 | `work.js`／`work-git.js` | Worktree staging popup 與單檔 Git 操作 |

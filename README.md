@@ -86,6 +86,12 @@ Right-click a file or choose **Blame** in File History. Working changes use the 
 
 Right-click files in commit details, staging or Compare to copy paths, open local files on macOS or browse tracked history. Follow renames uses Git similarity detection. Use Full File, Show in graph, or Cmd/Ctrl-click two versions for a single-file comparison. Restore this version previews replacement at the displayed working path; dirty files require extra confirmation. Conflicts and symlinks are blocked. The index stays unchanged. Requires Bash on the repository machine.
 
+### Recovery Center
+
+Click the history icon in the graph header or choose **View Branch Reflog...** on a local branch in Branch Manager. Browse this worktree’s HEAD or a local branch in batches of 100. Search loaded entries by SHA, branch, actor or message and filter by operation. Compare before and after or compare either available commit with HEAD.
+
+Recover either side as a new local branch without switching, resetting or changing staged files. Checkout is a separate step. Reflogs expire and cannot restore uncommitted files or pruned objects. Non-files backends such as reftable only show the recorded after SHA.
+
 ### Branch Manager
 
 Click the branch name in the Git Tree header (also available on detached HEAD). The **Branches** window lists all local and remote-tracking branches, even outside the loaded graph. **Refresh** reads local Git data; use Fetch to update tracking refs. Opening the list does not contact a server.
@@ -305,6 +311,7 @@ Git Tree then sits in the right-hand panel of Herdr's default layout, with a **G
 | `provider-menu.js`, `providers/` | Remote and branch resolution, CLI lookups, branch checks, push and MR / PR creation |
 | `request.js`, `request-view.js`, `request-form.js` | MR / PR form, target rules, preview and draft lifecycle |
 | `refs/` | Branch and Tag Managers, preferences, version sorting and local/remote actions |
+| `recovery/` | Reflog browsing, comparisons and branch recovery |
 | `compare.js`, `compare-view.js`, `compare-git.js` | Comparison window, revision selection and read-only Git comparisons |
 | `diff.js` | Single-file diff window and shared text/image preview |
 | `work.js` / `work-git.js` | Worktree staging popup and per-file Git operations |

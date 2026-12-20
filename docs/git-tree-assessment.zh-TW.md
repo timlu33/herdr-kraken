@@ -1291,7 +1291,7 @@ git-tree/
 - [x] Branch Manager A～D。
 - [x] Tag Manager F～I。
 - [x] Branch Cleanup。
-- [ ] Reflog / Recovery Center。
+- [x] Reflog / Recovery Center A～D：瀏覽、搜尋篩選、操作詳情與比較、建立復原分支。
 - [ ] Graph 顯示 MR / PR 編號、審核與 CI 狀態，支援詳細資訊、快取與背景更新。
 
 ## Phase 3 — 提升 Diff 與大型專案體驗

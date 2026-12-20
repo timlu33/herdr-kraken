@@ -16,6 +16,7 @@ import { openManager, initManager, renderManager, closeManager } from "./refs/ma
 import { initTagForm, renderTagForm, closeTagForm } from "./refs/tag-form.js";
 import { initTagDetails, renderTagDetails } from "./refs/tag-details.js";
 import { initReleaseNotes, renderReleaseNotes, closeReleaseNotes } from "./refs/release.js";
+import { openRecovery, initRecovery, renderRecovery, closeRecovery } from "./recovery/center.js";
 import { initBranchActions, renderBranchActions, closeBranchActions } from "./refs/actions.js";
 import { repoAgent } from "./ai-commit.js";
 import { PROVIDER_CONFIG, readProviders, menuTargets } from "./providers/remote.js";
@@ -264,6 +265,7 @@ export default class GitTree extends View {
     if (props()?.tagForm) { this.isTagForm = true; return initTagForm(this, cx); }
     if (props()?.tagDetails) { this.isTagDetails = true; return initTagDetails(this, cx); }
     if (props()?.releaseNotes) { this.isReleaseNotes = true; return initReleaseNotes(this, cx); }
+    if (props()?.recovery) { this.isRecovery = true; return initRecovery(this, cx); }
     this.tagSeq = shared("git-tree.tagsChanged")?.seq;
     if (props()?.refsManager) { this.isManager = true; return initManager(this, cx); }
     this.branchSeq = shared("git-tree.branchesChanged")?.seq;
@@ -372,6 +374,7 @@ export default class GitTree extends View {
     if (this.isBranchActions) return closeBranchActions(this);
     if (this.isTagForm) return closeTagForm(this);
     if (this.isReleaseNotes) return closeReleaseNotes(this);
+    if (this.isRecovery) return closeRecovery(this);
     if (this.isManager) return closeManager(this);
     if (this.isDiff) return closeDiff(this);
     if (this.isRebase) return closeRebase(this);
@@ -1041,7 +1044,7 @@ export default class GitTree extends View {
       .when(Boolean(this.shownOnly), e => e.child(h_flex().id("git-tree-only").flex_none().h(22).px(7).gap(5).items_center().rounded(6)
         .bg(t.accent + "22").text_color(t.accent).text_size(11).cursor_pointer().hover(s => s.bg(t.accent + "33"))
         .on_click(() => setShared("git-tree.only", null))
-        .child(`only ${this.shownOnly}`).child(div().text_color(t.muted).child("×"))))
+        .child(`only ${shared("git-tree.only")?.recovery ? this.shownOnly.slice(0, 10) : this.shownOnly}`).child(div().text_color(t.muted).child("×"))))
       .when(Boolean(this.searching), e => e
         .child(div().id("git-tree-query").flex_1().min_w(0).h(24).px(8).flex().items_center().rounded(6).border_1().border_color(t.accent)
           // The field keeps its own presses: a press here must not start a drag or move focus to the list.
@@ -1070,6 +1073,7 @@ export default class GitTree extends View {
     if (this.isTagForm) return renderTagForm(this, cx);
     if (this.isTagDetails) return renderTagDetails(this);
     if (this.isReleaseNotes) return renderReleaseNotes(this);
+    if (this.isRecovery) return renderRecovery(this);
     if (this.isManager) return renderManager(this, cx);
     if (this.isMenu) return renderMenu(this, cx);
     if (this.isDiff) return renderDiff(this, cx);
@@ -1116,7 +1120,7 @@ export default class GitTree extends View {
     const base = this.root && selectedBase(this.root, this.on);
     const commits = rows.filter(r => !r.work).length;
     // Narrow panels drop the commit count so the branch name keeps its room.
-    const wide = (this.width ?? 0) >= 480;
+    const wide = (this.width ?? 0) >= 510;
     return v_flex().id("git-tree").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
       .on_size_change((s, cx) => { const z = settings().zoom ?? 1; if (Math.round(s.width / z) !== this.width) { this.width = Math.round(s.width / z); cx.notify(); } })
       .when(Boolean(this.split), e => e
@@ -1132,6 +1136,9 @@ export default class GitTree extends View {
         .when(Boolean(this.root), e => e
           .child(div().id("git-tree-tags").flex_none().px(5).py(4).rounded(4).text_size(11).text_color(t.ansi3)
             .cursor_pointer().hover(s => s.bg(t.hover)).tooltip("Manage tags").on_click(() => openManager(this.root, this.on, "tags")).child("Tags"))
+          .child(h_flex().id("git-tree-recovery").flex_none().items_center().gap(4).px(4).py(4).rounded(4).text_size(11).text_color(t.muted)
+            .cursor_pointer().hover(s => s.bg(t.hover)).tooltip("Recovery Center · View reflog").on_click(() => openRecovery(this.root, this.on))
+            .child(svg("mods/git-tree/recovery/history.svg").size(14)).when(this.width >= 620, el => el.child("Reflog")))
           .child(this.remoteButton("fetch", "Fetch", 0, t))
           .child(this.remoteButton("pull", "Pull ↓", this.behind, t))
           .child(this.remoteButton("push", "Push ↑", this.ahead, t)))
@@ -1275,6 +1282,13 @@ export default class GitTree extends View {
     const i = this.rows.findIndex(r => r.hash === jump.hash);
     if (i >= 0) {
       this.pick(jump.hash, cx); this.listScroll.scroll_to_item(i, "center"); this.focus.focus(); return;
+    }
+    // A reflog-only commit may never appear in --all. Show its history directly
+    // instead of repeatedly doubling the graph limit looking for a lost tip.
+    if (jump.recovery) {
+      if (this.shownOnly === jump.hash) return notify({ title: "Commit unavailable", body: jump.hash, level: "warning" });
+      setShared("git-tree.only", { root: this.root, on: this.on, ref: jump.hash, recovery: true });
+      this.jumpSeq = null; this.refresh(cx); return;
     }
     if (this.shownOnly) setShared("git-tree.only", null);
     else if (this.limited && !this.error) this.limit = (this.limit ?? LIMIT) * 2;

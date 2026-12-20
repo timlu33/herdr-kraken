@@ -6,6 +6,7 @@ import { chooseProvider, providerItems } from "../provider-menu.js";
 import { invalidateRequests } from "../providers/cache.js";
 import { menuTargets, PROVIDER_CONFIG, readProviders } from "../providers/remote.js";
 import { changeBranch, upstreamOptions } from "./action-git.js";
+import { openRecovery } from "../recovery/center.js";
 export { renderBranchActions } from "./actions-view.js";
 
 function snapshot({ ref, name, branch, remote, hash, upstream, worktree, isDefault }) {
@@ -49,6 +50,7 @@ function items(p) {
   if (r.remote && configured) add("track", "Checkout as Local Branch…");
   add("jump", "Show in Graph");
   add("only", "Show Only This Branch");
+  if (!r.remote) add("reflog", "View Branch Reflog…");
   add("create", "Create Branch From Here…", { separator: true });
   if (!r.remote) {
     add("rename", "Rename Branch…");
@@ -192,6 +194,7 @@ function choose(v, item, cx) {
   }
   switch (item.op) {
     case "go": case "checkout": return checkout(v, cx);
+    case "reflog": openRecovery(root, on, row.ref); return navigate(p);
     case "create": case "track": case "rename": case "set": return form(v, item.op, cx);
     case "jump":
       setShared("git-tree.jump", { root, on, hash: row.hash, branchRef: row.ref, seq: Date.now() });
