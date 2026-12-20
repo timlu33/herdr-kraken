@@ -1296,12 +1296,13 @@ git-tree/
 
 ## Phase 3 — 提升 Diff 與大型專案體驗
 
-- [ ] Word-level Diff。
-- [ ] Side-by-side Diff。
-- [ ] Ignore Whitespace。
-- [ ] Diff 搜尋。
-- [ ] Image Comparison。
-- [ ] File Tree View。
+- [x] Word-level Diff。
+- [x] Side-by-side Diff。
+- [x] Ignore Whitespace。
+- [x] Diff 搜尋。
+- [x] 展開與收合未變更的上下文。
+- [x] Image Comparison。
+- [x] File Tree View。
 - [ ] History 增量載入。
 - [ ] Worktree 狀態與 History 更新分離。
 

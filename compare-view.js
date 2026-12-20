@@ -3,11 +3,11 @@ import { h_flex, v_flex, Input, Scrollbar, v_virtual_list } from "gpui-base";
 import { props, theme } from "herdr";
 import { ADD, DEL, renderDiffBody } from "./diff.js";
 import { openFileMenu } from "./file-menu.js";
+import { ROW, pathLabel, treeList } from "./diff-tree.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
 const line = () => h_flex().items_center().flex_none().gap(8);
 const text = (value, color) => div().min_w(0).truncate().text_color(color).child(value);
-const pathLabel = path => /[\n\r\t]/.test(path) ? JSON.stringify(path) : path;
 
 function button(v, t, action, label, enabled = true, active = false) {
   return div().id(`compare-${action}`).flex_none().rounded(6).px(9).py(5).border_1()
@@ -22,13 +22,6 @@ function endpoint(v, t, side) {
     .on_click((_e, cx) => v.action(side, cx))
     .child(text(side === "left" ? "From" : "To", t.muted))
     .child(text(v[side].label, t.foreground).font_semibold().flex_1()).child(text("⌄", t.muted));
-}
-
-// A fixed row height keeps both very large file lists and complete ref lists lazy.
-const ROW = 32;
-export function revealFile(scroll, index) {
-  const top = scroll.offset().y;
-  if (index * ROW < top || (index + 1) * ROW > top + scroll.viewport_size().height) scroll.scroll_to_item(index, "center");
 }
 
 function list(id, items, scroll, row, choose, secondary) {
@@ -56,14 +49,31 @@ function picker(v, t) {
         }));
 }
 
-function fileRow(v, t, f, i) {
-  const slash = f.path.lastIndexOf("/"), color = f.status === "A" ? ADD : f.status === "D" ? DEL : f.status === "R" ? t.accent : t.ansi3;
-  return line().h(ROW).px(10).cursor_pointer().when(i === v.index, el => el.bg(t.selected)).hover(s => s.bg(t.hover))
-    .child(text(f.status, color).w(14).flex_none().font_semibold())
-    .child(text(pathLabel(f.path.slice(slash + 1)), t.foreground).font_semibold())
-    .child(text(pathLabel(f.path.slice(0, slash + 1)), t.dim).flex_1().text_size(10))
+function fileDetails(row, label, f, t, directory) {
+  const color = f.status === "A" ? ADD : f.status === "D" ? DEL : f.status === "R" ? t.accent : t.ansi3;
+  return row.child(text(f.status, color).w(14).flex_none().font_semibold())
+    .child(label.font_semibold())
+    .when(directory != null, el => el.child(text(pathLabel(directory), t.dim).flex_1().text_size(10)))
     .when(f.added != null, el => el.child(text(`+${f.added}`, ADD).flex_none()).child(text(`−${f.deleted}`, DEL).flex_none()))
     .when(f.added == null, el => el.child(text(f.untracked ? "untracked" : "binary", t.dim).text_size(10)));
+}
+
+function fileList(v, t, s) {
+  const onSelect = (i, cx) => {
+    if (v.snapshot === s) v.action("file", cx, i);
+  };
+  const onMenu = i => {
+    if (v.snapshot === s) fileMenu(s, s.files[i], v.left.ref);
+  };
+  if (v.compareTree) return treeList(v.compareTreeModel, v.index, t, {
+    id: "compare-tree-files", scroll: v.fileScroll, onSelect, onMenu,
+    renderFile: (row, label, i) => fileDetails(row, label, s.files[i], t),
+  });
+  return list("compare-files", s.files, v.fileScroll, (f, i) => {
+    const slash = f.path.lastIndexOf("/");
+    const row = line().h(ROW).px(10).cursor_pointer().when(i === v.index, el => el.bg(t.selected)).hover(s => s.bg(t.hover));
+    return fileDetails(row, text(pathLabel(f.path.slice(slash + 1)), t.foreground), f, t, f.path.slice(0, slash + 1));
+  }, onSelect, onMenu);
 }
 
 function fileMenu(s, f, leftRef) {
@@ -88,12 +98,10 @@ function changes(v, t, s) {
   const file = s.files[v.index], name = file.oldPath ? `${pathLabel(file.oldPath)} → ${pathLabel(file.path)}` : pathLabel(file.path);
   return h_flex().flex_1().min_h(0).border_t(1).border_color(t.border)
     .child(v_flex().w(310).h_full().flex_none().min_h(0).border_r(1).border_color(t.border)
-      .child(line().h(34).px(12).bg(t.surface).child(div().font_semibold().child("Changed files")))
-      .child(list("compare-files", s.files, v.fileScroll, (f, i) => fileRow(v, t, f, i), (i, cx) => {
-        if (v.snapshot === s) v.action("file", cx, i);
-      }, i => {
-        if (v.snapshot === s) fileMenu(s, s.files[i], v.left.ref);
-      })))
+      .child(line().h(34).px(12).bg(t.surface).child(div().flex_1().font_semibold().child("Changed files"))
+        .child(button(v, t, "flat", "Flat", v.compareTree, !v.compareTree))
+        .child(button(v, t, "tree", "Tree", !v.compareTree, v.compareTree)))
+      .child(fileList(v, t, s)))
     .child(v_flex().flex_1().h_full().min_w(0).min_h(0).overflow_hidden()
       .child(line().h(34).px(12).bg(t.surface).child(text(name, t.foreground).flex_1().font_semibold()))
       .child(renderDiffBody(v))
@@ -125,6 +133,7 @@ export function renderCompare(v) {
   const t = theme();
   return v_flex().id("git-tree-compare").size_full().min_h(0).bg(t.background).text_color(t.foreground).text_size(12)
     .track_focus(v.handle).on_key_down((e, cx) => {
+      if (v.diffKey?.(e, cx)) return;
       if (e.key === "escape") v.action("close", cx);
       else if (v.picker || !v.snapshot?.files.length) return;
       else if (e.key === "down" || e.key === "j") v.action("file", cx, v.index + 1);

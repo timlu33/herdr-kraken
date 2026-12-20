@@ -47,6 +47,7 @@ export function renderHistory(v) {
     .cursor_pointer().hover(e => e.bg(t.hover)).on_mouse_down("left", stop).on_click((_, cx) => v.action(id, cx));
   return v_flex().id("history").size_full().bg(t.background).text_color(t.foreground).text_size(12).track_focus(v.handle)
     .on_key_down((e, cx) => {
+      if (v.diffKey(e, cx)) return;
       if (e.key === "escape") v.action("close", cx);
       else if (row && ["up", "down", "j", "k"].includes(e.key)) {
         const i = v.index + (["up", "k"].includes(e.key) ? -1 : 1);

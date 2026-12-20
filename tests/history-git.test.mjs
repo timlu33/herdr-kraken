@@ -43,6 +43,24 @@ function fixture(t, path = "file") {
 const version = (hash, path = "file") => ({ hash, path });
 const missing = { deleted: true, hash: null, path: "file" };
 
+test("whitespace and context controls operate on both historical blobs and working files", async t => {
+  const { c, write, commit } = fixture(t);
+  const text = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nold value\n";
+  write("file", text);
+  const from = version(commit("original"));
+  write("file", text.replace("old value", "old   value"));
+  const spaces = version(commit("spacing"));
+  assert.equal(await fileDiff(c, from, spaces, { ignoreSpace: true }), "");
+  assert.match(await fileDiff(c, from, spaces), /\+old   value/);
+  write("file", text.replace("old", "new"));
+  for (const to of [version(commit("change")), version(null)]) {
+    const collapsed = await fileDiff(c, from, to, { contextLines: 0 });
+    assert.match(collapsed, /-old value\n\+new value/);
+    assert.doesNotMatch(collapsed, /\n eight\n/);
+    assert.match(await fileDiff(c, from, to, { contextLines: 13 }), /\n one\n/);
+  }
+});
+
 test("follow keeps literal names through moves and the actual first parent, not just the previous file commit", async t => {
   const first = "old\tname\n", middle = "-middle", last = ":(glob)new\n*\t";
   const { root, c, git, write, commit } = fixture(t, last);

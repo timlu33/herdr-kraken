@@ -95,10 +95,11 @@ function display(v, cx, a, b) {
   v.paths = b && a.path !== b.path ? `${a.path} → ${b.path}` : a.path;
   v.note = "Loading…";
   cx.notify();
-  if (!b && !a.deleted && previewImage(v, a, cx)) return;
+  if ((b || !a.deleted) && previewImage(v, a, cx, b)) return;
+  if (b) v.reloadDiff = cx => display(v, cx, a, b);
   cx.spawn(async cx => {
     try {
-      const content = b ? await fileDiff(v.context, a, b) : await fullFile(v.context, a);
+      const content = b ? await fileDiff(v.context, a, b, v) : await fullFile(v.context, a);
       if (id !== v.generation) return;
       if (b) showPatch(v, content, a.path !== b.path ? a.path : null);
       else {

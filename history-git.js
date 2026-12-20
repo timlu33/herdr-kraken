@@ -1,4 +1,5 @@
 import { exec } from "herdr";
+import { displayFlags } from "./diff-display.js";
 
 const READ = ["--literal-pathspecs", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "color.ui=never"];
 const PLAIN = ["--no-ext-diff", "--no-textconv", "--no-color"];
@@ -100,30 +101,31 @@ export async function fullFile(c, version) {
   return text;
 }
 
-export async function fileDiff(c, a, b) {
+export async function fileDiff(c, a, b, options = {}) {
+  const diff = [...DIFF, ...displayFlags(options)];
   const [from, to] = await Promise.all([side(c, a), side(c, b)]);
   if (!from && !to) return "";
   if (from?.hash == null && to?.hash == null) {
-    return git(c, [...DIFF, "--no-index", "--", from ? `./${from.path}` : "/dev/null", to ? `./${to.path}` : "/dev/null"], 1);
+    return git(c, [...diff, "--no-index", "--", from ? `./${from.path}` : "/dev/null", to ? `./${to.path}` : "/dev/null"], 1);
   }
   if (!from || !to) {
     const file = from ?? to;
     // Compute the repository's empty tree ID without writing an object (SHA-1 or SHA-256).
     const empty = (await git(c, ["hash-object", "-t", "tree", "/dev/null"])).trim();
-    return git(c, [...DIFF, "--no-renames", from?.hash ?? empty, to?.hash ?? empty, "--", file.path]);
+    return git(c, [...diff, "--no-renames", from?.hash ?? empty, to?.hash ?? empty, "--", file.path]);
   }
   if (from.hash === null || to.hash === null) {
     const reverse = from.hash === null, commit = reverse ? to : from, work = reverse ? from : to;
     // Blob vs file includes staged, unstaged and even untracked worktree content.
-    return git(c, [...DIFF, ...(reverse ? ["-R"] : []), `${commit.hash}:${commit.path}`, "--", work.path]);
+    return git(c, [...diff, ...(reverse ? ["-R"] : []), `${commit.hash}:${commit.path}`, "--", work.path]);
   }
   if (from.path !== to.path) {
-    const rename = await git(c, [...DIFF, "--find-renames", "--diff-filter=R", from.hash, to.hash, "--", from.path, to.path]);
+    const rename = await git(c, [...diff, "--find-renames", "--diff-filter=R", from.hash, to.hash, "--", from.path, to.path]);
     if (rename) return rename;
   }
   // A distant revision may have reused the old name or fallen below Git's
   // rename threshold. Compare only the two selected blobs, never both trees.
-  return git(c, [...DIFF, `${from.hash}:${from.path}`, `${to.hash}:${to.path}`, "--"]);
+  return git(c, [...diff, `${from.hash}:${from.path}`, `${to.hash}:${to.path}`, "--"]);
 }
 
 // With core.quotePath=false Git only escapes ASCII controls, quotes and backslashes.

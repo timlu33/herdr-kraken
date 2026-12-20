@@ -78,6 +78,13 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 - 搜尋比對訊息、作者、hash 開頭與標籤名稱；不符合的 commit 會變淡，打字時自動跳到第一筆。Enter/↓ 下一筆，Shift-Enter/↑ 上一筆，Esc 關閉。
 - 右鍵選單的「Show only \<branch\>」會只顯示那個分支的歷史；標題下方的 chip 可以取消。
 
+### Diff Viewer 2.0
+
+- Commit、Staging、Compare 與 File History 都能切換 **Unified**（單欄）與 **Split**（左舊右新，長行自動換行）。**Words** 標示成對修改行內變動的詞，過大的替換區塊改用整行標示。
+- **Find**（Cmd/Ctrl+F）在目前檔案已顯示的內容中搜尋，不分大小寫。Enter／Shift+Enter 或上下鍵逐行跳轉，Esc 關閉搜尋。
+- **Collapse** 隱藏未修改行，**+10 context** 展開每個變更區塊前後的內容。**Ignore whitespace** 忽略純空白差異。這些 Git 顯示選項會清除選取並切換為唯讀；按 **Reset view** 回到原始差異，才能再次部分 Stage、Unstage 或 Discard。
+- 圖片兩端都存在時並排顯示 **Before** 和 **After**，每張上限 10 MiB。多檔案差異視窗與 Compare 可按 **Tree** 瀏覽可收合的目錄，再按一次或在 Compare 選 **Flat** 即可返回。
+
 ### Git Blame
 
 在檔案上按右鍵或從 File History 選 **Blame**。工作目錄以選單標示的已提交版本為準，不含未提交修改。點選一行（或 ↑/↓、j/k），點 SHA 或按 Enter 跳到對應 Commit。**Blame Previous Revision** 追溯該行來源的上一版，新增行定位到鄰近位置；**Back** 返回。**Ignore Whitespace** 用 `-w` 重新計算歸屬。有執行中的 Agent 時，可主動請它解釋該行的原始修改。
@@ -313,7 +320,7 @@ Git Tree 會放在 Herdr 預設 layout 右側的面板裡，tab bar 右上角、
 | `refs/` | 分支與標籤管理、偏好、版本排序及本地／遠端操作 |
 | `recovery/` | Reflog 瀏覽、比較與分支復原 |
 | `compare.js`、`compare-view.js`、`compare-git.js` | 比較視窗、版本選擇及唯讀 Git 比較 |
-| `diff.js` | 單檔 diff 視窗與共用的文字、圖片預覽 |
+| `diff.js`、`diff-*.js` | 共用差異工具列、雙欄排版、行內標記、圖片比較與檔案樹 |
 | `work.js`／`work-git.js` | Worktree staging popup 與單檔 Git 操作 |
 | `partial.js` | 單行／hunk patch 與安全套用 Git 操作 |
 | `ai-commit.js` | 共用的 Ask AI to commit prompt、目標選擇與送出 |

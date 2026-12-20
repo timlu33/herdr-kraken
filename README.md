@@ -78,6 +78,13 @@ After clicking the list (or reaching it with `pane.go`):
 - Search matches messages, authors, hash prefixes and label names. Non-matching commits are dimmed, and typing jumps to the first match. Enter/↓ goes to the next match, Shift-Enter/↑ to the previous, Esc closes.
 - "Show only \<branch\>" in the context menu shows only that branch's history; the chip under the title removes the filter.
 
+### Diff Viewer 2.0
+
+- In a commit, staging, Compare or File History, switch between **Unified** and **Split** (before on the left, after on the right). Split wraps long lines. **Words** highlights changed tokens within paired lines. Very large replacements fall back to whole-line highlighting.
+- **Find** (Cmd/Ctrl+F) searches displayed lines in this file, ignoring case. Enter / Shift+Enter or the arrows navigate matching lines; Esc closes Find.
+- **Collapse** hides context; **+10 context** expands it around each change. **Ignore whitespace** hides spacing-only edits. These Git display options are read-only: **Reset view** restores the original patch for Stage, Unstage and Discard. Changing the patch clears line selections.
+- Image changes show **Before** and **After** together when both exist (10 MiB per side). Use **Tree** in multi-file diff windows and Compare to browse collapsible folders; toggle it off or choose **Flat** in Compare to return.
+
 ### Git Blame
 
 Right-click a file or choose **Blame** in File History. Working changes use the indicated committed revision, not uncommitted edits. Select a line (↑/↓ or j/k), click a SHA or press Enter to locate its commit. **Blame Previous Revision** follows the selected line's origin to its parent, using the nearest location for insertions. **Back** returns to the previous view. **Ignore Whitespace** recomputes attribution with `-w`. Ask a running agent to explain the original change on demand.
@@ -313,7 +320,7 @@ Git Tree then sits in the right-hand panel of Herdr's default layout, with a **G
 | `refs/` | Branch and Tag Managers, preferences, version sorting and local/remote actions |
 | `recovery/` | Reflog browsing, comparisons and branch recovery |
 | `compare.js`, `compare-view.js`, `compare-git.js` | Comparison window, revision selection and read-only Git comparisons |
-| `diff.js` | Single-file diff window and shared text/image preview |
+| `diff.js`, `diff-*.js` | Shared diff controls, split layout, highlighting, image comparison and file tree |
 | `work.js` / `work-git.js` | Worktree staging popup and per-file Git operations |
 | `partial.js` | Single-line/hunk patches and guarded Git apply |
 | `ai-commit.js` | Shared Ask AI to commit prompt, target selection and dispatch |

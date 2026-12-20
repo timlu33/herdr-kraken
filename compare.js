@@ -3,7 +3,8 @@ import { checking, closeOverlay, exec, notify, openOverlay, props, setShared, sh
 import { repoAgent, sendAgentPrompt } from "./ai-commit.js";
 import { initDiffBody, clearDiffBody, loadComparisonFile, closeDiff } from "./diff.js";
 import { compareRevisions, diffArgs, listRevisions } from "./compare-git.js";
-import { revealFile } from "./compare-view.js";
+import { revealFile } from "./diff-tree.js";
+import { FileTree } from "./diff-tree-model.js";
 export { renderCompare } from "./compare-view.js";
 
 const HEAD = { ref: "HEAD", label: "HEAD" };
@@ -47,6 +48,7 @@ export function initCompare(v, cx) {
   v.left = p.left; v.right = p.right; v.mode = p.mode ?? "direct"; v.agent = p.agent;
   v.handle = cx.focus_handle(); v.handle.focus();
   v.fileScroll = VirtualListScrollHandle.new();
+  v.compareTree = false;
   v.refScroll = VirtualListScrollHandle.new();
   v.search = InputState.new({ placeholder: "Search local branches, remote branches and tags" });
   v.search.on("change", (_e, cx) => filter(v, cx));
@@ -71,7 +73,7 @@ export function closeCompare(v) {
 function loadFile(v, index, cx) {
   const s = v.snapshot, file = s.files[index];
   v.index = index;
-  revealFile(v.fileScroll, index);
+  if (!v.compareTree) revealFile(v.fileScroll, index);
   loadComparisonFile(v, s, file, diffArgs(s, file), cx);
 }
 
@@ -79,7 +81,7 @@ function reload(v, cx) {
   const generation = ++v.generation, { root, on } = props();
   const { left, right, mode } = v;
   const path = v.snapshot?.files[v.index]?.path;
-  v.snapshot = null; v.error = null;
+  v.snapshot = null; v.error = null; v.compareTreeModel = null;
   clearDiffBody(v);
   cx.notify();
   cx.spawn(async cx => {
@@ -88,6 +90,7 @@ function reload(v, cx) {
       if (generation !== v.generation) return;
       v.snapshot = snapshot;
       if (snapshot.files.length) {
+        if (v.compareTree) v.compareTreeModel = new FileTree(snapshot.files);
         const i = path ? snapshot.files.findIndex(f => f.path === path) : -1;
         loadFile(v, Math.max(0, i), cx);
       }
@@ -164,6 +167,12 @@ function action(v, name, cx, item) {
     case "merge": case "direct": v.mode = name; break;
     case "refresh": break;
     case "review": return review(v, cx);
+    case "flat": case "tree":
+      if (!v.snapshot?.files.length) return;
+      v.compareTree = name === "tree";
+      if (v.compareTree) v.compareTreeModel ??= new FileTree(v.snapshot.files);
+      revealFile(v.fileScroll, v.compareTree ? v.compareTreeModel.select(v.index) : v.index);
+      cx.notify(); return;
     case "file":
       if (!v.snapshot?.files[item] || item === v.index) return;
       loadFile(v, item, cx); cx.notify(); return;
