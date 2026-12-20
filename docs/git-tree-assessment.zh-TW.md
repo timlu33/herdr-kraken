@@ -185,9 +185,7 @@
 
 ## 01. Compare Commits / Branches
 
-**這是我目前最推薦的功能。**
-
-現在 Git Tree 能看某一筆 Commit 修改了什麼，但不能直接回答：
+**已實作。** 現在可從 Git Graph 比較兩筆 Commit、分支、Tag、HEAD 或目前的 Working Tree，不必 checkout。可用來回答：
 
 - 這個 Feature Branch 相對於 develop 改了什麼？
 - 這兩個版本之間有什麼差異？
@@ -195,7 +193,7 @@
 - 今天 AI 完成的所有 Commit，合計修改了什麼？
 - 某個 Tag 到另一個 Tag 之間有哪些改動？
 
-### 建議操作
+### 操作方式
 
 在 Commit 右鍵新增：
 
@@ -203,24 +201,22 @@
 - `Compare with selected`
 - `Compare with HEAD`
 - `Compare with working tree`
-- `Compare with branch...`
+- `Compare with branch…`
 
-也支援 Cmd + Click 選取兩筆 Commit。
+也支援按住 Cmd 或 Ctrl 依序點兩筆 Commit；第一筆以 SHA 固定。視窗內可搜尋兩端的本地分支、遠端追蹤分支與 Tag、交換方向、逐檔瀏覽或請 Agent 審查。
 
 ### 建議介面
 
 ![版本與分支比較示意圖](assets/git-tree-assessment/compare.svg)
 
-### 建議支援兩種比較模式
+### 比較模式
 
 | 模式 | Git 語意 | 使用情境 |
 |---|---|---|
 | Direct Compare | `git diff A B` | 直接比較兩個版本 |
 | Merge Base Compare | `git diff A...B` | 查看 Feature Branch 引入的變更 |
 
-這兩種模式都很重要，不能混為一談。
-
-**技術評估：** 現有 `diff.js` 已經具備 Diff 解析、行號、圖片、Virtual List 等能力，可以擴充為不同的 Diff 來源，不需要重新打造整個 Viewer。
+Commit 數只計右側獨有的 `A..B`。Working Tree 僅支援 Direct，包含 staged、unstaged 及未被忽略的 untracked 檔案。未追蹤檔案按需載入，不計入總增刪行數。比較視窗共用原有的唯讀文字差異和圖片預覽。
 
 ---
 
@@ -779,7 +775,7 @@ git commit --amend --only -m <message>
 - **3D**：支援自訂目標分支規則、記住上次選擇，建立前可查看以 merge base 為起點的完整提交差異。
 - Review Comments、Checkout MR / PR 與 AI 審查不在此流程內，避免與 MR Review Center 重複。
 
-### 第 4 階段（P3，選配）：重新評估認證方式
+### 第 4 階段（P3，暫緩）：重新評估認證方式
 
 只有當 CLI 無法滿足具體使用情境時，才評估直接輸入 Personal Access Token（PAT）或支援其他 Provider。若 CLI 足夠，可略過此階段。
 
@@ -1379,9 +1375,9 @@ git-tree/
 
 ## Phase 2 — 建立完整的歷史分析能力
 
-- [ ] Compare Commits。
-- [ ] Compare Branches。
-- [ ] Compare with Working Tree。
+- [x] Compare Commits。
+- [x] Compare Branches。
+- [x] Compare with Working Tree。
 - [ ] File History。
 - [ ] Git Blame。
 - [ ] Advanced Search。
@@ -1421,7 +1417,7 @@ git-tree/
 - [ ] AI Release Notes。
 - [x] AI 協助產生 MR / PR 標題與描述，由使用者確認後送出。
 
-**選配（P3）**：只在確認 CLI 無法滿足需求時，才評估 PAT 認證及其他 Provider，不列為前述階段的必要條件。
+**Git Provider 第 4 階段（P3，暫緩）**：沿用 `gh` / `glab`，只在確認 CLI 無法滿足需求時，才評估 PAT 認證及其他 Provider。
 
 ---
 

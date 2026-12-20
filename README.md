@@ -77,11 +77,19 @@ After clicking the list (or reaching it with `pane.go`):
 - Search matches messages, authors, hash prefixes and label names. Non-matching commits are dimmed, and typing jumps to the first match. Enter/↓ goes to the next match, Shift-Enter/↑ to the previous, Esc closes.
 - "Show only \<branch\>" in the context menu shows only that branch's history; the chip under the title removes the filter.
 
+### Compare commits and branches
+
+- Right-click the first commit → **Select for compare**, then right-click another → **Compare with selected**. Alternatively, ⌘-click (Ctrl-click) each commit in order. The first commit is pinned by SHA; × clears it.
+- Right-click a commit, branch or tag → **Compare with HEAD**, **Compare with working tree** or **Compare with branch…**. The clicked revision is on the left. Search either side for local branches, remote-tracking branches or tags; **⇄** swaps sides. **Refresh** re-reads refs and the working tree without fetching or switching branches.
+- **Direct** compares the two tips (`git diff A B`). **Since merge base** shows what the right side introduced since the common ancestor (`git diff A...B`). The commit count is for `A..B` in either mode. Working Tree uses Direct only and includes staged, unstaged and non-ignored untracked files. Line totals exclude untracked and binary files.
+- Click a file or use ↑/↓, `k`/`j`, Home/End to browse read-only diffs. Esc goes back or closes the window. With an agent available, **Ask *agent* to review** sends the resolved comparison range for review in its terminal. Working Tree content is live.
+
 ### Context menu
 
 Commit:
 
 - Copy commit SHA
+- Select for compare / Compare with selected, HEAD, working tree or branch
 - Show only \<branch\> / Show all branches
 - Create a pull request (GitHub) or merge request (GitLab) without an agent
 - Ask *agent* to create a pull request (GitHub) or merge request (GitLab) for the branch
@@ -252,7 +260,8 @@ Git Tree then sits in the right-hand panel of Herdr's default layout, with a **G
 | `menu.js` | Context menu and drop menu; opened as a popup of the same mod (`props.menu`) |
 | `provider-menu.js`, `providers/` | Remote and branch resolution, CLI lookups, branch checks, push and MR / PR creation |
 | `request.js`, `request-view.js`, `request-form.js` | MR / PR form, target rules, preview and draft lifecycle |
-| `diff.js` | Single-file diff window; opened as a window of the same mod (`props.diff`) |
+| `compare.js`, `compare-view.js`, `compare-git.js` | Comparison window, revision selection and read-only Git comparisons |
+| `diff.js` | Single-file diff window and shared text/image preview |
 | `work.js` / `work-git.js` | Worktree staging popup and per-file Git operations |
 | `partial.js` | Single-line/hunk patches and guarded Git apply |
 | `ai-commit.js` | Shared Ask AI to commit prompt, target selection and dispatch |

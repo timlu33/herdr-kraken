@@ -7,6 +7,7 @@ import { initRebase, renderRebase, closeRebase } from "./rebase.js";
 import { openForcePush, initForce, renderForce } from "./force.js";
 import { openWorkFiles, initWorkFiles, renderWorkFiles, closeWorkFiles } from "./work.js";
 import { initRequest, renderRequest, closeRequest } from "./request.js";
+import { initCompare, renderCompare, closeCompare, selectedBase, selectBase, compareSelected } from "./compare.js";
 import { repoAgent } from "./ai-commit.js";
 import { PROVIDER_CONFIG, readProviders, menuTargets } from "./providers/remote.js";
 import { invalidateRequests, invalidateChangedRefs } from "./providers/cache.js";
@@ -253,6 +254,7 @@ export default class GitTree extends View {
     if (props()?.forcePush) { this.isForce = true; return initForce(this, cx); }
     if (props()?.workFiles) { this.isWorkFiles = true; return initWorkFiles(this, cx); }
     if (props()?.createRequest) { this.isRequest = true; return initRequest(this, cx); }
+    if (props()?.compare) { this.isCompare = true; return initCompare(this, cx); }
     this.rows = []; this.selected = null; this.detail = null; this.error = null; this.drag = null; this.work = null;
     this.listScroll = VirtualListScrollHandle.new(); this.xScroll = ScrollHandle.new(); this.focus = cx.focus_handle();
     this.filesScroll = ScrollHandle.new(); this.fileFocus = cx.focus_handle(); this.selectedFile = -1; this.lastDiffSeq = 0;
@@ -348,6 +350,7 @@ export default class GitTree extends View {
     if (this.isRebase) return closeRebase(this);
     if (this.isWorkFiles) return closeWorkFiles(this);
     if (this.isRequest) return closeRequest(this);
+    if (this.isCompare) return closeCompare(this);
     this.watching?.pending?.cancel(); this.watching = null;
   }
 
@@ -673,6 +676,16 @@ export default class GitTree extends View {
   // Item clicks carry no click count: two on one row within 400 ms are a double-click.
   click(k, cx) {
     const r = this.rows[Number(k)];
+    // Virtual list clicks carry only the row key; the matching press supplied the modifiers.
+    const comparing = this.comparePress;
+    this.comparePress = false;
+    if (comparing) {
+      this.lastClick = null;
+      if (!r || r.work || r.stash) return;
+      const base = selectedBase(this.root, this.on);
+      if (!base || base.ref === r.hash) return selectBase(this.root, this.on, base ? null : r);
+      return compareSelected(this.root, this.on, base, { ref: r.hash, label: r.short });
+    }
     if (!r) return;
     if (r.work) return this.openChanges(r.dir);
     const now = Date.now(), double = this.lastClick?.k === k && now - this.lastClick.at < 400;
@@ -756,6 +769,7 @@ export default class GitTree extends View {
     // Reset moves the current branch; a detached HEAD has none to name.
     const branch = this.branch?.startsWith("detached") ? null : this.branch;
     openCommitMenu(this.root, this.on, r, {
+      compareLabel: under, compareBase: selectedBase(this.root, this.on),
       branch, deletable, filterable, only: this.shownOnly, remotes: remotePicked, tags, remote, agent, requests, targets,
       // Interactive rebase rewrites the current branch after this commit: it needs a branch, an ancestor of HEAD, and no stopped operation.
       rebase: Boolean(branch && !r.head && !this.op && this.isAncestor(r.hash)),
@@ -805,6 +819,8 @@ export default class GitTree extends View {
 
   // A press on a local branch label may become a drag; a plain click still selects.
   press(e, size, cx) {
+    this.comparePress = e.modifiers.platform || e.modifiers.control;
+    if (this.comparePress) return;
     if (e.click_count > 1) return;
     const at = this.hit(...this.local(e), size);
     if (at.ref?.kind !== "local") return;
@@ -1044,6 +1060,7 @@ export default class GitTree extends View {
     if (this.isForce) return renderForce(this, cx);
     if (this.isWorkFiles) return renderWorkFiles(this, cx);
     if (this.isRequest) return renderRequest(this, cx);
+    if (this.isCompare) return renderCompare(this);
     if (key() !== this.key) this.refresh(cx);
     // The commit menu set or cleared the branch filter: reload with it.
     else if (this.root && !this.loading && this.only() !== this.shownOnly) { this.stamp = null; this.refresh(cx); }
@@ -1057,6 +1074,7 @@ export default class GitTree extends View {
       }
     }
     const t = theme(), size = settings().font_size ?? 13, rows = this.rows;
+    const base = this.root && selectedBase(this.root, this.on);
     const commits = rows.filter(r => !r.work).length;
     // Narrow panels drop the commit count so the branch name keeps its room.
     const wide = (this.width ?? 0) >= 480;
@@ -1081,6 +1099,11 @@ export default class GitTree extends View {
           .on_click((_e, cx) => { invalidateRequests(this.root, this.on); this.stamp = null; this.refresh(cx); }).child(this.loading ? "…" : "↻")))
       .when(Boolean(this.op && this.root), e => e.child(this.opBanner(t)))
       .when(Boolean(this.searching || this.shownOnly), e => e.child(this.searchBar(t)))
+      .when(Boolean(base), e => e.child(h_flex().h(28).flex_none().px(12).gap(8).items_center().bg(t.surface).text_size(11)
+        .child(div().flex_none().text_color(t.accent).child(`Compare from ${base.label}`))
+        .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(base.subject))
+        .child(div().id("git-tree-clear-base").px(6).rounded(4).cursor_pointer().hover(s => s.bg(t.hover))
+          .on_click(() => selectBase(this.root, this.on, null)).child("×"))))
       .child(div().id("git-tree-area").flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
         .track_focus(this.focus).on_key_down((e, cx) => this.onKey(e, cx))
         .on_mouse_down("left", (e, cx) => { this.focus.focus(); this.press(e, size, cx); })

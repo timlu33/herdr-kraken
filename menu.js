@@ -10,6 +10,7 @@ import { DEL } from "./diff.js";
 import { commitPrompt, requestCommit, sendAgentPrompt } from "./ai-commit.js";
 import { providerItems, chooseProvider, checkBranch, trackCreation } from "./provider-menu.js";
 import { invalidateRequests } from "./providers/cache.js";
+import { chooseCompare } from "./compare.js";
 
 // `git switch` refused because another worktree has the branch checked out: show the tab whose
 // pane is in that worktree instead. True when one was found and shown.
@@ -86,6 +87,12 @@ function items(p) {
     // Show only one branch's history (git log <branch>), or every branch again.
     for (const b of p.filterable ?? []) if (b !== p.only) list.push({ label: `Show only ${b}`, op: "filter", filter: b });
     if (p.only) list.push({ label: "Show all branches", op: "filter", filter: null });
+    const pinned = p.compareBase?.ref === p.hash;
+    list.push({ label: pinned ? "Clear compare selection" : "Select for compare", op: "compare", action: "select", separator: true });
+    if (p.compareBase && !pinned) list.push({ label: `Compare with selected · ${p.compareBase.label}`, op: "compare", action: "selected" });
+    list.push({ label: "Compare with HEAD", op: "compare", action: "head" },
+      { label: "Compare with working tree", op: "compare", action: "work" },
+      { label: "Compare with branch…", op: "compare", action: "pickBranch" });
     list.push(...providerItems(p.targets));
     // Hands a branch to an agent working in this repo: it finds the main branch itself and targets it.
     (p.requests ?? []).forEach((b, n) => {
@@ -190,6 +197,7 @@ function choose(v, i, cx) {
   const p = props(), it = v.force && v.confirming === i ? v.force : (v.page?.items ?? v.list)[i];
   if (!it || v.busy) return;
   if (it.op === "provider") return chooseProvider(v, p, it, cx);
+  if (it.op === "compare") return chooseCompare(p, it.action);
   if (it.op === "back") {
     v.page = null; v.at = 0; v.scroll.scroll_to_item(0); cx.notify();
     return;

@@ -77,11 +77,19 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 - 搜尋比對訊息、作者、hash 開頭與標籤名稱；不符合的 commit 會變淡，打字時自動跳到第一筆。Enter/↓ 下一筆，Shift-Enter/↑ 上一筆，Esc 關閉。
 - 右鍵選單的「Show only \<branch\>」會只顯示那個分支的歷史；標題下方的 chip 可以取消。
 
+### 比較 Commit 與分支
+
+- 右鍵第一筆 commit → **Select for compare**，再右鍵第二筆 → **Compare with selected**。也可以按住 ⌘（或 Ctrl）依序點兩筆 commit。第一筆以 SHA 固定，按 × 可取消。
+- 右鍵 commit、分支或 tag → **Compare with HEAD**、**Compare with working tree** 或 **Compare with branch…**。點擊的版本在左側。兩端都能搜尋本地分支、遠端追蹤分支與 tag；**⇄** 交換方向。**Refresh** 重讀版本及工作目錄，不會 fetch 或切換分支。
+- **Direct** 直接比較兩端（`git diff A B`）；**Since merge base** 只看右側自共同祖先以來的變更（`git diff A...B`）。兩種模式的 commit 數都只計 `A..B`。Working Tree 僅支援 Direct，包含已暫存、未暫存和未被忽略的未追蹤檔案。增刪行數不計未追蹤及二進位檔案。
+- 點檔名或用 ↑/↓、`k`/`j`、Home/End 瀏覽唯讀差異。Esc 返回或關閉視窗。有可用的 Agent 時，**Ask *agent* to review** 會將解析後的比較範圍送到 Agent 的終端機審查；Working Tree 讀取當下的檔案內容。
+
 ### 右鍵選單
 
 Commit：
 
 - Copy commit SHA
+- Select for compare／Compare with selected、HEAD、working tree 或 branch
 - Show only \<branch\> / Show all branches
 - 不透過 Agent 直接建立 GitHub PR 或 GitLab MR
 - Ask *agent* to create a pull request（GitHub）或 merge request（GitLab）
@@ -252,7 +260,8 @@ Git Tree 會放在 Herdr 預設 layout 右側的面板裡，tab bar 右上角、
 | `menu.js` | 右鍵選單與拖曳後的選單；以同一個 mod 的 popup 開啟（`props.menu`） |
 | `provider-menu.js`、`providers/` | 遠端與分支判斷、CLI 查詢、分支檢查、推送與建立 MR / PR |
 | `request.js`、`request-view.js`、`request-form.js` | MR / PR 表單、目標分支規則、預覽與草稿管理 |
-| `diff.js` | 單一檔案的 diff 視窗；以同一個 mod 的 window 開啟（`props.diff`） |
+| `compare.js`、`compare-view.js`、`compare-git.js` | 比較視窗、版本選擇及唯讀 Git 比較 |
+| `diff.js` | 單檔 diff 視窗與共用的文字、圖片預覽 |
 | `work.js`／`work-git.js` | Worktree staging popup 與單檔 Git 操作 |
 | `partial.js` | 單行／hunk patch 與安全套用 Git 操作 |
 | `ai-commit.js` | 共用的 Ask AI to commit prompt、目標選擇與送出 |
