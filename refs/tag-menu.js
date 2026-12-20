@@ -3,6 +3,7 @@ import { compareSelected, openComparison, selectBase } from "../compare.js";
 import { webLink } from "../providers/remote.js";
 import { openTagDetails } from "./tag-details.js";
 import { previousTag } from "./tag-versions.js";
+import { openReleaseNotes } from "./release.js";
 import { changeTag, readTags, remoteTags } from "./tag-git.js";
 
 const item = (action, label, extra) => ({ op: "tag", action, label, ...extra });
@@ -25,6 +26,7 @@ export function tagItems({ row:r, remote, provider, compareBase }) {
     list.push(item("jump", "Show in Graph"), item("head", "Compare with HEAD", {separator:true}),
       item("previous", "Compare with Previous Tag"), item("select", pinned ? "Clear Compare Selection" : "Select for Compare"));
     if (compareBase && !pinned) list.push(item("selected", `Compare with ${compareBase.label}`));
+    list.push(item("release", "Generate Release Notes…", {separator:true}));
     list.push({ op:"branch", prompt:"branch", label:"Create Branch from Tag…", separator:true },
       item("detach", "Checkout Detached HEAD…", {confirm:`Detach at ${r.hash.slice(0,10)}? Click again`}));
   }
@@ -46,6 +48,7 @@ export function chooseTag(v,p,it,i,cx) {
   const done = () => closeOverlay(overlay);
   switch (action) {
     case "details": openTagDetails(p,r,remote); return done();
+    case "release": openReleaseNotes(p, r); return done();
     case "web": cx.open_url(webLink({...p.provider,tag:r.name},"tag")); return done();
     case "jump":
       setShared("git-tree.jump", {root,on,hash:r.hash,seq:Date.now()});

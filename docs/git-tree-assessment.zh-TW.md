@@ -859,6 +859,8 @@ AI 負責提出拆分建議，Git Tree 負責驗證和實際套用。
 
 ## 22. AI Release Notes
 
+**J 已實作**：從 Tag Manager 右鍵選擇 **Generate Release Notes…**，預選可達的前一版，支援手動替換兩端本地標籤與檢視差異。產生前重查 tag 物件並固定兩端 commit SHA，沿用 Herdr agent。提供開發者變更紀錄、QA 測試重點、使用者版本摘要、GitLab 與 GitHub 五種 Markdown 格式，可取消、重產、復原、編輯與複製，不自動發布。
+
 選取兩個 Tag 或兩個版本：
 
 ```text
@@ -883,7 +885,7 @@ AI 自動整理：
 - 給 QA 的測試重點。
 - 給非工程人員閱讀的版本摘要。
 
-這個功能可以直接建立在 Compare 功能之上。
+各格式只要求列入有提交或差異佐證的內容，使用者摘要省略內部資訊；分享前仍須人工核對。
 
 ---
 
@@ -1321,7 +1323,7 @@ git-tree/
 - [ ] AI Explain Commit。
 - [ ] AI Commit Split。
 - [ ] AI Conflict Resolution。
-- [ ] AI Release Notes。
+- [x] AI Release Notes。
 - [x] AI 協助產生 MR / PR 標題與描述，由使用者確認後送出。
 
 **Git Provider 第 4 階段（P3，暫緩）**：沿用 `gh` / `glab`，只在確認 CLI 無法滿足需求時，才評估 PAT 認證及其他 Provider。

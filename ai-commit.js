@@ -1,7 +1,7 @@
 import { agents, focused, panes, spaces, hc, run } from "herdr";
 
 // Resolve before opening a popup, while focus still belongs to the main AI pane.
-export function repoAgent(root, on) {
+export function repoAgent(root, on, { requireRepo = false } = {}) {
   const f = focused(), allSpaces = spaces(), active = allSpaces.find(s => s.id === f?.space) ?? allSpaces.find(s => s.active);
   const machine = on === undefined ? active?.machine ?? null : on ?? null;
   const allPanes = panes(), byPane = new Map(allPanes.map(p => [p.pane, p]));
@@ -10,7 +10,8 @@ export function repoAgent(root, on) {
     return pane && (pane.machine ?? space?.machine ?? null) === machine && a.running !== false;
   });
   const inRepo = a => { const cwd = byPane.get(a.pane)?.cwd; return cwd === root || Boolean(cwd?.startsWith(root + "/")); };
-  const a = candidates.find(a => a.pane === f?.pane) ?? candidates.filter(a => a.space === active?.id && inRepo(a)).sort((x, y) => y.seq - x.seq)[0];
+  const a = candidates.find(a => a.pane === f?.pane && (!requireRepo || inRepo(a))) ??
+    candidates.filter(a => a.space === active?.id && inRepo(a)).sort((x, y) => y.seq - x.seq)[0];
   return a ? { address: a.address, name: a.program?.name ?? a.app ?? a.address } : null;
 }
 

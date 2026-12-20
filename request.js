@@ -1,7 +1,7 @@
 import { InputState, TextareaState, EditorState } from "gpui-base";
 import { checking, closeOverlay, exec, props, shared, setShared } from "herdr";
 import { repoAgent } from "./ai-commit.js";
-import { startRequestDraft, pollDraft, cancelDraft, interruptDraft } from "./ai-draft.js";
+import { startRequestDraft, waitForDraft, cancelDraft, stopDraft } from "./ai-draft.js";
 import { metadataOptions, projectOptions } from "./providers/create.js";
 import { inspectSource, previewDiff, remoteHead, templates } from "./providers/prepare.js";
 import { submitRequest } from "./providers/submit.js";
@@ -170,24 +170,10 @@ function select(v, item, cx) {
 
 async function generate(v, cx) {
   const request = await startRequestDraft(v.ctx, v.agent, v.snapshot, v.description.value());
-  if (v.closed) return cancelDraft(request);
-  v.aiRequest = request; cx.notify();
-  try {
-    while (!v.closed && v.aiRequest === request) {
-      await cx.sleep(1000);
-      if (v.closed || v.aiRequest !== request) return;
-      const result = await pollDraft(request);
-      if (v.closed || v.aiRequest !== request) return;
-      if (!result) continue;
-      v.aiRequest = null;
-      if (result.error) throw new Error(result.error);
-      v.undo = { title: v.title.value(), description: v.description.value() };
-      v.title.set_value(result.title); v.description.set_value(result.description); save(v);
-      return;
-    }
-  } finally {
-    if (v.aiRequest === request) { v.aiRequest = null; await cancelDraft(request); }
-  }
+  const result = await waitForDraft(v, cx, request);
+  if (!result || v.closed) return;
+  v.undo = { title: v.title.value(), description: v.description.value() };
+  v.title.set_value(result.title); v.description.set_value(result.description); save(v);
 }
 
 function submit(v, cx) {
@@ -207,18 +193,7 @@ function submit(v, cx) {
 
 function action(v, name, cx, item) {
   if (v.closed) return;
-  if (name === "cancelAI" && v.aiRequest && !v.stopping) {
-    const request = v.aiRequest;
-    v.stopping = true; cx.notify();
-    cx.spawn(async cx => {
-      try {
-        await interruptDraft(v.agent);
-        if (v.aiRequest === request) { v.aiRequest = null; await cancelDraft(request); }
-      } catch (e) { v.error = message(e); }
-      finally { v.stopping = false; if (!v.closed) cx.notify(); }
-    });
-    return;
-  }
+  if (name === "cancelAI") return stopDraft(v, cx);
   if (v.busy || v.stopping) return;
   switch (name) {
     case "close": return closeOverlay(props().overlay);

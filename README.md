@@ -107,6 +107,14 @@ Click **Tags** in the graph header or switch from **Branches**. Search all tags 
 - Right-click or use **⋯** to push, fetch a remote-only tag or confirm deletion. Remote deletion requires a checked version. Combined deletion is available only for identical objects and removes the remote first. Nothing force-overwrites a tag. Push and remote deletion require one matching fetch/push URL. Remote changes invalidate the cached list; check again to refresh it.
 - **Compare with Previous Tag** looks for a reachable earlier release, preferring the same prefix and excluding the same commit. Use **Select for Compare** on one tag and compare from another to override the choice. Also available: compare with HEAD, show in graph, create a branch, detached checkout, copy names and SHAs, and open GitHub/GitLab tag pages on recognized remotes. Fetch a remote-only tag before using local history actions.
 
+### AI Release Notes
+
+Right-click a local commit tag in **Tags** → **Generate Release Notes…**. **To** is the selected tag; **From** defaults to the previous reachable version. Search either picker by tag name or commit SHA to change the range. If there is no previous version, choose a starting tag manually. Two different local commits with new history on the target are required. **View changes** opens the direct comparison; a warning flags divergent histories.
+
+Choose **Developer Changelog**, **QA Notes**, **User-facing Notes**, **GitLab Release** or **GitHub Release**. **Generate** rechecks both tags and sends the pinned commit range to the displayed Herdr agent running in this repository. No agent is contacted on open. Without one, you can still write and copy Markdown. The prompt asks for local, read-only analysis, not a release or push.
+
+Use **Cancel AI**, **Regenerate**, **Undo generation** and **Copy Markdown**. Generation replaces the editor only on success. Switching formats or tags keeps separate drafts until the window closes. Review the draft before sharing; nothing is automatically published. AI responses are limited to 64 KiB and 10 minutes.
+
 ### Compare commits and branches
 
 - Right-click the first commit → **Select for compare**, then right-click another → **Compare with selected**. Alternatively, ⌘-click (Ctrl-click) each commit in order. The first commit is pinned by SHA; × clears it.
@@ -302,7 +310,7 @@ Git Tree then sits in the right-hand panel of Herdr's default layout, with a **G
 | `work.js` / `work-git.js` | Worktree staging popup and per-file Git operations |
 | `partial.js` | Single-line/hunk patches and guarded Git apply |
 | `ai-commit.js` | Shared Ask AI to commit prompt, target selection and dispatch |
-| `ai-draft.js`, `ai-request.js` | Draft-only commit and MR / PR prompts, structured results and cancellation |
+| `ai-draft.js`, `ai-request.js`, `ai-release.js` | Draft-only commit, MR / PR and release notes prompts, structured results and cancellation |
 | `rebase.js` | Interactive rebase window; opened as a window of the same mod (`props.rebase`) |
 | `mod.json` | Placement settings and the command palette entry |
 | `git-tree.svg` | Icon |

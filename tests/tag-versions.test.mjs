@@ -17,7 +17,7 @@ const hook = registerHooks({
   },
 });
 const { previousTag, sortTags } = await import("../refs/tag-versions.js");
-const { readTags } = await import("../refs/tag-git.js");
+const { readTags, releaseRange } = await import("../refs/tag-git.js");
 hook.deregister();
 
 function fixture(t) {
@@ -104,4 +104,28 @@ test("non-version tags prefer the most recent reachable commit in the same names
   const { rows } = await readTags(ctx);
   const selected = rows.find(r => r.name === "ios/stable");
   assert.equal((await previousTag(ctx, selected, rows)).name, "ios/beta");
+});
+
+test("release notes count target-only commits independently of HEAD and flag divergent history", async t => {
+  const { ctx, git, commit } = fixture(t);
+  commit("common"); git("tag", "v1"); git("branch", "side");
+  commit("add feature"); commit("fix feature"); git("tag", "-a", "v2", "-m", "release");
+  git("tag", "same"); git("switch", "-q", "side"); commit("unrelated"); git("tag", "side-tag");
+  const { rows } = await readTags(ctx);
+  const tag = name => rows.find(r => r.name === name);
+  assert.deepEqual(await releaseRange(ctx, tag("v1"), tag("v2")), { commits: 2, diverged: false });
+  assert.deepEqual(await releaseRange(ctx, tag("side-tag"), tag("v2")), { commits: 2, diverged: true });
+  await assert.rejects(releaseRange(ctx, tag("v2"), tag("v1")), /No new commits/);
+  await assert.rejects(releaseRange(ctx, tag("same"), tag("v2")), /same commit/);
+  await assert.rejects(releaseRange(ctx, null, tag("v2")), /local commit tags/);
+});
+
+test("release preflight rejects a deleted base, a moved target and a rewritten annotation even on the same commit", async t => {
+  const { ctx, git, commit } = fixture(t);
+  commit("first"); git("tag", "v1"); commit("second"); git("tag", "-a", "v2", "-m", "original");
+  const [from, to] = (await readTags(ctx)).rows;
+  const check = () => assert.rejects(releaseRange(ctx, from, to), /tag changed/);
+  git("tag", "-fa", "v2", "-m", "rewritten"); await check();
+  git("tag", "-f", "v2", "HEAD^"); await check();
+  git("update-ref", "refs/tags/v2", to.oid); git("tag", "-d", "v1"); await check();
 });

@@ -82,6 +82,25 @@ export async function readTags(ctx) {
   return { rows, remotes: fields[1].split("\n").filter(Boolean), head: fields[0].trim() || null };
 }
 
+// Verify both the annotation and the peeled commit. The draft itself uses only
+// immutable commit IDs, even if a tag moves after this check.
+const RELEASE_RANGE = `for side in from to; do
+  ref=refs/tags/$1
+  [[ $(git show-ref --verify --hash -- "$ref") = "$2" && $(git rev-parse --verify "$2^{commit}") = "$3" ]] || exit 31
+  if [[ $side = from ]]; then base=$3; else target=$3; fi
+  shift 3
+done
+git rev-list --left-right --count "$base...$target" --`;
+
+export async function releaseRange(ctx, from, to) {
+  if (![from, to].every(tag => tag?.name && validOid(tag.oid) && validOid(tag.hash))) throw new Error("Select two local commit tags.");
+  if (from.hash === to.hash) throw new Error("Both tags point to the same commit.");
+  const output = await run(ctx, RELEASE_RANGE, [from.name, from.oid, from.hash, to.name, to.oid, to.hash], "Cannot inspect release history.");
+  const [behind, commits] = output.trim().split(/\s+/).map(Number);
+  if (!commits) throw new Error("No new commits in the target. Check the tag order.");
+  return { commits, diverged: behind > 0 };
+}
+
 export async function readTagDetail(ctx, row) {
   if (!row.oid) return "Fetch this tag to view its message.";
   if (row.message != null) return row.message;

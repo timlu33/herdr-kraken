@@ -15,6 +15,7 @@ import { initRestore, renderRestore, closeRestore } from "./restore.js";
 import { openManager, initManager, renderManager, closeManager } from "./refs/manager.js";
 import { initTagForm, renderTagForm, closeTagForm } from "./refs/tag-form.js";
 import { initTagDetails, renderTagDetails } from "./refs/tag-details.js";
+import { initReleaseNotes, renderReleaseNotes, closeReleaseNotes } from "./refs/release.js";
 import { initBranchActions, renderBranchActions, closeBranchActions } from "./refs/actions.js";
 import { repoAgent } from "./ai-commit.js";
 import { PROVIDER_CONFIG, readProviders, menuTargets } from "./providers/remote.js";
@@ -262,6 +263,7 @@ export default class GitTree extends View {
     if (props()?.branchActions) { this.isBranchActions = true; return initBranchActions(this, cx); }
     if (props()?.tagForm) { this.isTagForm = true; return initTagForm(this, cx); }
     if (props()?.tagDetails) { this.isTagDetails = true; return initTagDetails(this, cx); }
+    if (props()?.releaseNotes) { this.isReleaseNotes = true; return initReleaseNotes(this, cx); }
     this.tagSeq = shared("git-tree.tagsChanged")?.seq;
     if (props()?.refsManager) { this.isManager = true; return initManager(this, cx); }
     this.branchSeq = shared("git-tree.branchesChanged")?.seq;
@@ -369,6 +371,7 @@ export default class GitTree extends View {
   async close() {
     if (this.isBranchActions) return closeBranchActions(this);
     if (this.isTagForm) return closeTagForm(this);
+    if (this.isReleaseNotes) return closeReleaseNotes(this);
     if (this.isManager) return closeManager(this);
     if (this.isDiff) return closeDiff(this);
     if (this.isRebase) return closeRebase(this);
@@ -1066,6 +1069,7 @@ export default class GitTree extends View {
     if (this.isBranchActions) return renderBranchActions(this, cx);
     if (this.isTagForm) return renderTagForm(this, cx);
     if (this.isTagDetails) return renderTagDetails(this);
+    if (this.isReleaseNotes) return renderReleaseNotes(this);
     if (this.isManager) return renderManager(this, cx);
     if (this.isMenu) return renderMenu(this, cx);
     if (this.isDiff) return renderDiff(this, cx);

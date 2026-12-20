@@ -107,6 +107,14 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 - 右鍵或 **⋯** 可推送、抓取遠端獨有標籤、確認後刪除。刪除遠端標籤需核對已查詢的版本。兩端物件相同才提供合併刪除，先刪遠端再刪本地。不強制覆寫標籤。推送與遠端刪除要求唯一且相同的 fetch／push URL。遠端操作後快取失效，需再次查詢。
 - **Compare with Previous Tag** 從歷史可達的較早版本中優先找同前綴標籤，排除相同 commit。也可在第一個標籤選 **Select for Compare**，再從另一個標籤比較。另支援與 HEAD 比較、定位圖表、建立分支、切換至 detached HEAD、複製名稱與 SHA，以及開啟已辨識的 GitHub／GitLab 標籤頁。僅存在遠端的標籤需先 Fetch 才能操作本地歷史。
 
+### AI Release Notes 版本說明
+
+在 **Tags** 對指向 commit 的本地標籤按右鍵 → **Generate Release Notes…**。**To** 是選取的標籤，**From** 預選歷史可達的前一版。兩端都能用名稱或 commit SHA 搜尋；找不到前版時請手動選擇起點。兩個本地標籤必須指向不同 commit，且目標需有新增提交。**View changes** 可直接比較兩版；歷史分歧時會顯示提示。
+
+可選 **Developer Changelog**、**QA Notes**、**User-facing Notes**、**GitLab Release** 或 **GitHub Release**。按 **Generate** 才會重新核對兩個標籤，將固定的 commit SHA 交給畫面上顯示、在此 Repo 內執行的 Herdr agent。開啟視窗不會呼叫 AI。沒有 agent 仍可手動編寫並複製 Markdown。提示要求只讀取本地歷史，不發布、不推送。
+
+可用 **Cancel AI** 取消、**Regenerate** 重產、**Undo generation** 回復產生前的內容、**Copy Markdown** 複製編輯結果。只有成功產生才會取代原稿；切換格式或標籤會分別保留草稿，關閉視窗後清除。分享前請自行核對，不會自動發布。AI 回傳上限 64 KiB，逾時 10 分鐘。
+
 ### 比較 Commit 與分支
 
 - 右鍵第一筆 commit → **Select for compare**，再右鍵第二筆 → **Compare with selected**。也可以按住 ⌘（或 Ctrl）依序點兩筆 commit。第一筆以 SHA 固定，按 × 可取消。
@@ -302,7 +310,7 @@ Git Tree 會放在 Herdr 預設 layout 右側的面板裡，tab bar 右上角、
 | `work.js`／`work-git.js` | Worktree staging popup 與單檔 Git 操作 |
 | `partial.js` | 單行／hunk patch 與安全套用 Git 操作 |
 | `ai-commit.js` | 共用的 Ask AI to commit prompt、目標選擇與送出 |
-| `ai-draft.js`、`ai-request.js` | 產生 Commit 和 MR / PR 草稿的提示、結構化結果回傳與取消等待 |
+| `ai-draft.js`、`ai-request.js`、`ai-release.js` | 產生 Commit、MR / PR 和版本說明草稿的提示、結構化結果回傳與取消等待 |
 | `rebase.js` | Interactive rebase 視窗；以同一個 mod 的 window 開啟（`props.rebase`） |
 | `mod.json` | 放置設定與指令面板項目 |
 | `git-tree.svg` | 圖示 |
