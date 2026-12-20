@@ -91,9 +91,7 @@
 
 尤其 `partial.js` 已經處理了不少 Git Patch 的特殊情境，包括檔案狀態變動、部分刪除、替換區塊以及不支援的檔案類型。
 
-**評價：已經具備專業 Git Client 的部分核心能力，但部分操作不對稱。**
-
-例如可以 Stage Hunk，卻不能 Unstage Hunk。
+已支援以 hunk、單行或跨 hunk 多選進行 Stage、Unstage 與確認後 Discard。
 
 ## 2.3 Branch 與歷史管理
 
@@ -256,50 +254,7 @@ Commit 數只計右側獨有的 `A..B`。Working Tree 僅支援 Direct，包含 
 
 ## 03. Unstage Hunk / Line
 
-這是目前 Staging 功能最明顯的缺口。
-
-| 操作 | 目前支援 |
-|---|---|
-| Stage File | 有 |
-| Unstage File | 有 |
-| Stage Hunk | 有 |
-| Unstage Hunk | 無 |
-| Stage Line | 有 |
-| Unstage Line | 無 |
-| Discard File | 有 |
-| Discard Hunk | 有 |
-| Discard Line | 無 |
-
-### 實際痛點
-
-假設 AI 修改了一個檔案，其中有五個 Hunk。
-
-你已經 Stage 了四個，後來發現其中一個不應該提交。
-
-目前只能：
-
-1. Unstage 整個檔案。
-2. 重新打開 Unstaged Diff。
-3. 再挑選正確的三個 Hunk。
-
-這不符合已經具備精細 Stage 能力的操作體驗。
-
-### 建議新增
-
-在 Staged Diff 裡面提供：
-
-- `Unstage this hunk`
-- `Unstage this line`
-- `Unstage selected lines`
-
-在 Unstaged Diff 裡增加：
-
-- `Stage selected lines`
-- `Discard selected lines`
-
-技術上可以延伸目前 `partial.js` 的 Patch 建構與驗證機制，但必須正確區分 HEAD、Index、Working Tree 三個版本，不能直接把現有 Stage 邏輯反轉使用。
-
-**這項功能完成後，Staging 才算真正完整。**
+**Advanced Staging A～D 已實作**。Staged Diff 可 Unstage 整段或選取行，只修改 Index。Unstaged Diff 可 Stage 或確認後 Discard，後者只修改工作目錄。Shift 選範圍，Cmd/Ctrl 切換個別變更行，可跨 hunk。套用前重新檢查來源差異。
 
 ---
 
@@ -1359,8 +1314,8 @@ git-tree/
 先完成小而高價值的功能。
 
 - [ ] Commit Message 草稿自動保存。
-- [ ] Unstage Hunk。
-- [ ] Unstage Line。
+- [x] Unstage Hunk。
+- [x] Unstage Line。
 - [ ] Amend Staged Changes。
 - [ ] Staging 檔案搜尋與多選。
 - [ ] Jump to HEAD。

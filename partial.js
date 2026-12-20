@@ -93,52 +93,55 @@ function otherSide(path, from, to) {
   return path.startsWith('"') ? `"${to}${path.slice(from.length + 1)}` : to + path.slice(from.length);
 }
 
-function selectedPatch(parsed, hunkIndex, lineIndex, reverse) {
-  const info = validate(parsed);
-  if (!Number.isInteger(hunkIndex) || hunkIndex < 0 || hunkIndex >= parsed.hunks.length) throw invalid("invalid hunk selection.");
-  const hunk = parsed.hunks[hunkIndex], c = coordinates(hunk.header);
-  if (lineIndex !== null && (!Number.isInteger(lineIndex) || !["+", "-"].includes(hunk.lines[lineIndex]?.[0]))) throw invalid("select an added or removed line.");
-  let first = lineIndex, last = lineIndex;
-  if (lineIndex !== null) {
-    // A contiguous -/+ block is one replacement; never stage only half of it.
-    const changed = line => line === MARKER || line?.[0] === "+" || line?.[0] === "-";
-    while (first > 0 && changed(hunk.lines[first - 1])) first--;
-    while (last + 1 < hunk.lines.length && changed(hunk.lines[last + 1])) last++;
-    let added = false, removed = false;
-    for (let i = first; i <= last; i++) {
-      added ||= hunk.lines[i][0] === "+";
-      removed ||= hunk.lines[i][0] === "-";
+// Keep the source side intact: index for Stage, working tree for Discard,
+// index (the new side of HEAD → index) for Unstage.
+function selectedPatch(parsed, selection, reverse) {
+  const info = validate(parsed), groups = new Map();
+  for (const { hunk, lineIndex } of selection) {
+    const block = parsed.hunks[hunk];
+    if (!block) throw invalid("invalid hunk selection.");
+    if (lineIndex == null) {
+      if (selection.length !== 1) throw invalid("select either lines or one hunk.");
+      groups.set(hunk, null);
+    } else {
+      if (!["+", "-"].includes(block.lines[lineIndex]?.[0])) throw invalid("select an added or removed line.");
+      if (!groups.has(hunk)) groups.set(hunk, new Set());
+      groups.get(hunk).add(lineIndex);
     }
-    if (!added || !removed) first = last = lineIndex;
   }
-  const lines = [];
-  let kept = false;
-  for (let i = 0; i < hunk.lines.length; i++) {
-    const line = hunk.lines[i], kind = line[0];
-    if (line === MARKER) {
-      if (kept) lines.push(line);
-      continue;
+  const hunks = [];
+  let shift = 0, partialCreation = false, partialDeletion = false;
+  for (const [index, block] of parsed.hunks.entries()) {
+    if (!groups.has(index)) continue;
+    const chosen = groups.get(index), c = coordinates(block.header), lines = [];
+    let keep = true, old = 0, next = 0;
+    for (const [i, line] of block.lines.entries()) {
+      if (line === MARKER) {
+        if (keep) lines.push(line);
+        continue;
+      }
+      const skip = chosen && !chosen.has(i);
+      keep = !skip || line[0] !== (reverse ? "-" : "+");
+      if (!keep) continue;
+      const out = skip && line[0] !== " " ? " " + line.slice(1) : line;
+      lines.push(out);
+      if (out[0] !== "+") old++;
+      if (out[0] !== "-") next++;
     }
-    const selected = lineIndex === null || (i >= first && i <= last);
-    kept = kind !== "+" || selected;
-    if (!kept) continue;
-    lines.push(kind === "-" && !selected ? " " + line.slice(1) : line);
+    const source = reverse ? c.newStart - Number(!!c.newCount) : c.oldStart - Number(!!c.oldCount);
+    const a = source + (reverse ? shift : 0) + Number(!!old);
+    const b = source + (reverse ? 0 : shift) + Number(!!next);
+    shift += reverse ? old - next : next - old;
+    partialCreation = info.created && old > 0;
+    partialDeletion = info.deleted && next > 0;
+    hunks.push({ header: `@@ -${a},${old} +${b},${next} @@${c.suffix}`, lines });
   }
-  const oldCount = lines.filter(line => line !== MARKER && line[0] !== "+").length;
-  const newCount = lines.filter(line => line !== MARKER && line[0] !== "-").length;
-  const boundary = reverse ? c.newStart - (c.newCount ? 1 : 0) : c.oldStart - (c.oldCount ? 1 : 0);
-  const oldStart = boundary + (oldCount ? 1 : 0), newStart = boundary + (newCount ? 1 : 0);
-  // A partial deletion is an ordinary edit: the unselected original lines still exist.
-  const header = parsed.header.filter(line => !/^(?:index |old mode |new mode )/.test(line)).map(line => {
-    if (info.deleted && newCount && line.startsWith("+++ ")) return "+++ " + otherSide(info.before, "a/", "b/");
-    return line;
-  }).filter(line => !(info.deleted && newCount && line.startsWith("deleted file mode ")));
-  return [...header, `@@ -${oldStart},${oldCount} +${newStart},${newCount} @@${c.suffix}`, ...lines].join("\n") + "\n";
-}
-
-/** Build one independently applicable index-to-worktree selection. */
-export function buildPatch(parsed, hunkIndex, lineIndex = null) {
-  return selectedPatch(parsed, hunkIndex, lineIndex, false);
+  const header = parsed.header.filter(line => !/^(?:index |old mode |new mode )/.test(line) &&
+    !(partialCreation && line.startsWith("new file mode ")) && !(partialDeletion && line.startsWith("deleted file mode ")));
+  if (partialCreation) header[header.length - 2] = "--- " + otherSide(info.after, "b/", "a/");
+  if (partialDeletion) header[header.length - 1] = "+++ " + otherSide(info.before, "a/", "b/");
+  validate({ header, hunks });
+  return [...header, ...hunks.flatMap(h => [h.header, ...h.lines])].join("\n") + "\n";
 }
 
 function failed(label, result) {
@@ -158,27 +161,25 @@ async function snapshot(root, on, file, rawDiff) {
     throw new Error("Resolve this file's conflicts before applying a partial change.");
   }
   // A staged deletion and an untracked replacement can have the same path.
-  if (records.some(record => record.startsWith("?? ")) !== Boolean(file.untracked)) {
+  if (file.scope !== "staged" && records.some(record => record.startsWith("?? ")) !== Boolean(file.untracked)) {
     throw new Error("This file's status has changed. Reload it before applying a partial change.");
   }
   const entries = await run(root, on, "git", [...GIT, "ls-files", "--stage", "-z", "--", file.path]);
   if (entries.stdout.split("\0").some(entry => /^(?:120000|160000) /.test(entry))) throw invalid("symlinks and submodules are not supported.");
   const symlink = await run(root, on, "bash", ["-c", 'if [ -L "$1" ]; then exit 2; fi', "git-tree-partial", file.path], [2]);
   if (symlink.code === 2) throw invalid("symlinks are not supported.");
-  const result = await run(root, on, "git", [...GIT, ...DIFF,
+  const result = await run(root, on, "git", [...GIT, ...DIFF, ...(file.scope === "staged" ? ["--cached"] : []),
     ...(file.untracked ? ["--no-index", "--", "/dev/null", file.path] : ["--", file.path])], file.untracked ? [1] : []);
   if (result.stdout !== rawDiff) throw new Error("This diff has changed. Reload it before applying a partial change.");
 }
 
-/** Apply only the selected unstaged change; no implicit whole-file staging or index reset. */
-export async function applyPartial(root, on, file, rawDiff, hunkIndex, lineIndex, op) {
-  if (!["stage", "discard"].includes(op)) throw new Error("Unknown partial operation.");
-  if (![undefined, "unstaged", "all"].includes(file?.scope)) throw new Error("Only unstaged changes can be partially applied.");
+export async function applyPartial(root, on, file, rawDiff, selection, op) {
+  const staged = file?.scope === "staged";
+  if (staged ? op !== "unstage" || file.untracked : !["stage", "discard"].includes(op) || !(file?.scope === "unstaged" || file?.untracked)) {
+    throw invalid("operation does not match the diff source.");
+  }
   if (typeof file?.path !== "string" || !file.path || file.path.includes("\0") || file.path.startsWith("/") || file.path.endsWith("/") || file.path.split("/").includes("..")) throw new Error("Invalid file path.");
-  if (op === "discard" && lineIndex !== null) throw new Error("Discard selects a whole hunk, not an individual line.");
-  const parsed = parsePatch(rawDiff);
-  const patch = selectedPatch(parsed, hunkIndex, lineIndex, op === "discard");
-  await snapshot(root, on, file, rawDiff);
+  const patch = selectedPatch(parsePatch(rawDiff), selection, op !== "stage");
   const temp = await run(root, on, "bash", ["-c", 'umask 077; mktemp "${TMPDIR:-/tmp}/git-tree-partial.XXXXXXXXXX"', "git-tree-partial"]);
   const path = temp.stdout.replace(/\n$/, "");
   if (!path || path.includes("\0")) throw new Error("Cannot create a temporary patch file.");
@@ -191,7 +192,8 @@ export async function applyPartial(root, on, file, rawDiff, hunkIndex, lineIndex
       start = end;
     }
     await snapshot(root, on, file, rawDiff);
-    await run(root, on, "git", [...GIT, "apply", ...(op === "stage" ? ["--cached"] : ["--reverse"]), "--whitespace=nowarn", "--", path]);
+    await run(root, on, "git", [...GIT, "apply", ...(op === "discard" ? [] : ["--cached"]),
+      ...(op === "stage" ? [] : ["--reverse"]), "--whitespace=nowarn", "--", path]);
   } finally {
     await run(root, on, "rm", ["-f", "--", path]);
   }

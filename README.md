@@ -49,8 +49,9 @@ The screenshots use a demo repo (`acme-api`; authors and content are fictional).
 | Click Uncommitted changes | Open that worktree's staging popup: Stage / Stage All, Unstage / Unstage All, confirmed per-file Discard, commit message and Commit staged, or ask AI for a commit message |
 | Click a file name in details | Open that file's diff for this commit in a draggable window (merge commits diff against the first parent) |
 | Click an image file in details | Preview the image at that commit (or the working copy for uncommitted files); deleted images show the previous version. Supports PNG, JPEG, GIF, WebP, BMP, ICO, TIFF and SVG, up to 10 MiB |
-| Click ＋/− beside an unstaged diff's line numbers | Immediately stage that line. In a contiguous replacement block, all paired removed and added lines are staged together; pure additions/deletions still stage only the clicked line |
-| Select a hunk header or any line within it | **Stage this hunk** stages that hunk; **Discard hunk** requires confirmation and preserves the staged version |
+| Click ＋/− beside a staging diff line | Immediately stage or unstage a line; consecutive replacements stay together. Click text instead to select just one side |
+| Click changed text | Shift-click a range or Cmd/Ctrl-click to toggle across hunks. Stage / unstage selected lines or the current hunk. Esc cancels confirmation, clears selection, then closes |
+| Discard selected / Discard hunk | Permanently discard unstaged changes after confirmation, preserving staged content |
 | Edit button on HEAD's message | Edit the message and amend it (see [Amending the message](#amending-the-message)) |
 | Double-click a row | `git switch` to the row's local branch; if only a remote branch exists, create a local branch tracking it |
 | Right-click a row | Open the menu for that commit (or stash, or the uncommitted changes); on a label, the menu targets only that label |
@@ -283,7 +284,7 @@ Git Tree then sits in the right-hand panel of Herdr's default layout, with a **G
 
 - Loads 500 commits at a time; "Load 500 more" adds more. Stashes based on unloaded commits are not drawn.
 - The diff window shows at most 5000 lines, 2000 characters per line.
-- Partial actions require a complete unstaged text diff. Binary images, Git merge conflicts, symlinks and truncated diffs cannot be partially staged here. Click ＋/− to stage a line or replacement, or select a hunk and use its toolbar; stale patches are rejected instead of applying to changed content.
+- Partial actions require complete staged or unstaged text diffs. Conflicts, binary files, symlinks, truncated and stale diffs are unsupported. Select the whole replacement if a missing final newline prevents splitting it.
 - Interactive rebase has no fixup or edit (stop to amend) action, and doesn't cover ranges with merge commits. Reordering commits that touch the same lines can stop on conflicts.
 - Right-click label hit-testing estimates monospace widths (CJK and emoji count as two cells). With very different fonts it may miss; the menu then lists all branches on the row.
 - Other worktrees aren't watched: their rows update with the slow status fallback (about 30 seconds, 6 on a remote machine) or when the current worktree changes.

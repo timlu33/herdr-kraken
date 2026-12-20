@@ -49,8 +49,9 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 | 點 Uncommitted changes | 開啟該 worktree 的 staging popup：Stage／Stage All、Unstage／Unstage All、確認後單檔 Discard、commit message 與 Commit staged，或請 AI 產生 commit message |
 | 點細節裡的檔名 | 在可拖曳的視窗裡打開該檔在這個 commit 的 diff（merge commit 對第一個 parent） |
 | 點細節裡的圖片檔 | 預覽該 commit 的圖片（未提交檔案則顯示工作目錄版本）；已刪除圖片顯示刪除前版本。支援 PNG、JPEG、GIF、WebP、BMP、ICO、TIFF、SVG，上限 10 MiB |
-| 點未暫存 diff 行號旁的 ＋／− | 立即 Stage；若屬於連續的舊行／新行替換區塊，整組刪除與新增會一起暫存。純新增或純刪除仍只暫存點到的那一行 |
-| 選取 hunk 標頭或其中任一行 | **Stage this hunk** 暫存該段；**Discard hunk** 需要確認，且保留 staged 版本 |
+| 點 Staging diff 行號旁的 ＋／− | 立即 Stage 或 Unstage 單行；連續替換區塊整組操作。只要其中一行時改點文字 |
+| 點變更行文字 | Shift 點選範圍、Cmd/Ctrl 點選切換，可跨 hunk。用工具列 Stage / Unstage 選取行或目前 hunk；Esc 依序取消確認、清除選取、關閉 |
+| Discard selected / Discard hunk | 僅限未暫存內容，確認後永久丟棄，保留 staged 版本 |
 | HEAD 訊息右上角的編輯按鈕 | 修改訊息並 amend（見[修改 commit 訊息](#修改-commit-訊息)） |
 | 雙擊一列 | `git switch` 到該列的本地分支；只有遠端分支時建立追蹤它的本地分支 |
 | 右鍵一列 | 開啟該 commit（或 stash、未提交的變更）的選單；右鍵在某個標籤上時，選單只針對那個標籤 |
@@ -283,7 +284,7 @@ Git Tree 會放在 Herdr 預設 layout 右側的面板裡，tab bar 右上角、
 
 - 一次載入 500 筆 commit，可以用「Load 500 more」增加。基於未載入 commit 的 stash 不會畫出來。
 - diff 視窗最多顯示 5000 行，每行最多 2000 字元。
-- 部分暫存需要完整的未暫存文字 diff；二進位圖片、Git merge 衝突、symlink 與截斷的 diff 不提供部分暫存。點 ＋／− 可暫存單行或替換組，或選取 hunk 使用工具列；內容已改變的舊 patch 會被拒絕。
+- 部分操作需要完整的已暫存或未暫存文字 diff。衝突、二進位、symlink、截斷或已過期的 diff 不適用。檔尾無換行的替換若無法拆開，請選取完整替換區塊。
 - Interactive rebase 沒有 fixup 和 edit（停下來修改）動作；範圍內有 merge commit 時不能用。調換改到相同行的 commit 時，可能會停在衝突。
 - 右鍵在標籤上的判斷是用等寬字寬估算的（中日韓文字與 emoji 算兩格），字型差很多時可能對不準；這時選單會列出該列所有分支。
 - 其他 worktree 沒有監看檔案變化：它們的列跟著較慢的狀態輪詢更新（約 30 秒，遠端機器約 6 秒），或在目前的 worktree 有變更時一起更新。

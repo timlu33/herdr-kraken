@@ -134,7 +134,8 @@ export function clearDiffBody(v) {
   ++v.loadId;
   v.imagePath = null;
   v.rows = []; v.longest = 0; v.note = null;
-  v.patch = null; v.rawDiff = null; v.selectedRow = 0; v.confirmHunk = false;
+  v.patch = null; v.rawDiff = null; v.selectedRow = 0; v.confirmDiscard = null;
+  v.chosen = new Set(); v.anchor = null;
   v.gutterPress = null;
   v.actionError = null; v.partialReason = null;
 }
@@ -198,7 +199,7 @@ function loadDiff(v, cx, snapshot, file, args) {
       }
       const cut = showPatch(v, r.stdout, cur.oldPath);
       if (!v.rows.length) return;
-      if (work && !cur.conflict && (cur.scope === "unstaged" || cur.untracked)) {
+      if (work && !cur.conflict && (cur.scope === "staged" || cur.scope === "unstaged" || cur.untracked)) {
         if (cut) v.partialReason = "Partial actions are unavailable for truncated diffs.";
         else {
           try { v.patch = parsePatch(r.stdout); v.rawDiff = r.stdout; }
@@ -238,16 +239,44 @@ function stepFile(v, delta, cx) {
   cx.notify();
 }
 
-function partialAction(v, op, line, cx) {
+const changedLine = row => row.kind === "+" || row.kind === "-";
+
+function selectLines(v, index, modifiers, quick) {
+  const toggle = modifiers?.platform || modifiers?.control;
+  v.confirmDiscard = null;
+  v.selectedRow = index;
+  if (!toggle) v.chosen.clear();
+  if (modifiers?.shift && v.anchor != null) {
+    for (let i = Math.min(index, v.anchor); i <= Math.max(index, v.anchor); i++) {
+      if (changedLine(v.rows[i])) v.chosen.add(v.rows[i]);
+    }
+    return;
+  }
+  v.anchor = index;
+  const row = v.rows[index];
+  if (!changedLine(row)) return;
+  if (toggle && v.chosen.delete(row)) return;
+  v.chosen.add(row);
+  // Preserve the gutter's one-click replacement behavior. Text selection is exact.
+  if (!quick) return;
+  const part = r => r && (changedLine(r) || r.kind === "");
+  let first = index, last = index;
+  while (part(v.rows[first - 1])) first--;
+  while (part(v.rows[last + 1])) last++;
+  if (v.rows[first].kind !== "-" || !v.rows.slice(first, last + 1).some(r => r.kind === "+")) return;
+  for (let i = first; i <= last; i++) if (changedLine(v.rows[i])) v.chosen.add(v.rows[i]);
+}
+
+function partialAction(v, op, lines, cx, confirmed = false) {
   const p = props(), selected = v.rows[v.selectedRow];
-  if (v.partialBusy || !v.patch || !selected || selected.hunk < 0) return;
-  if (line && selected.kind !== "+" && selected.kind !== "-") return;
-  if (op === "discard" && !v.confirmHunk) { v.confirmHunk = true; cx.notify(); return; }
-  const file = v.files[v.index], raw = v.rawDiff, hunk = selected.hunk, lineIndex = line ? selected.lineIndex : null;
-  v.partialBusy = true; v.confirmHunk = false; v.actionError = null; cx.notify();
+  if (v.partialBusy || !v.patch || !selected || selected.hunk < 0 || (lines && !v.chosen.size)) return;
+  if (op === "discard" && !confirmed) { v.confirmDiscard = { lines }; cx.notify(); return; }
+  const file = v.files[v.index], raw = v.rawDiff;
+  const selection = lines ? [...v.chosen] : [{ hunk: selected.hunk }];
+  v.partialBusy = true; v.confirmDiscard = null; v.actionError = null; cx.notify();
   cx.spawn(async cx => {
     try {
-      await applyPartial(p.root, p.on, file, raw, hunk, lineIndex, op);
+      await applyPartial(p.root, p.on, file, raw, selection, op);
       setShared("git-tree.workChanged", { root: p.root, on: p.on ?? null, seq: Date.now() });
       loadDiff(v, cx);
     } catch (e) {
@@ -267,21 +296,28 @@ function partialButton(id, label, color, enabled, action, t) {
 
 function partialToolbar(v, t) {
   const selected = v.rows[v.selectedRow], ready = Boolean(v.patch && selected && selected.hunk >= 0 && !v.partialBusy);
+  const staged = v.files[v.index].scope === "staged", op = staged ? "unstage" : "stage";
+  const label = staged ? "Unstage" : "Stage", count = v.chosen.size;
+  const target = v.confirmDiscard?.lines ? `${count} selected line${count === 1 ? "" : "s"}` : `hunk ${selected?.hunk + 1}`;
   return v_flex().flex_none().border_b(1).border_color(t.border)
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .child(h_flex().h(36).px(10).gap(6).items_center()
       .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim)
-        .child(v.partialBusy ? "Applying…" : ready ? `Hunk ${selected.hunk + 1} · click ＋/− to stage; replacements stay together` : "Refresh the diff to select changes"))
-      .child(partialButton("gt-diff-stage-hunk", "Stage this hunk", t.ansi2, ready, cx => partialAction(v, "stage", false, cx), t))
-      .child(partialButton("gt-diff-discard-hunk", "Discard hunk", t.ansi1, ready, cx => partialAction(v, "discard", false, cx), t))
+        .child(v.partialBusy ? "Applying…" : ready ? `Hunk ${selected.hunk + 1} · ＋/− to ${op} · Shift range · Cmd/Ctrl toggle` : "Refresh to select changes"))
+      .child(partialButton(`gt-diff-${op}-hunk`, `${label} hunk`, t.ansi2, ready, cx => partialAction(v, op, false, cx), t))
+      .when(count > 0, el => el.child(partialButton(`gt-diff-${op}-lines`, `${label} selected (${count})`, t.ansi2, ready, cx => partialAction(v, op, true, cx), t)))
+      .when(!staged, el => el.child(partialButton("gt-diff-discard-hunk", "Discard hunk", t.ansi1, ready, cx => partialAction(v, "discard", false, cx), t))
+        .when(count > 0, x => x.child(partialButton("gt-diff-discard-lines", `Discard selected (${count})`, t.ansi1, ready, cx => partialAction(v, "discard", true, cx), t))))
       .child(partialButton("gt-diff-refresh", "↻", t.muted, !v.partialBusy, cx => { loadDiff(v, cx); cx.notify(); }, t)))
     .when(Boolean(v.actionError || v.partialReason), e => e.child(div().px(10).py(6).text_size(11).text_color(t.ansi1)
       .child(v.actionError || v.partialReason)))
-    .when(Boolean(v.confirmHunk), e => e.child(h_flex().px(10).py(6).gap(8).items_center().bg(t.raised)
-      .child(div().flex_1().text_size(11).child("Discard this hunk's unstaged changes? Staged content is preserved."))
-      .child(partialButton("gt-diff-discard-confirm", "Discard hunk", t.ansi1, !v.partialBusy, cx => partialAction(v, "discard", false, cx), t))
+    .when(Boolean(v.confirmDiscard), e => e.child(h_flex().px(10).py(6).gap(8).items_center().bg(t.raised)
+      .child(div().flex_1().text_size(11).child(`Permanently discard ${target}? Staged content is preserved.`))
+      .child(partialButton("gt-diff-discard-confirm", "Confirm discard", t.ansi1, !v.partialBusy, cx => {
+        if (v.confirmDiscard) partialAction(v, "discard", v.confirmDiscard.lines, cx, true);
+      }, t))
       .child(partialButton("gt-diff-discard-cancel", "Cancel", t.foreground, !v.partialBusy,
-        cx => { v.confirmHunk = false; cx.notify(); }, t))));
+        cx => { v.confirmDiscard = null; cx.notify(); }, t))));
 }
 
 function row(v, r, t, size) {
@@ -290,7 +326,7 @@ function row(v, r, t, size) {
   if (r.kind === "@") return div().w_full().h(h).flex_none().px(10).flex().items_center().bg(v.patch && v.rows[v.selectedRow] === r ? t.selected : t.raised).text_color(t.dim).truncate().child(r.text);
   return h_flex().w_full().h(h).flex_none().items_center()
     .when(r.kind === "+", e => e.bg(ADD + "42")).when(r.kind === "-", e => e.bg(DEL + "42"))
-    .when(Boolean(v.patch && v.rows[v.selectedRow] === r), e => e.bg(t.selected))
+    .when(Boolean(v.patch && (v.chosen.has(r) || (!changedLine(r) && v.rows[v.selectedRow] === r))), e => e.bg(t.selected))
     .child(div().w(gw).flex_none().px(4).text_right().text_color(t.dim).child(r.old == null ? "" : String(r.old)))
     .child(div().w(gw).flex_none().px(4).text_right().text_color(t.dim).child(r.next == null ? "" : String(r.next)))
     .child(div().w(SIGN_WIDTH).h(h - 2).flex_none().flex().items_center().justify_center().font_weight(700)
@@ -308,7 +344,8 @@ export function renderDiff(v, _cx) {
   return v_flex().id("git-tree-diff").track_focus(v.handle).size_full().min_h(0).bg(t.background).text_color(t.foreground).text_size(12)
     .on_key_down((e, cx) => {
       if (e.key === "escape") {
-        if (v.confirmHunk) { v.confirmHunk = false; cx.notify(); }
+        if (v.confirmDiscard) { v.confirmDiscard = null; cx.notify(); }
+        else if (v.chosen.size && !v.partialBusy) { v.chosen.clear(); v.anchor = null; cx.notify(); }
         else if (!v.partialBusy) closeOverlay(p.overlay);
         cx.stop_propagation();
       }
@@ -336,11 +373,11 @@ function diffList(v, load, t, size) {
     const [version, index] = key.split(":").map(Number), press = v.gutterPress;
     v.gutterPress = null;
     if (v.partialBusy || version !== v.loadId || !v.patch || !v.rows[index]) return;
-    v.selectedRow = index; v.confirmHunk = false;
-    const left = 2 * gutterWidth(v, size);
-    if (press?.load === version && press.x >= left && press.x < left + SIGN_WIDTH) {
-      partialAction(v, "stage", true, cx);
-    }
+    const left = 2 * gutterWidth(v, size), modifiers = press?.modifiers;
+    const quick = press?.load === version && press.x >= left && press.x < left + SIGN_WIDTH &&
+      !modifiers?.shift && !modifiers?.control && !modifiers?.platform;
+    selectLines(v, index, modifiers, quick);
+    if (quick) partialAction(v, v.files[v.index].scope === "staged" ? "unstage" : "stage", true, cx);
     cx.notify();
   });
 }
@@ -368,7 +405,7 @@ export function renderDiffBody(v) {
       .when(v.rows.length > 0, e => e
         .child(div().id("git-tree-diff-x").size_full().overflow_x_scrollbar().track_scroll(v.diffXScroll)
           .when(Boolean(v.patch), e => e.on_mouse_down("left", (event) => {
-            v.gutterPress = { load, x: event.local_position.x / (settings().zoom ?? 1) + v.diffXScroll.offset().x };
+            v.gutterPress = { load, modifiers: event.modifiers, x: event.local_position.x / (settings().zoom ?? 1) + v.diffXScroll.offset().x };
           }))
           .child(div().w_full().min_w(width).h_full().child(diffList(v, load, t, size).track_scroll(v.listScroll).size_full())))
         .child(Scrollbar.vertical("git-tree-diff-list").viewport_from_layout().absolute().inset_0())));
