@@ -17,8 +17,11 @@ import { chooseCompare } from "./compare.js";
 // pane is in that worktree instead. True when one was found and shown.
 export function showWorktreeTab(out, on, branch) {
   const m = /already (?:used by worktree|checked out) at '([^']+)'/.exec(out);
-  if (!m) return false;
-  const dir = m[1], inside = (c) => c === dir || Boolean(c?.startsWith(dir + "/"));
+  return m ? focusWorktree(m[1], on, branch) : false;
+}
+
+export function focusWorktree(dir, on, branch) {
+  const inside = (c) => c === dir || Boolean(c?.startsWith(dir + "/"));
   const list = spaces().filter(s => (s.machine ?? null) === (on ?? null));
   const spaceOf = (tab) => list.find(s => s.tabs.some(t => t.id === tab));
   const candidates = panes().filter(p => p.terminal && inside(p.cwd) && spaceOf(p.tab));
@@ -211,7 +214,7 @@ function choose(v, i, cx) {
     return closeOverlay(p.overlay);
   }
   if (it.op === "filter") {
-    setShared("git-tree.only", it.filter ? { root: p.root, ref: it.filter } : null);
+    setShared("git-tree.only", it.filter ? { root: p.root, on: p.on, ref: it.filter } : null);
     return closeOverlay(p.overlay);
   }
   if (it.op === "rebase-i") {

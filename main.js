@@ -12,6 +12,8 @@ import { initCompare, renderCompare, closeCompare, selectedBase, selectBase, com
 import { openFileMenu, initFileMenu, renderFileMenu, closeFileMenu } from "./file-menu.js";
 import { initHistory, renderHistory, closeHistory } from "./history.js";
 import { initRestore, renderRestore, closeRestore } from "./restore.js";
+import { openManager, initManager, renderManager, closeManager } from "./refs/manager.js";
+import { initBranchActions, renderBranchActions, closeBranchActions } from "./refs/actions.js";
 import { repoAgent } from "./ai-commit.js";
 import { PROVIDER_CONFIG, readProviders, menuTargets } from "./providers/remote.js";
 import { invalidateRequests, invalidateChangedRefs } from "./providers/cache.js";
@@ -255,6 +257,9 @@ const MIN_PANE = 40;
 export default class GitTree extends View {
   init(_props, cx) {
     // Opened as its own popup menu, diff window, rebase window or force push dialog, not the tree.
+    if (props()?.branchActions) { this.isBranchActions = true; return initBranchActions(this, cx); }
+    if (props()?.refsManager) { this.isManager = true; return initManager(this, cx); }
+    this.branchSeq = shared("git-tree.branchesChanged")?.seq;
     if (props()?.menu) { this.isMenu = true; return initMenu(this, cx); }
     if (props()?.diff) { this.isDiff = true; return initDiff(this, cx); }
     if (props()?.rebase) { this.isRebase = true; return initRebase(this, cx); }
@@ -310,9 +315,9 @@ export default class GitTree extends View {
   }
 
   // A branch filter, set from the commit menu (another view) through shared state, per repo.
-  only() {
+  only(root = this.root, on = this.on) {
     const o = shared("git-tree.only");
-    return o && o.root === this.root ? o.ref : null;
+    return o?.root === root && (o?.on ?? null) === (on ?? null) ? o?.ref ?? null : null;
   }
 
   // Every 2s: refs and HEAD, which are cheap. `git status` walks the whole working tree,
@@ -357,6 +362,8 @@ export default class GitTree extends View {
   }
 
   async close() {
+    if (this.isBranchActions) return closeBranchActions(this);
+    if (this.isManager) return closeManager(this);
     if (this.isDiff) return closeDiff(this);
     if (this.isRebase) return closeRebase(this);
     if (this.isWorkFiles) return closeWorkFiles(this);
@@ -377,7 +384,7 @@ export default class GitTree extends View {
   refresh(cx) {
     const { cwd, on } = location(), next = key();
     if (next !== this.key) {
-      this.key = next; this.root = null; this.rows = []; this.selected = null; this.selectedFile = -1; this.detail = null; this.stamp = null; this.limit = LIMIT;
+      this.key = next; this.root = null; this.branch = null; this.rows = []; this.selected = null; this.selectedFile = -1; this.detail = null; this.stamp = null; this.limit = LIMIT;
       this.watching?.pending?.cancel(); this.watching = null;
     }
     if (checking()) return;
@@ -389,7 +396,7 @@ export default class GitTree extends View {
         if (key() !== next) return;
         if (top.code !== 0) { this.root = null; this.rows = []; this.error = "Not a git repository"; return; }
         const root = top.stdout.trim(), git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
-        const o = shared("git-tree.only"), only = o && o.root === root ? o.ref : null;
+        const only = this.only(root, on);
         const [refs, head, branch, log, upstream, counts, work, stash, hosting] = await Promise.all([
           git(["for-each-ref", "--format=%(refname) %(objectname)"]),
           git(["rev-parse", "HEAD"]),
@@ -408,6 +415,7 @@ export default class GitTree extends View {
         this.shownOnly = only;
         if (log.code !== 0) {
           // A repo with no commits yet has nothing to draw.
+          this.branch = branch.stdout.trim();
           this.root = root; this.on = on; this.rows = []; this.error = head.code !== 0 ? "No commits yet" : log.stderr.trim();
           return;
         }
@@ -1046,6 +1054,8 @@ export default class GitTree extends View {
   }
 
   render(cx) {
+    if (this.isBranchActions) return renderBranchActions(this, cx);
+    if (this.isManager) return renderManager(this, cx);
     if (this.isMenu) return renderMenu(this, cx);
     if (this.isDiff) return renderDiff(this, cx);
     if (this.isRebase) return renderRebase(this, cx);
@@ -1056,6 +1066,15 @@ export default class GitTree extends View {
     if (this.isFileMenu) return renderFileMenu(this);
     if (this.isHistory) return renderHistory(this);
     if (this.isRestore) return renderRestore(this);
+    const changed = shared("git-tree.branchesChanged");
+    if (changed && changed.seq !== this.branchSeq && !this.loading && this.matchesJump(changed)) {
+      this.branchSeq = changed.seq;
+      const only = this.only();
+      if (only && changed.oldRef && (only === changed.oldRef || only === changed.oldRef.replace(/^refs\/(heads|remotes)\//, ""))) {
+        setShared("git-tree.only", changed.newRef ? { root: this.root, on: this.on, ref: changed.newRef } : null);
+      }
+      this.stamp = null; this.refresh(cx);
+    }
     const jump = shared("git-tree.jump");
     if (jump && jump.seq !== this.jumpSeq && !this.loading && this.matchesJump(jump)) {
       this.jumpSeq = jump.seq;
@@ -1087,7 +1106,9 @@ export default class GitTree extends View {
         .child(div().flex_none().font_semibold().child("Git Tree"))
         .when(Boolean(this.root) && wide, e => e.child(div().flex_none().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(`${commits}${this.limited ? "+" : ""} commits`)))
         .child(h_flex().flex_1().min_w(0).justify_end()
-          .when(Boolean(this.branch && this.root), e => e.child(div().min_w(0).text_size(11).text_color(this.switching ? t.dim : t.ansi2).truncate().child(this.switching ? `switching to ${this.switching}…` : this.branch))))
+          .when(Boolean(this.root), e => e.child(div().id("git-tree-branches").min_w(0).px(5).py(4).rounded(4).cursor_pointer().hover(s => s.bg(t.hover))
+            .tooltip("Manage branches").on_click(() => openManager(this.root, this.on)).text_size(11).text_color(this.switching ? t.dim : t.ansi2)
+            .truncate().child(this.switching ? `switching to ${this.switching}…` : `${this.branch || "Branches"} ⌄`))))
         .when(Boolean(this.root), e => e
           .child(this.remoteButton("fetch", "Fetch", 0, t))
           .child(this.remoteButton("pull", "Pull ↓", this.behind, t))

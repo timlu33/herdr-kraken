@@ -86,6 +86,14 @@ Right-click a file or choose **Blame** in File History. Working changes use the 
 
 Right-click files in commit details, staging or Compare to copy paths, open local files on macOS or browse tracked history. Follow renames uses Git similarity detection. Use Full File, Show in graph, or Cmd/Ctrl-click two versions for a single-file comparison. Restore this version previews replacement at the displayed working path; dirty files require extra confirmation. Conflicts and symlinks are blocked. The index stays unchanged. Requires Bash on the repository machine.
 
+### Branch Manager
+
+Click the branch name in the Git Tree header (also available on detached HEAD). The **Branches** window lists all local and remote-tracking branches, even outside the loaded graph. **Refresh** reads local Git data; use Fetch to update tracking refs. Opening the list does not contact a server.
+
+- Search names, upstreams, SHA, author or commit subject. Filter by location, favorites, merge status, missing upstream (**Gone**), **No upstream**, worktree or **Stale** (last commit over 90 days ago). Sort by last update, name, ahead or behind. Current branch first, then ★ favorites. Select a row to see its full ref, commit and worktree below.
+- **Merged into** chooses the target for Git ancestry checks, not a merge operation. The target itself is excluded from both merge filters. Squash merges may still appear unmerged. The initial target prefers the remote default, then main/master, current or another available branch. Linked worktrees share favorites, sorting, filter and target per machine and repository.
+- Double-click or press Enter to check out a branch. Right-click or use **⋯** for graph navigation, compare, create, local rename, upstream settings, merge, rebase, deletion and applicable GitHub/GitLab actions. Renaming does not rename the remote. For branches in another worktree, jump to its open Herdr tab or copy the path. Individual remote branches can be fetched or checked out with tracking. Remote deletion checks the expected SHA; local deletion uses `git branch -d`.
+
 ### Compare commits and branches
 
 - Right-click the first commit → **Select for compare**, then right-click another → **Compare with selected**. Alternatively, ⌘-click (Ctrl-click) each commit in order. The first commit is pinned by SHA; × clears it.
@@ -275,6 +283,7 @@ Git Tree then sits in the right-hand panel of Herdr's default layout, with a **G
 | `menu.js` | Context menu and drop menu; opened as a popup of the same mod (`props.menu`) |
 | `provider-menu.js`, `providers/` | Remote and branch resolution, CLI lookups, branch checks, push and MR / PR creation |
 | `request.js`, `request-view.js`, `request-form.js` | MR / PR form, target rules, preview and draft lifecycle |
+| `refs/` | Branch Manager, preferences, tracking status and branch actions |
 | `compare.js`, `compare-view.js`, `compare-git.js` | Comparison window, revision selection and read-only Git comparisons |
 | `diff.js` | Single-file diff window and shared text/image preview |
 | `work.js` / `work-git.js` | Worktree staging popup and per-file Git operations |

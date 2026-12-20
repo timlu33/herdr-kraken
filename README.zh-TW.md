@@ -86,6 +86,14 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 
 在 Commit 詳細資訊、Staging 或 Compare 的檔案上按右鍵，可複製路徑、在 macOS 開啟本機檔案，或查看已追蹤檔案的 File History。Follow renames 依 Git 相似度追蹤改名。Full File 查看完整內容，Show in graph 跳回圖表；按住 Cmd/Ctrl 點兩個版本可比較單檔。Restore this version 會先預覽寫入的工作目錄路徑與差異，有未提交變更時需再次確認。不改動暫存區，拒絕衝突檔案與符號連結。Repo 所在機器需有 Bash。
 
+### Branch Manager 分支管理
+
+點 Git Tree 標題列的分支名稱（含 detached HEAD）開啟 **Branches**。列表涵蓋所有本地與遠端追蹤分支，不受圖表載入筆數限制。**Refresh** 只重讀本機 Git 資料；要更新遠端追蹤資料請用 Fetch。開啟列表不會連線查詢伺服器。
+
+- 搜尋名稱、upstream、SHA、作者或 commit 標題；可依本地／遠端、收藏、合併狀態、追蹤目標消失（**Gone**）、未設定追蹤（**No upstream**）、工作樹或 **Stale**（最後提交超過 90 天）篩選。支援按更新時間、名稱、超前或落後數排序。目前分支置頂，其次是 ★ 收藏。點選後在下方查看完整 ref、提交與工作樹資訊。
+- **Merged into** 只切換 Git 祖先關係的判定基準，不會執行合併。兩個合併篩選都排除基準本身；Squash Merge 可能仍顯示未合併。預設優先使用遠端預設分支，再找 main／master、目前或其他可用分支。同機器、同 repo 的工作樹共用收藏、排序、篩選及基準。
+- 雙擊或按 Enter 切換分支。右鍵或 **⋯** 可定位圖表、比較、建立、本地改名、設定或取消 upstream、合併、rebase、刪除及使用適用的 GitHub／GitLab 操作。改名不會修改遠端。其他工作樹使用中的分支可跳到已開啟的 Herdr 分頁或複製路徑。遠端分支可單獨 Fetch 或建立追蹤分支。遠端刪除核對預期 SHA；本地刪除使用 `git branch -d`。
+
 ### 比較 Commit 與分支
 
 - 右鍵第一筆 commit → **Select for compare**，再右鍵第二筆 → **Compare with selected**。也可以按住 ⌘（或 Ctrl）依序點兩筆 commit。第一筆以 SHA 固定，按 × 可取消。
@@ -275,6 +283,7 @@ Git Tree 會放在 Herdr 預設 layout 右側的面板裡，tab bar 右上角、
 | `menu.js` | 右鍵選單與拖曳後的選單；以同一個 mod 的 popup 開啟（`props.menu`） |
 | `provider-menu.js`、`providers/` | 遠端與分支判斷、CLI 查詢、分支檢查、推送與建立 MR / PR |
 | `request.js`、`request-view.js`、`request-form.js` | MR / PR 表單、目標分支規則、預覽與草稿管理 |
+| `refs/` | 分支管理視窗、偏好、追蹤狀態與分支操作 |
 | `compare.js`、`compare-view.js`、`compare-git.js` | 比較視窗、版本選擇及唯讀 Git 比較 |
 | `diff.js` | 單檔 diff 視窗與共用的文字、圖片預覽 |
 | `work.js`／`work-git.js` | Worktree staging popup 與單檔 Git 操作 |
