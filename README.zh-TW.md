@@ -146,7 +146,11 @@ Stash：Apply、Pop、Copy stash SHA、Drop。
 
 從 **Uncommitted changes** 開啟檔案後，按 Esc 關閉 diff，焦點會回到檔案清單。再按一次 Esc 即可關閉清單視窗。
 
-在 **Commit message** 輸入摘要與選填的本文，再按 **Commit staged**。只提交目前 index：未暫存與未追蹤內容不會被加入。訊息空白、沒有 staged 變更或存在未解決衝突時，無法提交。Git hook 失敗會保留草稿並顯示錯誤；成功提交才清空訊息。不會 push。
+輸入路徑篩選兩份清單。勾選或 Cmd/Ctrl 點選切換，Shift 點選範圍；變更篩選會清除選取。**Stage visible**／**Unstage visible** 只處理符合篩選的檔案，不允許暫存衝突檔案。直接點檔名仍可預覽 Diff。
+
+**Commit all staged** 會提交全部暫存內容，包含篩選隱藏的檔案。手動與 AI 草稿依機器、工作樹與分支（detached 時依 Commit）保存在本機 Herdr。關閉視窗或 hook 失敗不會清除，可按 **Clear draft** 刪除。AI 讀取固定的暫存快照；HEAD 或暫存內容變動時，需重新產生或檢查並確認草稿才能使用。
+
+**Amend previous commit…** 顯示 HEAD，依本機遠端追蹤分支提示已發布的風險。確認時可沿用原訊息或使用草稿。沿用原訊息會保留未使用的草稿，使用草稿提交成功後才清除。兩者都不會額外 Stage 或 Push。
 
 **Ask AI for commit message** 將只產生草稿的要求送給開啟 popup 時捕捉的主 pane AI。Popup 保持開啟並顯示 loading；回傳的摘要與本文會填入 **Commit message**，由你檢查後按 **Commit staged**。AI 只讀 staged 變更並遵循 repo 的訊息風格，不會 stage、commit 或 push。沒有 staged 變更或可用 AI 時停用按鈕。**Cancel** 使用 herdr-core 的 agent-aware interrupt（有回報狀態的 AI 使用 Esc），等待確認工作確實停止；若仍在工作或中斷失敗，顯示錯誤並允許再次 Cancel 重試。保留原草稿，取消後的遲到結果不會填入。右鍵選單的 **Ask AI to commit** 維持既有提交流程。
 

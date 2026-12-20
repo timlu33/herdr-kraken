@@ -146,7 +146,11 @@ Right-click a source branch. If the lookup succeeds and finds no open request, c
 
 After opening a file in **Uncommitted changes**, press Esc to close the diff and return focus to the file list. Press Esc again to close the popup.
 
-Enter a summary and optional body in **Commit message**, then choose **Commit staged**. Only the current index is committed: unstaged and untracked changes stay untouched. Blank messages, no staged changes and unresolved conflicts disable committing. Git hook failures keep the draft and show the error; successful commits clear it. This does not push.
+Filter either list by path. Use checkboxes or Cmd/Ctrl-click to toggle files and Shift-click for a range. Changing the filter clears selection. **Stage visible** and **Unstage visible** only affect matching files; conflicts cannot be staged here. Clicking a filename still opens the diff.
+
+**Commit all staged** uses the entire index, including hidden files. Drafts are saved locally in Herdr by machine, worktree and branch (commit when detached). Closing the window or failing a hook preserves the draft. **Clear draft** removes it. When HEAD or staged content changes, regenerate or review and acknowledge the draft before using it. AI reads a fixed staged snapshot.
+
+**Amend previous commit…** previews HEAD and warns about published history using local remote-tracking refs. Confirm with the original message or the draft. Using the original leaves an unused draft intact; successfully committing a draft clears it. Neither operation stages additional changes or pushes.
 
 **Ask AI for commit message** sends a draft-only request to the main pane's AI captured when the popup opens. The popup stays open with a loading indicator; the returned summary and body fill **Commit message** for review before you press **Commit staged**. The AI reads staged changes and follows the repository's message style, without staging, committing or pushing. No staged changes or no running target disables the button. **Cancel** uses herdr-core's agent-aware interrupt (Esc for agents reporting status) and waits for confirmation that the task stopped. If it is still working or the interruption fails, the popup shows the error and allows Cancel to retry. The original draft is preserved and late results are ignored. The context menu's **Ask AI to commit** still performs the existing commit workflow.
 

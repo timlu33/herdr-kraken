@@ -39,22 +39,60 @@ export async function readChanges(root, on) {
   return { branch, files };
 }
 
+// Hash full blob IDs, modes and literal paths on the repo machine. Status
+// letters alone cannot distinguish two different staged edits of one file.
+const SNAPSHOT = `set -eo pipefail
+ref=$(git symbolic-ref -q HEAD || test $? = 1)
+head=$(git rev-parse --verify --quiet HEAD || test $? = 1)
+index=$(git diff --cached --raw --no-abbrev --no-renames --no-ext-diff --no-textconv --ignore-submodules=none -z -- | git hash-object --stdin)
+printf '%s\\n%s\\n%s' "$ref" "$head" "$index"`;
+
+export async function stagedSnapshot(root, on) {
+  const r = await exec("bash", ["-c", SNAPSHOT], { cwd: root, on, timeout: 60000 });
+  if (r.code !== 0) throw failure("Read staged snapshot", r);
+  const [ref, head, index] = r.stdout.split("\n");
+  if (!index) throw new Error("Cannot read the staged snapshot.");
+  return { ref, head, id: r.stdout };
+}
+
+export async function draftSource(root, on, expected) {
+  const tree = (await git(root, on, ["write-tree"])).stdout.trim();
+  const current = await stagedSnapshot(root, on);
+  if (current.id !== expected.id) throw new Error("HEAD or staged content changed. Refresh before generating a message.");
+  const base = current.head || (await git(root, on, ["hash-object", "-t", "tree", "-w", "/dev/null"])).stdout.trim();
+  if ((await git(root, on, ["diff", "--quiet", base, tree, "--"], [1])).code === 0) throw new Error("No staged changes.");
+  return { base, tree };
+}
+
+export async function amendPreview(root, on, snapshot) {
+  if (!snapshot.head) throw new Error("No commit to amend.");
+  const [message, remotes] = await Promise.all([
+    git(root, on, ["show", "-s", "--no-show-signature", "--no-notes", "--format=%B", snapshot.head]),
+    git(root, on, ["for-each-ref", "--count=1", `--contains=${snapshot.head}`, "--format=%(refname:short)", "refs/remotes"]),
+  ]);
+  return { ...snapshot, message: message.stdout.trimEnd(), remote: remotes.stdout.trim() };
+}
+
 // Never stage here: only the index the user already prepared is committed.
-export async function commitStaged(root, on, message) {
-  if (!message.trim()) throw new Error("Enter a commit message.");
+export async function commitStaged(root, on, message, expected, mode = "commit") {
+  if (!["commit", "amend", "keep"].includes(mode)) throw new Error("Unknown commit mode.");
+  if (mode !== "keep" && !message.trim()) throw new Error("Enter a commit message.");
+  if (mode !== "commit" && !expected.head) throw new Error("No commit to amend.");
   const { files } = await readChanges(root, on);
   if (files.some(f => f.conflict)) throw new Error("Resolve conflicts before committing.");
   if (!files.some(f => !f.untracked && staged(f))) throw new Error("No staged changes to commit.");
+  if ((await stagedSnapshot(root, on)).id !== expected.id) throw new Error("HEAD or staged content changed. Review again before committing.");
   const result = await exec("env", ["GIT_TERMINAL_PROMPT=0", "GIT_EDITOR=false", "GIT_SEQUENCE_EDITOR=false",
     "GIT_ASKPASS=false", "SSH_ASKPASS=false", "git", ...GIT, "-c", "credential.interactive=false",
-    "commit", "--no-interactive", "-m", message], { cwd: root, on, timeout: 120000 });
+    "commit", "--no-interactive", ...(mode === "commit" ? [] : ["--amend"]),
+    ...(mode === "keep" ? ["--no-edit"] : ["-m", message])], { cwd: root, on, timeout: 120000 });
   if (result.code !== 0) throw failure("git commit", result);
 }
 
-async function unstage(root, on, path) {
+async function unstage(root, on, paths) {
   const head = await git(root, on, ["rev-parse", "--verify", "--quiet", "HEAD"], [1]);
-  if (head.code === 0) await git(root, on, ["restore", "--staged", "--source=HEAD", "--", path]);
-  else await git(root, on, ["rm", "--cached", "--force", "--ignore-unmatch", "-r", "--", path]);
+  if (head.code === 0) await git(root, on, ["restore", "--staged", "--source=HEAD", "--", ...paths]);
+  else await git(root, on, ["rm", "--cached", "--force", "--ignore-unmatch", "-r", "--", ...paths]);
 }
 
 async function checkDiscardPath(root, on, file) {
@@ -97,28 +135,19 @@ async function discard(root, on, file) {
     : ["restore", "--worktree", "--", current.path]);
 }
 
-export async function applyChange(root, on, op, file) {
-  switch (op) {
-    case "stage":
-      if (unstaged(file)) await git(root, on, ["add", "--all", "--", file.path]);
-      return;
-    case "stageAll": {
-      const { files } = await readChanges(root, on);
-      if (files.some(unstaged)) await git(root, on, ["add", "--all", "--", "."]);
-      return;
+export async function applyChange(root, on, op, selection) {
+  if (op === "discard") return discard(root, on, selection);
+  if (op !== "stage" && op !== "unstage") throw new Error(`Unknown worktree operation: ${op}`);
+  const { files } = await readChanges(root, on);
+  const current = new Map(files.filter(op === "stage" ? unstaged : staged).map(f => [f.path, f]));
+  const paths = selection.map(f => {
+    const now = current.get(f.path);
+    if (!now || now.conflict || now.index !== f.index || now.worktree !== f.worktree || f.path.endsWith("/")) {
+      throw new Error(`Cannot ${op} ${f.path}. Refresh and check for conflicts or nested repositories.`);
     }
-    case "unstage":
-      if (staged(file)) await unstage(root, on, file.path);
-      return;
-    case "unstageAll": {
-      const { files } = await readChanges(root, on);
-      if (files.some(staged)) await unstage(root, on, ".");
-      return;
-    }
-    case "discard":
-      await discard(root, on, file);
-      return;
-    default:
-      throw new Error(`Unknown worktree operation: ${op}`);
-  }
+    return f.path;
+  });
+  if (!paths.length) throw new Error("No files selected.");
+  if (op === "unstage") return unstage(root, on, paths);
+  await git(root, on, ["add", "--all", "--", ...paths]);
 }

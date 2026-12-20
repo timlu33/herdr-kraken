@@ -11,9 +11,9 @@ function failure(command, result) {
   return new Error((result.stderr || result.stdout || "").trim() || `${command} failed (exit ${result.code}).`);
 }
 
-export function startDraft(root, on, agent) {
+export function startDraft(root, on, agent, { base, tree }) {
   return sendDraft(root, on, agent, "commit",
-    "Draft only a commit message. Read git diff --cached (the staged changes), git status, and git log in that repository. " +
+    `Draft only a commit message. Read the captured staged changes using git diff --no-ext-diff --no-textconv ${base} ${tree} -- and git log for style. Do not use the live index or working tree. ` +
     "Describe only the staged changes, with a concise summary and an optional body, matching the repository's commit-message style and language. " +
     "If there are no staged changes or you cannot generate a draft, report an error instead.\n" +
     "DO NOT modify the index or worktree. DO NOT stage, commit, or push anything.");

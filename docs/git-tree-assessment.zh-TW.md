@@ -350,36 +350,7 @@ Git Tree 已經可以執行相當多會改寫歷史的操作：
 
 ## 06. Commit Message 草稿自動保存
 
-這是一個成本相對低，但是每天都會感受到的功能。
-
-目前 `work.js` 使用 `TextareaState` 保存訊息，關閉 Popup 時會釋放狀態。
-
-這代表使用者：
-
-- 自己打了一段 Commit Message。
-- AI 產生了一段完整訊息。
-- 想暫時關閉 Popup 查看其他東西。
-- 不小心點擊 Popup 外部。
-
-重新打開時，原本的訊息沒有持久化保存。
-
-### 建議行為
-
-- 編輯時自動保存草稿。
-- AI 產生成功時自動保存。
-- 關閉 Popup 不清除。
-- 重新開啟自動還原。
-- Commit 成功才清除。
-- 提供 `Clear draft`。
-- 保留最近幾次使用過的 Commit Message。
-
-草稿應以 Machine、Repository、Worktree、Branch 區分，避免不同工作的訊息互相污染。
-
-如果草稿對應的 Staged Changes 已經改變，則顯示提醒：
-
-> Staged changes have changed since this message was generated.
-
-這項功能應該優先於更多 AI 自動化功能。
+已實作：手動與 AI 草稿依 Machine、Worktree 路徑、Branch（detached 時依 HEAD）自動保存與還原。使用草稿提交成功或按 Clear draft 才清除。暫存快照不同時需重新確認。最近訊息清單仍為延伸提案。
 
 ---
 
@@ -669,15 +640,7 @@ git commit --amend --only -m <message>
 
 這個設計很好，應該保留。
 
-但 Staging Popup 可以另外提供：
-
-- `Commit staged`
-- `Amend previous commit`
-- `Amend without changing message`
-
-例如剛 Commit 完，才發現少了一個檔案，不需要重新執行 Interactive Rebase。
-
-如果上一筆 Commit 已經推送，則應明確提示後續可能需要 Force Push。
+Staging Popup 另提供 Amend previous commit，預覽 HEAD、提示改寫已發布歷史的風險，再確認保留原訊息或使用草稿。提交包含所有暫存檔案，不受搜尋條件限制。
 
 ---
 
@@ -997,24 +960,7 @@ Ask AI for commit message             ⌄
 - `ai-draft.js:13-40`
 - `work-git.js:43-52`
 
-目前 AI 草稿是根據 Agent 讀到的 Staged Changes 產生。
-
-但 AI 產生期間，其他 Terminal 或 Agent 仍然可能改變 Index。
-
-最終可能出現：
-
-- AI 描述的是修改 A。
-- 真正 Commit 的是修改 A + B。
-
-### 建議
-
-建立 Staged Snapshot Fingerprint，在以下時間點進行比對：
-
-- 開始產生 AI 草稿時。
-- AI 回傳草稿時。
-- 執行 Commit 時。
-
-如果不一致，保留草稿，但提示使用者重新確認。
+已實作：AI 讀取固定的 Git tree 差異。開始產生、回傳、重開與提交時比對 HEAD、分支及暫存內容指紋。有差異時保留草稿，要求重新檢查或產生。
 
 ---
 
@@ -1313,16 +1259,16 @@ git-tree/
 
 先完成小而高價值的功能。
 
-- [ ] Commit Message 草稿自動保存。
+- [x] Commit Message 草稿自動保存。
 - [x] Unstage Hunk。
 - [x] Unstage Line。
-- [ ] Amend Staged Changes。
-- [ ] Staging 檔案搜尋與多選。
+- [x] Amend Staged Changes。
+- [x] Staging 檔案搜尋與多選。
 - [ ] Jump to HEAD。
 - [ ] Copy Branch Name / Short SHA / File Path。
 - [ ] Pin Repository。
 - [ ] Stash Message 修改安全機制。
-- [ ] AI 草稿與 Staged Snapshot 一致性。
+- [x] AI 草稿與 Staged Snapshot 一致性。
 - [ ] Force Push 預覽版本綁定。
 - [ ] Conflict File 的 Stage 保護。
 - [x] [Git Provider：CLI 認證與分支右鍵](#16-git-provider-integration)（P0），支援自架 GitLab、GitLab.com、GitHub.com 與 Herdr 遠端機器。

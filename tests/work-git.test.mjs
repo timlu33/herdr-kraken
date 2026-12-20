@@ -1,0 +1,72 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const host = `import { spawnSync } from 'node:child_process';
+export async function exec(cmd,args,{cwd,on}) {
+  const r = spawnSync(cmd,args,{cwd,env:on,encoding:'utf8'});
+  return {...r,code:r.status};
+}`;
+const hook = registerHooks({ resolve(id, ctx, next) {
+  return id === 'herdr' ? {shortCircuit:true,url:'data:text/javascript,' + encodeURIComponent(host)} : next(id,ctx);
+}});
+const { readChanges, applyChange, commitStaged, stagedSnapshot, draftSource, amendPreview } = await import('../work-git.js');
+hook.deregister();
+
+function fixture(t) {
+  const root = mkdtempSync(join(tmpdir(),'git-tree-work-'));
+  t.after(() => rmSync(root,{recursive:true,force:true}));
+  const env = { PATH:process.env.PATH, GIT_CONFIG_GLOBAL:'/dev/null', GIT_CONFIG_NOSYSTEM:'1',
+    GIT_AUTHOR_NAME:'Test', GIT_COMMITTER_NAME:'Test', GIT_AUTHOR_EMAIL:'a@example.org', GIT_COMMITTER_EMAIL:'a@example.org' };
+  const git = (...args) => execFileSync('git',args,{cwd:root,env,encoding:'utf8'}).trimEnd();
+  const write = (name, text) => writeFileSync(join(root,name),text);
+  git('init','-q','-b','main');
+  return {root,git,write,ctx:[root,env], snapshot:()=>stagedSnapshot(root,env), files:async()=> (await readChanges(root,env)).files};
+}
+
+test('literal batch selection leaves hidden paths alone, including before first commit', async t => {
+  const {ctx,git,write,files,snapshot} = fixture(t);
+  for (const path of ['a*','a1','-b']) write(path,path);
+  await applyChange(...ctx,'stage',(await files()).filter(f=>f.path !== 'a1'));
+  assert.equal(git('ls-files'),'-b\na*');
+  const snap = await snapshot();
+  const source = await draftSource(...ctx,snap);
+  assert.equal(git('diff','--name-only',source.base,source.tree),'-b\na*');
+  await assert.rejects(amendPreview(...ctx,snap),/No commit/);
+  await applyChange(...ctx,'unstage',(await files()).filter(f=>!f.untracked));
+  assert.equal(git('ls-files'),'');
+  assert.equal((await files()).filter(f=>f.untracked).length,3);
+});
+
+test('fixed AI source and approval reject re-staging the same path or switching branches', async t => {
+  const {ctx,git,write,snapshot} = fixture(t);
+  write('a','base'); git('add','.'); await commitStaged(...ctx,'base',await snapshot());
+  write('a','one'); git('add','.'); const snap = await snapshot(), source = await draftSource(...ctx,snap);
+  write('a','two'); assert.equal((await snapshot()).id,snap.id);
+  git('add','.'); assert.equal(git('show',source.tree+':a'),'one');
+  await assert.rejects(commitStaged(...ctx,'wrong',snap),/changed/);
+  await assert.rejects(draftSource(...ctx,snap),/changed/);
+  const updated = await snapshot(); git('switch','-qc','other');
+  await assert.rejects(commitStaged(...ctx,'wrong',updated,'keep'),/changed/);
+  assert.equal(git('show','HEAD:a'),'base');
+});
+
+test('amend detects published tip, preserves unstaged edits and supports both message modes', async t => {
+  const {ctx,git,write,root,snapshot} = fixture(t);
+  write('a','base'); git('add','.'); git('commit','-qm','summary\n\nbody');
+  git('update-ref','refs/remotes/origin/main','HEAD');
+  write('a','staged'); git('add','.'); write('a','working');
+  const preview = await amendPreview(...ctx,await snapshot());
+  assert.equal(preview.remote,'origin/main');
+  await commitStaged(...ctx,'',preview,'keep');
+  assert.equal(git('log','-1','--format=%B'),'summary\n\nbody');
+  assert.equal(git('show','HEAD:a'),'staged');
+  assert.equal(readFileSync(join(root,'a'),'utf8'),'working');
+  git('add','.'); await commitStaged(...ctx,'replacement',await snapshot(),'amend');
+  assert.equal(git('log','-1','--format=%B'),'replacement');
+  assert.equal(git('rev-list','--count','HEAD'),'1');
+});
