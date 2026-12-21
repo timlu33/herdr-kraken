@@ -75,6 +75,8 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 
 ### 搜尋與篩選
 
+![進階搜尋與提交詳情](screenshot/demo-search.png)
+
 按 `/` 或 `⌘F`，再選 **Advanced Search**（窄面板為 **Advanced**）。按 Enter 或 Search 才查詢完整可用歷史，不受圖上 500 筆限制，也不自動 Fetch。淺層複製只能搜尋本機已有的歷史。Cancel 停止後續批次，Load more 載入下一頁。
 
 可輸入 `author:me after:2026-01-01 file:*.kt -is:merge`，或用篩選按鈕設定後按 Apply，再按 Search。不同欄位取交集，同欄位多個選項取聯集。空白用引號包住（`message:"fix login"`），點條件標籤可移除。也可試 `branch:current is:unpublished`（需有上游）、`range:v1..v2 change:deleted` 或 `is:stash`。日期以本地時區的提交日期為準，包含起訖日。選取結果可查看詳情與差異。**Show in Graph** 必要時會切換至較舊的歷史，按 **Back to Previous Graph** 回到原圖。
@@ -84,17 +86,25 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 
 #### 快速篩選與程式碼搜尋
 
+![分支圖快速篩選](screenshot/demo-quick.png)
+
+![程式碼搜尋與命中檔案](screenshot/demo-code.png)
+
 在分支圖工具列開啟 **Quick Filters**，可組合篩選自己的提交（依 Git 使用者信箱）、目前分支、尚未推送（需有上游）、排除合併提交、只沿第一父提交追蹤。顯示選項可隱藏遠端標籤、Tag、Stash 或其他工作樹，不會移除提交。Reset 可清除快速篩選。
 
 進階搜尋的 **Code Search** 使用區分大小寫的 Git Pickaxe。`code:calculateMileage`（`-S`）找出字串出現次數改變的檔案；同一檔案內搬移文字不一定會命中。`diff:"accessToken[[:space:]]*="`（`-G`）用 POSIX 延伸正規表示式搜尋新增或刪除的行。可搭配 `branch:develop ext:kt` 縮小範圍。開啟命中檔案可定位變更。從檔案選單或 File History 點 **Search in History** 會帶入路徑，Blame 與 Diff Find 還會帶入選取行或搜尋文字，確認後再執行查詢。
 
 #### 儲存搜尋與搜尋紀錄
 
+![已儲存的查詢與動態日期](screenshot/demo-saved.png)
+
 按 **Save…** 命名查詢。可保留原日期，或改用每次執行時重新計算的最近 7 天或 30 天。**Saved Searches** 可執行、置頂、編輯、重新命名或刪除。**History** 保留最近 20 筆不重複且成功完成的查詢，可重新執行、另存、單筆刪除、清空或暫停記錄。
 
 兩者都存在這台電腦的 Herdr 共用狀態，依機器與工作樹路徑隔離，不存搜尋結果。含 `code:` 或 `diff:` 的查詢不會自動記錄。手動儲存會以明文保留查詢，請勿儲存機密。
 
 ### Diff Viewer 2.0
+
+![左右並排差異與行內標示](screenshot/demo-split.png)
 
 - Commit、Staging、Compare 與 File History 都能切換 **Unified**（單欄）與 **Split**（左舊右新，長行自動換行）。**Words** 標示成對修改行內變動的詞，過大的替換區塊改用整行標示。
 - **Find**（Cmd/Ctrl+F）在目前檔案已顯示的內容中搜尋，不分大小寫。Enter／Shift+Enter 或上下鍵逐行跳轉，Esc 關閉搜尋。
@@ -103,23 +113,35 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 
 ### Worktree Manager
 
+![工作樹清單與狀態](screenshot/demo-trees.png)
+
 點 **WT / Worktrees** 搜尋、篩選及排序工作樹。最多同時讀取兩份狀態，不自動 Fetch。可開啟 Space、查看變更、比較 HEAD，或從更多選單操作終端機、Agent 和鎖定。從圖表提交、分支或管理中心建立工作樹。只能移除乾淨且未使用的其他連結工作樹，保留分支；清理失效紀錄前會列出預覽。
 
 ### Git Blame
+
+![逐行作者與版本](screenshot/demo-blame.png)
 
 在檔案上按右鍵或從 File History 選 **Blame**。工作目錄以選單標示的已提交版本為準，不含未提交修改。點選一行（或 ↑/↓、j/k），點 SHA 或按 Enter 跳到對應 Commit。**Blame Previous Revision** 追溯該行來源的上一版，新增行定位到鄰近位置；**Back** 返回。**Ignore Whitespace** 用 `-w` 重新計算歸屬。有執行中的 Agent 時，可主動請它解釋該行的原始修改。
 
 ### 檔案歷史
 
+![檔案歷史與差異](screenshot/demo-history.png)
+
 在 Commit 詳細資訊、Staging 或 Compare 的檔案上按右鍵，可複製路徑、在 macOS 開啟本機檔案，或查看已追蹤檔案的 File History。Follow renames 依 Git 相似度追蹤改名。Full File 查看完整內容，Show in graph 跳回圖表；按住 Cmd/Ctrl 點兩個版本可比較單檔。Restore this version 會先預覽寫入的工作目錄路徑與差異，有未提交變更時需再次確認。不改動暫存區，拒絕衝突檔案與符號連結。Repo 所在機器需有 Bash。
 
 ### Recovery Center 歷史復原中心
+
+![HEAD 操作紀錄與復原操作](screenshot/demo-recovery.png)
 
 點圖表標題列的歷史圖示，或在 Branch Manager 對本地分支按右鍵選 **View Branch Reflog...**。可查看目前工作樹的 HEAD 或本地分支紀錄，每次載入 100 筆。用 SHA、分支、操作者或訊息搜尋已載入的紀錄，並依操作類型篩選。可比較操作前後版本，或將任一可用版本與 HEAD 比較。
 
 從操作前或後的提交建立新本地分支，不會自動切換、重設或改動暫存區。建立後可另選 Checkout。Reflog 會過期，無法找回未提交的檔案或已清除的物件。使用 reftable 等非 files 後端時只顯示操作後 SHA。
 
 ### Branch Manager 分支管理
+
+![分支與追蹤狀態](screenshot/demo-branches.png)
+
+![檢視已合併分支清理候選](screenshot/demo-cleanup.png)
 
 點 Git Tree 標題列的分支名稱（含 detached HEAD）開啟 **Branches**。列表涵蓋所有本地與遠端追蹤分支，不受圖表載入筆數限制。**Refresh** 只重讀本機 Git 資料；要更新遠端追蹤資料請用 Fetch。開啟列表不會連線查詢伺服器。
 
@@ -133,6 +155,8 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 
 ### Tag Manager 標籤管理
 
+![標籤版本與操作](screenshot/demo-tags.png)
+
 點圖表標題列的 **Tags** 或從 **Branches** 切換。可搜尋名稱、訊息、標記者或 SHA，不受圖表載入筆數限制。支援 **Version**（數字版本與預發行版）、**Name**、**Date**（UTC，輕量標籤採 commit 日期）排序。雙擊或按 Enter 查看詳細資訊。僅查詢遠端清單不會取得日期與訊息。
 
 - 點 **+ New Tag** 或在圖表右鍵選 **Create tag here…**，從分支、標籤或 SHA 選定目標並確認 commit。Lightweight 直接指向 commit；Annotated 需填訊息，不簽章。預設只建立本地標籤。勾選推送後若失敗，本地標籤仍保留，按 **Retry Push** 只重試推送。
@@ -142,6 +166,10 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 
 ### AI Release Notes 版本說明
 
+![版本說明編輯器與手寫範例](screenshot/demo-release.png)
+
+圖中文字為手動輸入的範例，並非 Agent 生成。
+
 在 **Tags** 對指向 commit 的本地標籤按右鍵 → **Generate Release Notes…**。**To** 是選取的標籤，**From** 預選歷史可達的前一版。兩端都能用名稱或 commit SHA 搜尋；找不到前版時請手動選擇起點。兩個本地標籤必須指向不同 commit，且目標需有新增提交。**View changes** 可直接比較兩版；歷史分歧時會顯示提示。
 
 可選 **Developer Changelog**、**QA Notes**、**User-facing Notes**、**GitLab Release** 或 **GitHub Release**。按 **Generate** 才會重新核對兩個標籤，將固定的 commit SHA 交給畫面上顯示、在此 Repo 內執行的 Herdr agent。開啟視窗不會呼叫 AI。沒有 agent 仍可手動編寫並複製 Markdown。提示要求只讀取本地歷史，不發布、不推送。
@@ -149,6 +177,8 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 可用 **Cancel AI** 取消、**Regenerate** 重產、**Undo generation** 回復產生前的內容、**Copy Markdown** 複製編輯結果。只有成功產生才會取代原稿；切換格式或標籤會分別保留草稿，關閉視窗後清除。分享前請自行核對，不會自動發布。AI 回傳上限 64 KiB，逾時 10 分鐘。
 
 ### 比較 Commit 與分支
+
+![比較標籤與 HEAD](screenshot/demo-compare.png)
 
 - 右鍵第一筆 commit → **Select for compare**，再右鍵第二筆 → **Compare with selected**。也可以按住 ⌘（或 Ctrl）依序點兩筆 commit。第一筆以 SHA 固定，按 × 可取消。
 - 右鍵 commit、分支或 tag → **Compare with HEAD**、**Compare with working tree** 或 **Compare with branch…**。點擊的版本在左側。兩端都能搜尋本地分支、遠端追蹤分支與 tag；**⇄** 交換方向。**Refresh** 重讀版本及工作目錄，不會 fetch 或切換分支。
@@ -187,6 +217,10 @@ Stash:Apply 使用選取的 SHA。Pop 套用該 SHA,成功後才移除。Pop、D
 
 ### 從分支查看 GitLab MR / GitHub PR
 
+![開啟與複製 MR 連結](screenshot/demo-provider.png)
+
+離線介面示例，使用虛構 GitLab 資料，未送出請求。
+
 右鍵分支標籤查看開啟中的請求；若有多個可能的分支或遠端，先點 **Choose branch / remote…** 選擇。只有確認有開啟中的請求（含 Draft），才顯示 **View MR on GitLab**／**View PR on GitHub** 和 **Copy MR URL**／**Copy PR URL**。不顯示已關閉或合併的紀錄。多筆時可依目標分支選擇。分支、commit 與 repo 網頁連結不需要登入 CLI。
 
 首次查詢會取得專案開啟中的請求。同一個 remote 的分支共用 **1 小時**的記憶體快取，查無結果也會快取，不在背景輪詢。Push 成功或遠端追蹤分支有變動時，會清除相關快取。若剛在網頁新增、關閉或合併請求，或切換了 CLI 帳號，按 Git Tree 的 **↻** 再開分支選單即可立即重查。查詢失敗不快取。
@@ -196,6 +230,10 @@ Stash:Apply 使用選取的 SHA。Pop 套用該 SHA,成功後才移除。Pop、D
 - 使用 Herdr 遠端機器時，請在 repo 所在機器安裝並登入 CLI。查詢在該機器執行；網頁與剪貼簿在本機開啟與使用。
 
 ### 建立 GitLab MR / GitHub PR
+
+![合併請求草稿表單](screenshot/demo-request.png)
+
+離線介面示例，使用虛構 GitLab 資料，未送出請求。
 
 右鍵點選來源分支。查詢成功且沒有開啟中的請求時，選 **Create Merge Request…** 或 **Create Pull Request…**。沒有遠端追蹤紀錄時，選單可能顯示 **Push & Create…**；表單會查實際遠端狀態，再決定是否需要推送。這與委託 Agent 直接建立請求是兩個獨立操作。
 
@@ -207,6 +245,10 @@ Stash:Apply 使用選取的 SHA。Pop 套用該 SHA,成功後才移除。Pop、D
 **Rules…** 設定新草稿的目標分支，每行一條，例如 `feature/* -> develop`、`hotfix/* -> main` 或 `* -> develop`。優先採用第一條符合名稱或前綴的規則，其次是 Repo 預設值（`*`）、上次選擇、Provider 預設分支及遠端 HEAD。已儲存的草稿保留原目標。
 
 ### 從 staging popup 提交
+
+![暫存、未暫存檔案與提交草稿](screenshot/demo-staging.png)
+
+![從未暫存差異選取部分變更](screenshot/demo-partial.png)
 
 從 **Uncommitted changes** 開啟檔案後，按 Esc 關閉 diff，焦點會回到檔案清單。再按一次 Esc 即可關閉清單視窗。
 
@@ -260,6 +302,8 @@ merge、rebase、cherry-pick 或 revert 停在衝突時，標題下方會出現�
 - 只有在分支上（不是 detached HEAD）、該 commit 是已載入歷史裡 HEAD 的祖先，而且沒有停住的 merge、rebase、cherry-pick 或 revert 時，選單才會出現這個項目。
 
 ### Force push
+
+![強制推送前的分歧預覽](screenshot/demo-force.png)
 
 **Push ↑** 因為 upstream 有你的分支沒有的 commit 而被拒絕時（通常是 amend 或 rebase 了已經 push 過的 commit），會跳出對話框，而不是只顯示錯誤：
 

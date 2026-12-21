@@ -75,6 +75,8 @@ After clicking the list (or reaching it with `pane.go`):
 
 ### Search and filter
 
+![Advanced search results and commit details](screenshot/demo-search.png)
+
 Press `/` or `⌘F`, then **Advanced Search** (**Advanced** in narrow panels). Enter or Search scans available history beyond the graph's 500 commits, without fetching. Shallow clones only include local history. Cancel stops further batches; Load more continues the result list.
 
 Type `author:me after:2026-01-01 file:*.kt -is:merge` or use the filter buttons and Apply, then Search. Different fields combine with AND, repeated alternatives with OR. Quote spaces (`message:"fix login"`); remove a condition with its chip. Try `branch:current is:unpublished` (requires an upstream), `range:v1..v2 change:deleted`, or `is:stash`. Dates include both endpoints, using local committer dates. Select a result for details and diffs. **Show in Graph** opens older history when necessary; **Back to Previous Graph** restores the original view.
@@ -84,17 +86,25 @@ Type `author:me after:2026-01-01 file:*.kt -is:merge` or use the filter buttons 
 
 #### Quick Filters and Code Search
 
+![Quick filters on the graph](screenshot/demo-quick.png)
+
+![Code search with matched files](screenshot/demo-code.png)
+
 Use **Quick Filters** in the graph toolbar to combine My Commits (Git user email), Current Branch Only, Unpublished (requires an upstream), Exclude Merge and First Parent. Display options hide remote labels, tags, stashes or other worktrees without removing commits. Reset clears the quick filters.
 
 In Advanced Search, **Code Search** uses case-sensitive Git pickaxe searches. `code:calculateMileage` (`-S`) finds files where the occurrence count changed; moving a string within a file may not match. `diff:"accessToken[[:space:]]*="` (`-G`) matches added or deleted lines with a POSIX extended regular expression. Combine with `branch:develop ext:kt` to narrow the search. Open a matched file to jump to the change. **Search in History** from a file menu or File History fills the path; Blame and Diff Find also fill the line or search text. Review the query before running it.
 
 #### Saved Searches and History
 
+![Saved queries and rolling dates](screenshot/demo-saved.png)
+
 Choose **Save…** to name a query. Keep its dates or replace them with the last 7 or 30 calendar days, recalculated on each run. In **Saved Searches**, run, pin, edit, rename or delete entries. **History** keeps the 20 most recent distinct successful queries. Run one again, save it, remove it, clear the list or pause recording.
 
 Saved searches and history live in Herdr shared state on this computer, separately for each machine and checkout path. No results are stored. Queries with `code:` or `diff:` are never recorded automatically. Explicit saves include the full query as plain text; do not save secrets.
 
 ### Diff Viewer 2.0
+
+![Split diff with inline highlights](screenshot/demo-split.png)
 
 - In a commit, staging, Compare or File History, switch between **Unified** and **Split** (before on the left, after on the right). Split wraps long lines. **Words** highlights changed tokens within paired lines. Very large replacements fall back to whole-line highlighting.
 - **Find** (Cmd/Ctrl+F) searches displayed lines in this file, ignoring case. Enter / Shift+Enter or the arrows navigate matching lines; Esc closes Find.
@@ -103,23 +113,35 @@ Saved searches and history live in Herdr shared state on this computer, separate
 
 ### Worktree Manager
 
+![Worktrees and status](screenshot/demo-trees.png)
+
 Click **WT / Worktrees** to search, filter and sort checkouts. Status loads in pairs without fetching. Open a Space, inspect changes, compare HEADs or use More for terminal, agent and lock actions. Create from a graph commit, branch or the manager. Removal requires a clean, inactive linked checkout and keeps its branch. Review missing records before pruning.
 
 ### Git Blame
+
+![Line attribution and revision](screenshot/demo-blame.png)
 
 Right-click a file or choose **Blame** in File History. Working changes use the indicated committed revision, not uncommitted edits. Select a line (↑/↓ or j/k), click a SHA or press Enter to locate its commit. **Blame Previous Revision** follows the selected line's origin to its parent, using the nearest location for insertions. **Back** returns to the previous view. **Ignore Whitespace** recomputes attribution with `-w`. Ask a running agent to explain the original change on demand.
 
 ### File History
 
+![File revisions and diff](screenshot/demo-history.png)
+
 Right-click files in commit details, staging or Compare to copy paths, open local files on macOS or browse tracked history. Follow renames uses Git similarity detection. Use Full File, Show in graph, or Cmd/Ctrl-click two versions for a single-file comparison. Restore this version previews replacement at the displayed working path; dirty files require extra confirmation. Conflicts and symlinks are blocked. The index stays unchanged. Requires Bash on the repository machine.
 
 ### Recovery Center
+
+![HEAD reflog and recovery actions](screenshot/demo-recovery.png)
 
 Click the history icon in the graph header or choose **View Branch Reflog...** on a local branch in Branch Manager. Browse this worktree’s HEAD or a local branch in batches of 100. Search loaded entries by SHA, branch, actor or message and filter by operation. Compare before and after or compare either available commit with HEAD.
 
 Recover either side as a new local branch without switching, resetting or changing staged files. Checkout is a separate step. Reflogs expire and cannot restore uncommitted files or pruned objects. Non-files backends such as reftable only show the recorded after SHA.
 
 ### Branch Manager
+
+![Branches and tracking status](screenshot/demo-branches.png)
+
+![Review merged branch candidates](screenshot/demo-cleanup.png)
 
 Click the branch name in the Git Tree header (also available on detached HEAD). The **Branches** window lists all local and remote-tracking branches, even outside the loaded graph. **Refresh** reads local Git data; use Fetch to update tracking refs. Opening the list does not contact a server.
 
@@ -133,6 +155,8 @@ Current, default, target, checked-out and favorite branches are excluded. **Prot
 
 ### Tag Manager
 
+![Tag versions and actions](screenshot/demo-tags.png)
+
 Click **Tags** in the graph header or switch from **Branches**. Search all tags by name, message, tagger or SHA, independent of the graph limit. Sort by **Version** (numeric components and prereleases), **Name** or **Date** (UTC, falling back to commit date for lightweight tags). Double-click or press Enter for details. A remote listing alone does not include dates or messages.
 
 - **+ New Tag** or **Create tag here…** opens a form. Choose a branch, tag or commit SHA and review the resolved commit. Lightweight tags point directly at it; unsigned annotated tags require a message. Push is opt-in. A failed push keeps the local tag; **Retry Push** does not recreate it.
@@ -142,6 +166,10 @@ Click **Tags** in the graph header or switch from **Branches**. Search all tags 
 
 ### AI Release Notes
 
+![Release notes editor with a handwritten sample](screenshot/demo-release.png)
+
+The sample notes were entered manually, not generated by an agent.
+
 Right-click a local commit tag in **Tags** → **Generate Release Notes…**. **To** is the selected tag; **From** defaults to the previous reachable version. Search either picker by tag name or commit SHA to change the range. If there is no previous version, choose a starting tag manually. Two different local commits with new history on the target are required. **View changes** opens the direct comparison; a warning flags divergent histories.
 
 Choose **Developer Changelog**, **QA Notes**, **User-facing Notes**, **GitLab Release** or **GitHub Release**. **Generate** rechecks both tags and sends the pinned commit range to the displayed Herdr agent running in this repository. No agent is contacted on open. Without one, you can still write and copy Markdown. The prompt asks for local, read-only analysis, not a release or push.
@@ -149,6 +177,8 @@ Choose **Developer Changelog**, **QA Notes**, **User-facing Notes**, **GitLab Re
 Use **Cancel AI**, **Regenerate**, **Undo generation** and **Copy Markdown**. Generation replaces the editor only on success. Switching formats or tags keeps separate drafts until the window closes. Review the draft before sharing; nothing is automatically published. AI responses are limited to 64 KiB and 10 minutes.
 
 ### Compare commits and branches
+
+![Compare a tag with HEAD](screenshot/demo-compare.png)
 
 - Right-click the first commit → **Select for compare**, then right-click another → **Compare with selected**. Alternatively, ⌘-click (Ctrl-click) each commit in order. The first commit is pinned by SHA; × clears it.
 - Right-click a commit, branch or tag → **Compare with HEAD**, **Compare with working tree** or **Compare with branch…**. The clicked revision is on the left. Search either side for local branches, remote-tracking branches or tags; **⇄** swaps sides. **Refresh** re-reads refs and the working tree without fetching or switching branches.
@@ -187,6 +217,10 @@ In the menu, ↑/↓ move, Enter runs, Esc closes. Actions that lose data or aff
 
 ### View a GitLab MR or GitHub PR from a branch
 
+![Open MR actions](screenshot/demo-provider.png)
+
+Offline UI example using fictional GitLab data. No request was sent.
+
 Right-click a branch label to check for open requests. If the branch or remote is ambiguous, use **Choose branch / remote…** first. **View MR on GitLab** / **View PR on GitHub** and **Copy MR URL** / **Copy PR URL** appear only for confirmed open requests, including drafts. Closed and merged requests are excluded. Choose by target branch when several match. Branch, commit and repository web links work without CLI login.
 
 The first lookup fetches open requests for the project. Branches on the same remote share the result in memory for **one hour**, even when there are no matches. There is no background polling. Pushes and changes to remote-tracking branches invalidate cached results. If you opened, closed or merged a request on the web or switched CLI accounts, click **↻** in Git Tree and reopen the branch menu to check immediately. Failed lookups are not cached.
@@ -196,6 +230,10 @@ The first lookup fetches open requests for the project. Branches on the same rem
 - For a remote Herdr machine, install and sign in to the CLI on the machine hosting the repo. Lookups run there; browser and clipboard actions stay local.
 
 ### Create a GitLab MR or GitHub PR
+
+![Draft merge request form](screenshot/demo-request.png)
+
+Offline UI example using fictional GitLab data. No request was sent.
 
 Right-click a source branch. If the lookup succeeds and finds no open request, choose **Create Merge Request…** or **Create Pull Request…**. The menu may say **Push & Create…** for a branch with no remote-tracking ref. The form checks the actual remote before offering a push. This is separate from asking an agent to create a request.
 
@@ -207,6 +245,10 @@ Right-click a source branch. If the lookup succeeds and finds no open request, c
 **Rules…** saves target preferences for new drafts. Enter one rule per line, for example `feature/* -> develop`, `hotfix/* -> main` or `* -> develop`. The first matching exact name or prefix wins, then the repo default (`*`), last selected target, provider default and remote HEAD. An existing draft keeps its target.
 
 ### Committing from the staging popup
+
+![Staged and unstaged files with commit draft](screenshot/demo-staging.png)
+
+![Partial staging from an unstaged diff](screenshot/demo-partial.png)
 
 After opening a file in **Uncommitted changes**, press Esc to close the diff and return focus to the file list. Press Esc again to close the popup.
 
@@ -260,6 +302,8 @@ Right-click a commit below HEAD and choose **Interactive rebase \<branch\> onto 
 - The menu item appears only on a branch (not a detached HEAD), for a commit that is an ancestor of HEAD in the loaded history, and while no merge, rebase, cherry-pick or revert is stopped.
 
 ### Force push
+
+![Diverging commits before force push](screenshot/demo-force.png)
 
 When **Push ↑** is rejected because the upstream has commits your branch doesn't (usually after amending or rebasing commits you had already pushed), a dialog opens instead of the error:
 

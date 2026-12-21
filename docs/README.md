@@ -26,6 +26,7 @@
 - [ADR-0008：分離即時搜尋和歷史查詢](adr/0008-search-architecture.md)
 - [ADR-0009：不自動保存程式碼條件](adr/0009-search-privacy.md)
 - [ADR-0010：暫緩 I-5 與 I-6](adr/0010-defer-git-client-mutations.md)
+- [ADR-0011：Stash Manager 的快照與操作邊界（提案）](adr/0011-stash-manager.md)
 
 ## 安全
 
