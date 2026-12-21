@@ -3,6 +3,7 @@ import { v_flex, h_flex, Scrollbar, TextView, Textarea } from "gpui-base";
 import { settings } from "herdr";
 import { ADD, DEL } from "../diff.js";
 import { openFileMenu } from "../file-menu.js";
+import { onFileKey } from "../graph/keyboard.js";
 
 // Text as one Markdown code block, shown verbatim: the fence is longer than any backtick run inside.
 const fence = (s) => { const f = "`".repeat(Math.max(3, ...(s.match(/`+/g) ?? []).map(m => m.length + 1))); return `${f}\n${s}\n${f}`; };
@@ -121,7 +122,7 @@ export function details(v, t) {
           .child(div().relative().flex_none().pt(4)
             .track_focus(v.fileFocus)
             .on_mouse_down("left", () => v.fileFocus.focus())
-            .on_key_down((e, cx) => v.onFileKey(e, cx))
+            .on_key_down((e, cx) => onFileKey(v, e, cx))
             .child(fileList(v, t))
             .child(Scrollbar.vertical("git-tree-detail-files").absolute().inset_0())));
 }

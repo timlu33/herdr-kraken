@@ -4,6 +4,7 @@ import { openManager } from "../refs/manager.js";
 import { openRecovery } from "../recovery/center.js";
 import { openTrees } from "../trees/manager.js";
 import { invalidateRequests } from "../providers/cache.js";
+import { openSearch, closeSearch } from "../graph/search.js";
 
 function remoteButton(v, op, label, count, t) {
   const busy = v.remoteOp === op, idle = !v.remoteOp && v.root;
@@ -38,7 +39,7 @@ export function toolbar(v, t, rows) {
     .child(remoteButton(v, "pull", "Pull ↓", v.behind, t))
     .child(remoteButton(v, "push", "Push ↑", v.ahead, t)))
   .when(Boolean(v.root), e => e.child(div().id("git-tree-search").px(6).py(4).rounded(4).cursor_pointer().hover(s => s.bg(t.hover))
-    .on_click((_e, cx) => v.searching ? v.closeSearch(cx) : v.openSearch(cx))
+    .on_click((_e, cx) => v.searching ? closeSearch(v, cx) : openSearch(v, cx))
     .child(svg("mods/workspace-chrome/search.svg").size(13).text_color(v.searching ? t.accent : t.muted))))
   .child(div().id("git-tree-reload").px(6).rounded(4).text_size(12).text_color(t.muted).cursor_pointer().hover(s => s.bg(t.hover))
     .on_click((_e, cx) => { invalidateRequests(v.root, v.on); v.stamp = null; v.refresh(cx); }).child(v.loading ? "…" : "↻"));
