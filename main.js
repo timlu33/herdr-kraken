@@ -1,6 +1,6 @@
-import { View, div, svg, PathBuilder } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, TextView, InputState, Input, TextareaState, Textarea } from "gpui-base";
-import { exec, notify, props, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared, home } from "herdr";
+import { exec, notify, props, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared } from "herdr";
 import { openCommitMenu, openDropMenu, openStashMenu, openWorkMenu, initMenu, renderMenu, showWorktreeTab } from "./menu.js";
 import { openDiff, initDiff, renderDiff, closeDiff, ADD, DEL } from "./diff.js";
 import { initRebase, renderRebase, closeRebase } from "./rebase.js";
@@ -23,11 +23,13 @@ import { initBranchActions, renderBranchActions, closeBranchActions } from "./re
 import { repoAgent } from "./ai-commit.js";
 import { PROVIDER_CONFIG, readProviders, menuTargets } from "./providers/remote.js";
 import { invalidateRequests, invalidateChangedRefs } from "./providers/cache.js";
-import { LANE_W, GAP, MONO, LABEL_TEXT, LABEL_PAD, columns, labelText, labelWidth } from "./graph/geometry.js";
+import { LANE_W, GAP, MONO, LABEL_TEXT, LABEL_PAD, columns, labelWidth } from "./graph/geometry.js";
 import { LIMIT, SEP, parse, parseStashes, parseNumstat } from "./git/log.js";
 import { withStashes, layoutGraph, withWork, markWork } from "./graph/layout.js";
 import { location, key } from "./core/repository.js";
 import { READ, workState } from "./git/worktree.js";
+import { matches } from "./graph/matches.js";
+import { drawRow } from "./graph/render.js";
 
 // Drag auto-scroll: the band at each edge of the list, and how often it scrolls.
 const EDGE = 28, EDGE_TICK = 70;
@@ -35,11 +37,8 @@ const EDGE = 28, EDGE_TICK = 70;
 // How often `git status` reruns with no change seen: a watched local repo rarely needs it,
 // a remote one (no watch) still wants to notice edits made there.
 const STATUS_FALLBACK = 30000, STATUS_REMOTE = 6000;
-const LANES = ["ansi4", "ansi2", "ansi5", "ansi3", "ansi6", "ansi1"];
 // Text as one Markdown code block, shown verbatim: the fence is longer than any backtick run inside.
 const fence = (s) => { const f = "`".repeat(Math.max(3, ...(s.match(/`+/g) ?? []).map(m => m.length + 1))); return `${f}\n${s}\n${f}`; };
-// A local path under the home folder, written from ~.
-const tilde = (p) => { const h = home(); return h && p.startsWith(h + "/") ? "~" + p.slice(h.length) : p; };
 
 // The branch a double-click switches to: a local one first, else a remote to track.
 function switchTarget(row) {
@@ -49,13 +48,6 @@ function switchTarget(row) {
   // `git switch x` creates a local x tracking <remote>/x when exactly one remote has it.
   if (remote) return { branch: remote.name.slice(remote.name.indexOf("/") + 1), label: remote.name };
   return null;
-}
-
-// Whether a commit matches a search: its subject, author, hash or any of its labels.
-function matches(r, q) {
-  if (r.work) return false;
-  return r.hash.startsWith(q) || r.subject.toLowerCase().includes(q) || r.author.toLowerCase().includes(q)
-    || r.refs.some(x => x.name.toLowerCase().includes(q));
 }
 
 const MIN_PANE = 40;
@@ -713,97 +705,6 @@ export default class GitTree extends View {
     if (row) openDropMenu(this.root, this.on, d.src, this.dropTarget(row, d.src));
   }
 
-  // Dots and curves, one stroked path per lane colour. Rows join seamlessly at their edges.
-  graph(g, head, t, h, work, stash) {
-    // The stash lane (right of every branch) is drawn dashed and muted, whatever its index.
-    const sl = this.stashLane ?? -1;
-    const LW = LANE_W, x = k => k * LW + LW / 2 + 2, mid = h / 2, color = k => k === sl ? t.muted : t[LANES[k % LANES.length]];
-    const pens = new Map();
-    // A dashed pen for the line from the uncommitted node down to HEAD, and for stashes.
-    const pen = (k, dash) => {
-      dash = dash || k === sl;
-      const c = color(k), id = `${c}${dash ? "-" : ""}`;
-      if (!pens.has(id)) pens.set(id, [c, dash ? PathBuilder.stroke(1.6).dash_array([3, 3]) : PathBuilder.stroke(1.6)]);
-      return pens.get(id)[1];
-    };
-    const curve = (b, x1, y1, x2, y2) => {
-      b.move_to(x1, y1);
-      if (x1 === x2) b.line_to(x2, y2);
-      else b.cubic_bezier_to(x2, y2, x1, (y1 + y2) / 2, x2, (y1 + y2) / 2);
-    };
-    for (const k of g.through) curve(pen(k, g.dashed?.includes(k)), x(k), 0, x(k), h);
-    // A curve between two lanes belongs to the branch side (the outer lane), as in Git Graph.
-    for (const k of g.into) curve(pen(Math.max(k, g.col), g.dashed?.includes(k)), x(k), 0, x(g.col), mid);
-    for (const j of g.out) curve(pen(Math.max(j, g.col), work), x(g.col), mid, x(j), h);
-    const w = globalThis.window, cx = x(g.col), r = head ? 4.5 : 4;
-    const circle = b => b.move_to(cx - r, mid).arc_to(r, r, 0, false, true, cx + r, mid).arc_to(r, r, 0, false, true, cx - r, mid).close().build();
-    const box = div().w(this.lanes * LANE_W + 4).h(h).flex_none().relative();
-    const layers = [...pens.values()].map(([c, b]) => w.paint_path(b.build(), c).absolute().inset_0());
-    if (stash) {
-      // A stash: a hollow square.
-      const s = 3.6, sq = b => b.move_to(cx - s, mid - s).line_to(cx + s, mid - s).line_to(cx + s, mid + s).line_to(cx - s, mid + s).close().build();
-      layers.push(w.paint_path(sq(PathBuilder.fill()), t.background).absolute().inset_0());
-      layers.push(w.paint_path(sq(PathBuilder.stroke(1.6)), t.muted).absolute().inset_0());
-      return box.children(layers);
-    }
-    if (work) {
-      // Uncommitted: a dashed, hollow ring.
-      layers.push(w.paint_path(circle(PathBuilder.fill()), t.background).absolute().inset_0());
-      layers.push(w.paint_path(circle(PathBuilder.stroke(1.6).dash_array([2.5, 2])), color(g.col)).absolute().inset_0());
-      return box.children(layers);
-    }
-    // HEAD is a hollow ring, every other commit a solid dot.
-    layers.push(w.paint_path(circle(PathBuilder.fill()), head ? t.background : color(g.col)).absolute().inset_0());
-    if (head) layers.push(w.paint_path(circle(PathBuilder.stroke(2.2)), color(g.col)).absolute().inset_0());
-    return box.children(layers);
-  }
-
-  ref(ref, t, dragging) {
-    const color = ref.kind === "tag" ? t.ansi3 : ref.kind === "remote" ? t.ansi6 : ref.kind === "local" ? t.ansi2 : t.muted;
-    return div().flex_none().px(5).rounded(4).border_1().border_color(color).text_color(color).text_size(LABEL_TEXT)
-      .when(Boolean(ref.head), e => e.bg(color + "26").font_semibold())
-      .when(dragging, e => e.opacity(0.4)).child(labelText(ref));
-  }
-
-  row(r, i, t, size) {
-    const h = Math.ceil(size * 1.8);
-    if (r.work) return this.workRow(r, i, t, h);
-    const on = this.selected === r.hash, d = this.drag?.moving ? this.drag : null, over = d?.over === i;
-    // While searching, commits that don't match fade; the graph stays whole.
-    const faded = Boolean(this.query) && !matches(r, this.query);
-    return h_flex().id(`g-${i}`).w_full().h(h).flex_none().pr(8).gap(GAP).items_center().cursor_pointer()
-      .when(on && !over, e => e.bg(t.selected)).when(!d, e => e.hover(s => s.bg(t.hover)))
-      .when(over, e => e.bg(t.accent + "33").border_1().border_color(t.accent))
-      .child(this.graph(r.graph, r.head, t, h, false, Boolean(r.stash)))
-      .child(h_flex().flex_1().min_w(0).gap(GAP).items_center().when(faded, e => e.opacity(0.35))
-        .child(div().flex_none().text_color(t.dim).child(r.short))
-        .when(Boolean(r.stash), e => e.child(div().flex_none().px(5).rounded(4).border_1().border_color(t.muted).text_color(t.muted)
-          .text_size(LABEL_TEXT).child(r.stash)))
-        .children(r.refs.map(n => this.ref(n, t, d && i === d.from && n.kind === "local" && n.name === d.src)))
-        .child(div().flex_1().min_w(0).truncate().when(r.head, e => e.font_semibold()).when(Boolean(r.stash), e => e.italic().text_color(t.muted)).child(r.subject))
-        .child(div().flex_none().text_size(11).text_color(t.dim).child(r.stash ? r.when : `${r.author} · ${r.when}`)));
-  }
-
-  // "Uncommitted changes" with how many files are added, modified, deleted and in conflict;
-  // another worktree's row names its branch (or folder) and shows where it is.
-  workRow(r, i, t, h) {
-    const { added, modified, deleted, conflicts } = r.counts, other = r.hash !== "WORKTREE";
-    const chip = (n, sign, color) => div().flex_none().px(5).rounded(4).bg(color + "22").text_color(color).text_size(LABEL_TEXT).child(`${sign}${n}`);
-    return h_flex().id(`g-${i}`).w_full().h(h).flex_none().pr(8).gap(GAP).items_center().cursor_pointer()
-      .when(this.selected === r.hash, e => e.bg(t.selected))
-      .when(!this.drag?.moving, e => e.hover(s => s.bg(t.hover)))
-      .child(this.graph(r.graph, false, t, h, true))
-      .when(other, e => e.child(div().flex_none().px(5).rounded(4).border_1().border_color(t.ansi5).text_color(t.ansi5).text_size(LABEL_TEXT)
-        .child(`⎇ ${r.branch ?? r.dir.split("/").pop()}`)))
-      .child(div().flex_none().italic().text_color(t.muted).child("Uncommitted changes"))
-      .when(conflicts > 0, e => e.child(chip(conflicts, "! ", DEL)))
-      .when(added > 0, e => e.child(chip(added, "+", ADD)))
-      .when(modified > 0, e => e.child(chip(modified, "~", t.ansi3)))
-      .when(deleted > 0, e => e.child(chip(deleted, "−", DEL)))
-      .child(div().flex_1())
-      .when(other, e => e.child(div().flex_none().min_w(0).truncate().text_size(11).text_color(t.dim).child(tilde(r.dir))));
-  }
-
   // A merge, rebase, cherry-pick or revert stopped on conflicts: what's left, and buttons to go on or back out.
   opBanner(t) {
     const op = this.op, n = this.work?.conflicts ?? 0, busy = this.opBusy;
@@ -973,7 +874,7 @@ export default class GitTree extends View {
         .when(rows.length > 0, e => e
           .child(div().id("git-tree-x").size_full().overflow_x_scrollbar().track_scroll(this.xScroll)
             .child(div().w_full().min_w(520).h_full().child(v_virtual_list("git-tree-list", rows.length, Math.ceil(size * 1.8), i => String(i),
-              range => rows.slice(range.start, range.end).map((r, j) => this.row(r, range.start + j, t, size)))
+              range => rows.slice(range.start, range.end).map((r, j) => drawRow(this, r, range.start + j, t, size)))
               .track_scroll(this.listScroll)
               // Rows can't own handlers; the key is the row index.
               .on_item_click((k, cx) => { if (!this.drag?.moving) this.click(k, cx); })
