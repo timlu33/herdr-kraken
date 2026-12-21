@@ -66,6 +66,7 @@ export function drawRow(v, r, i, t, size) {
   const h = Math.ceil(size * 1.8);
   if (r.work) return workRow(v, r, i, t, h);
   const on = v.selected === r.hash, d = v.drag?.moving ? v.drag : null, over = d?.over === i;
+  const hidden = r.stash ? 0 : r.parents.length - r.graph.out.length;
   // While searching, commits that don't match fade; the graph stays whole.
   const faded = Boolean(v.query) && !matches(r, v.query);
   return h_flex().id(`g-${i}`).w_full().h(h).flex_none().pr(8).gap(GAP).items_center().cursor_pointer()
@@ -77,6 +78,8 @@ export function drawRow(v, r, i, t, size) {
       .when(Boolean(r.stash), e => e.child(div().flex_none().px(5).rounded(4).border_1().border_color(t.muted).text_color(t.muted)
         .text_size(LABEL_TEXT).child(r.stash)))
       .children(r.refs.map(n => drawRef(v, n, t, d && i === d.from && n.kind === "local" && n.name === d.src)))
+      .when(hidden > 0, e => e.child(div().flex_none().text_size(10).text_color(t.muted)
+        .child(`… ${hidden} hidden parent${hidden === 1 ? "" : "s"}`)))
       .child(div().flex_1().min_w(0).truncate().when(r.head, e => e.font_semibold()).when(Boolean(r.stash), e => e.italic().text_color(t.muted)).child(r.subject))
       .child(div().flex_none().text_size(11).text_color(t.dim).child(r.stash ? r.when : `${r.author} · ${r.when}`)));
 }

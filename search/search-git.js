@@ -6,7 +6,7 @@ const PAGE = 100, BATCH = 256, FILE_BATCH = 64;
 const LOG = ["log", ...PLAIN, "--encoding=UTF-8", "--no-notes", "--no-show-signature", "--no-decorate", "-z"];
 const MESSAGES = [...LOG, "--no-patch", "--format=%H%x00%P%x00%h%x00%an%x00%ae%x00%cn%x00%ct%x00%s%x00%B"];
 const CHANGES = [...LOG, "--no-walk=unsorted", "--root", "--diff-merges=first-parent", "--find-renames", "--find-copies",
-  "--find-copies-harder", "--format=%H", "--name-status"];
+  "--find-copies-harder", "--ignore-submodules=none", "--format=%H", "--name-status"];
 
 function messages(output) {
   const fields = output.split("\0"), rows = [];
@@ -19,26 +19,40 @@ function messages(output) {
   return rows;
 }
 
-async function changedFiles(git, rows) {
+async function changedFiles(git, rows, match) {
   const ids = new Set();
   for (const row of rows) {
     ids.add(row.hash);
     if (row.stash && row.parents[2]) ids.add(row.parents[2]); // untracked tree, recorded as a root commit
   }
-  const fields = (await git([...CHANGES, ...ids, "--"])).split("\0"), changes = new Map();
+  // Git accepts only one -S or -G per invocation. Join their reduced queues
+  // by destination path, preserving both names for rename/copy predicates.
+  const changes = new Map();
+  if (match.allPaths) readChanges(changes, await git([...CHANGES, ...ids, "--"]));
+  for (const term of match.terms) {
+    const flag = term.key === "code" ? "-S" : "-G";
+    readChanges(changes, await git([...CHANGES, flag + term.value, ...ids, "--"]), term);
+  }
+  return changes;
+}
+
+function readChanges(changes, output, term) {
+  const fields = output.split("\0");
   let i = 0;
   while (i < fields.length) {
     const hash = fields[i++];
     if (!hash) continue;
-    const files = [];
+    let files = changes.get(hash);
+    if (!files) changes.set(hash, files = new Map());
     while (/^\n?[ACDMRT]\d*$/.test(fields[i])) {
       const status = fields[i++].trimStart()[0];
-      files.push({ status, path: fields[i++] });
-      if (status === "R" || status === "C") files.push({ status, path: fields[i++] });
+      const oldPath = status === "R" || status === "C" ? fields[i++] : null;
+      const path = fields[i++];
+      let file = files.get(path);
+      if (!file) files.set(path, file = { status, path, oldPath });
+      if (term) (file.terms ??= []).push(term);
     }
-    changes.set(hash, files);
   }
-  return changes;
 }
 
 async function collect(git, batch, match, rows) {
@@ -54,12 +68,8 @@ async function collect(git, batch, match, rows) {
   }
   const candidates = batch.filter(match.commit);
   for (let i = 0; i < candidates.length; i += FILE_BATCH) {
-    const group = candidates.slice(i, i + FILE_BATCH), changes = await changedFiles(git, group);
-    for (const row of group) {
-      const files = changes.get(row.hash);
-      const extra = row.stash && row.parents[2];
-      if (match.files(extra ? files.concat(changes.get(extra)) : files)) rows.push(row);
-    }
+    const group = candidates.slice(i, i + FILE_BATCH), changes = await changedFiles(git, group, match);
+    for (const row of group) if (match.files(row, changes)) rows.push(row);
   }
 }
 

@@ -1,3 +1,4 @@
+import { openAdvanced } from "../search/open.js";
 import { EditorState, VirtualListScrollHandle } from "gpui-base";
 import { checking, closeOverlay, openOverlay, props, setShared, shared } from "herdr";
 import { clearDiffBody, closeDiff, initDiffBody, previewImage, showPatch } from "../diff/diff.js";
@@ -122,6 +123,7 @@ function act(v, action, cx, i) {
   if (action === "follow") v.follow = !v.follow;
   if (action === "follow" || action === "history") return load(v, cx);
   const row = v.entries[v.index];
+  if (action === "search") return openAdvanced(v.context, row?.path ?? v.context.historyPath ?? v.context.path);
   if (!row) return;
   if (action === "graph") return v.jump(row.hash);
   if (action === "blame") {

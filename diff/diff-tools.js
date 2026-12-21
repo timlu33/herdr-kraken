@@ -1,5 +1,7 @@
 import { div } from "gpui-kit";
 import { h_flex, InputState, Input } from "gpui-base";
+import { props } from "herdr";
+import { openAdvanced } from "../search/open.js";
 import { findLines, layoutPairs } from "./diff-display.js";
 
 export function initTools(v) {
@@ -35,8 +37,8 @@ function move(v, step, cx) {
 function updateHits(v, query) {
   const active = query === v.diffQuery && v.matches[v.hitIndex]?.row;
   v.diffQuery = query;
-  v.matches = findLines(v.rows, v.split ? v.pairs : null, query);
-  v.hitMap = new Map(v.matches.map(hit => [hit.row, hit.at]));
+  v.matches = findLines(v.rows, v.split ? v.pairs : null, query, v.pickaxe && !v.finding);
+  v.hitMap = query ? new Map(v.matches.map(hit => [hit.row, hit.at])) : null;
   v.hitIndex = active ? Math.max(0, v.matches.findIndex(hit => hit.row === active)) : 0;
   const hit = v.matches[v.hitIndex];
   if (hit) v.listScroll.scroll_to_item(hit.index, "center");
@@ -44,7 +46,7 @@ function updateHits(v, query) {
 
 export function layoutDiff(v, columns) {
   if (!v.rows.length) return;
-  const query = v.finding ? v.diffFind.value() : "";
+  const query = v.finding ? v.diffFind.value() : null;
   if (v.columns === columns) {
     if (query !== v.diffQuery) updateHits(v, query);
     return;
@@ -77,6 +79,10 @@ export function tools(v, t) {
     .child(div().text_size(11).text_color(t.muted).child(`${v.matches.length ? v.hitIndex + 1 : 0}/${v.matches.length} lines`))
     .child(button("prev", "↑", cx => move(v, -1, cx), false, !!v.matches.length))
     .child(button("next", "↓", cx => move(v, 1, cx), false, !!v.matches.length))
+    .child(button("history", "Search in History", () => {
+      const { root, on, path } = props();
+      openAdvanced({ root, on }, v.diffPath ?? v.entries?.[v.index]?.path ?? path, v.diffFind.value());
+    }, false, !!v.diffFind.value().trim()))
     .child(button("dismiss", "Done", cx => find(v, false, cx)));
   const mode = split => button(split ? "split" : "unified", split ? "Split" : "Unified", cx => {
     if (v.split === split) return;
@@ -96,5 +102,6 @@ export function tools(v, t) {
     .child(button("expand", context == null ? "+10 context" : `${context} (+10)`,
       cx => reload(cx, (context ?? 3) + 10, v.ignoreSpace), context > 0, !v.partialBusy))
     .when(context != null || v.ignoreSpace, x => x.child(button("reset", "Reset view", cx => reload(cx, null, false), false, !v.partialBusy)))
+    .when(v.matches.length > 0, x => x.child(button("hit", `Match ${v.hitIndex + 1}/${v.matches.length} ↓`, cx => move(v, 1, cx), true)))
     .child(button("find", "Find", cx => find(v, true, cx)));
 }

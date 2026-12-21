@@ -1,3 +1,4 @@
+import { openAdvanced } from "../search/open.js";
 import { exec } from "herdr";
 import { div } from "gpui-kit";
 import { h_flex, v_flex, v_virtual_list, Scrollbar, VirtualListScrollHandle } from "gpui-base";
@@ -121,6 +122,7 @@ export function renderBlame(v, t) {
     })
     .child(bar().bg(t.chrome).child(div().font_semibold().child("Git Blame"))
       .child(text(`${b.file.hash.slice(0, 8)} · ${b.file.path}`, t.muted).flex_1())
+      .child(button("search", "Search in History", () => openAdvanced(v.context, b.file.path, selected?.text), !b.loading))
       .child(button("history", "File History", cx => v.action("history", cx)))
       .child(button("close", "×", cx => v.action("close", cx))))
     .child(bar().child(button("back", "Back", cx => read(v, b.stack.at(-1), cx, "back"), !b.loading && !!b.stack.length))

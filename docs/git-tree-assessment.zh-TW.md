@@ -384,7 +384,7 @@ Git Tree 已經可以執行相當多會改寫歷史的操作：
 
 ## 08. 進階搜尋與篩選
 
-目前 `main.js` 的 `matches()` 是針對已載入的資料進行字串比對。
+快速搜尋只比對分支圖已載入的資料；Advanced Search 可另外搜尋完整可用歷史。
 
 支援的是：
 
@@ -393,9 +393,7 @@ Git Tree 已經可以執行相當多會改寫歷史的操作：
 - Hash。
 - Ref。
 
-這意味著超出目前載入範圍的 Commit，即使存在也可能搜尋不到。
-
-### 建議擴充搜尋語法
+### 進階搜尋語法範例
 
 | 搜尋內容 | 效果 |
 |---|---|
@@ -410,6 +408,7 @@ Git Tree 已經可以執行相當多會改寫歷史的操作：
 | `is:unpublished` | 尚未推送的 Commit |
 | `is:stash` | 只看 Stash |
 | `diff:loginUser` | 搜尋修改內容中的關鍵字 |
+| `code:loginUser` | 搜尋字串出現次數改變的檔案 |
 
 也可以組合使用：
 
@@ -429,7 +428,7 @@ author:Tim file:LoginViewModel.kt after:2026-01-01
 - Hide Stashes。
 - Hide Other Worktrees。
 
-我會保留目前輸入即時搜尋的方式，另外提供 Search All History，避免每輸入一個字元就執行昂貴的 Git 查詢。
+進階搜尋按下 Search 或 Enter 才執行。可命名、置頂查詢，並使用動態日期區間。搜尋紀錄保留最近 20 筆不重複查詢，不自動記錄 `code:` 或 `diff:`。
 
 ---
 
@@ -1287,7 +1286,7 @@ git-tree/
 - [x] Compare with Working Tree。
 - [x] File History。
 - [x] Git Blame。
-- [ ] Advanced Search。
+- [x] Advanced Search A～H：完整歷史、視覺篩選、查詢語法、結果整合、快速篩選、程式碼搜尋、儲存搜尋與搜尋紀錄。
 - [x] Branch Manager A～D。
 - [x] Tag Manager F～I。
 - [x] Branch Cleanup。

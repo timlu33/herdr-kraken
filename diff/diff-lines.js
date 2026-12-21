@@ -1,3 +1,52 @@
+// Keep the bounded viewer usable for generated files, including matches past
+// its normal cutoff. Skipped lines still advance the original patch coordinates.
+const MAX_LINES = 5000, MAX_LINE = 2000;
+const untab = s => s.replace(/[^\t]*\t/g, m => m.slice(0, -1).padEnd(m.length - 1 - (m.length - 1) % 4 + 4));
+
+export function patchRows(raw, terms, regexHits) {
+  const all = raw.replace(/\n$/, "").split("\n"), first = all.findIndex(l => l.startsWith("@@"));
+  if (first < 0) return null;
+  let start = first, old = 0, next = 0, hunk = -1, lineIndex = -1, cut = false;
+  const rows = [], hits = terms && new Set();
+  if (terms) {
+    const literals = terms.filter(t => t.key === "code");
+    let inHunk = false;
+    for (let i = first; i < all.length && (!hits.size || i < start + MAX_LINES); i++) {
+      const line = all[i];
+      if (line.startsWith("@@")) inHunk = true;
+      if (line.startsWith("diff --git ")) inHunk = false;
+      if (!inHunk || (line[0] !== "+" && line[0] !== "-")) continue;
+      if (!regexHits?.has(i) && !literals.some(t => line.includes(t.value, 1))) continue;
+      if (!hits.size && i >= first + MAX_LINES) start = Math.min(i - 25, all.length - MAX_LINES);
+      hits.add(i);
+    }
+  }
+  const end = Math.min(start + MAX_LINES, all.length);
+  for (let i = first; i < end; i++) {
+    let line = all[i];
+    const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line);
+    if (m) { old = +m[1]; next = +m[2]; hunk++; lineIndex = -1; }
+    else lineIndex++;
+    const kind = line[0];
+    if (i < start) {
+      if (kind === "-" || kind === " ") old++;
+      if (kind === "+" || kind === " ") next++;
+      continue;
+    }
+    if (line.length > MAX_LINE) { line = line.slice(0, MAX_LINE) + "… (line cut)"; cut = true; }
+    const row = { kind, text: line, hunk, lineIndex, index: rows.length };
+    if (kind === "-" || kind === "+" || kind === " ") {
+      if (kind !== "+") row.old = old++;
+      if (kind !== "-") row.next = next++;
+      row.text = untab(line.slice(1)) || " ";
+      if (hits?.has(i)) row.pickaxe = true;
+    } else if (!m) row.kind = "";
+    rows.push(row);
+  }
+  const note = start > first ? `Showing ${MAX_LINES} lines around the match` : end < all.length ? `Showing the first ${MAX_LINES} lines` : null;
+  return { rows, note, cut: cut || Boolean(note) };
+}
+
 // Limit both the LCS table per pair and total work on generated patches.
 const MAX_CELLS = 16384, PATCH_CELLS = 1000000;
 const tokens = text => text.match(/[\p{L}\p{M}\p{N}_]+|\s+|[^\s]\p{M}*/gu) || [];

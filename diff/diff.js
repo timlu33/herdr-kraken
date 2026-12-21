@@ -3,7 +3,8 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle } from "gpui-base";
 import { props, closeOverlay, openOverlay, exec, theme, settings, shared, setShared } from "herdr";
-import { alignRows } from "./diff-lines.js";
+import { alignRows, patchRows } from "./diff-lines.js";
+import { readPatch } from "./pickaxe.js";
 import { displayFlags, pairAt, cellAt } from "./diff-display.js";
 import { initTools, layoutDiff, tools } from "./diff-tools.js";
 import { loadImages, removePreviews, renderImages } from "./diff-images.js";
@@ -11,10 +12,7 @@ import { fileTree } from "./diff-tree.js";
 import { parsePatch, applyPartial } from "../staging/partial.js";
 import { readChanges } from "../staging/work-git.js";
 
-import { LITERAL_READ, PLAIN, DIFF } from "../git/options.js";
-import { gitResult } from "../git/client.js";
-// A diff longer than this is cut: a window is for reading, not for a generated lockfile.
-const MAX_LINES = 5000, MAX_LINE = 2000;
+import { PLAIN, DIFF } from "../git/options.js";
 const SIGN_WIDTH = 24;
 const gutterWidth = (v, size) => Math.ceil(v.gutter * size * 0.62) + 8;
 // Diff colors (GitHub's): fixed, so added and removed lines stand out on any theme.
@@ -38,30 +36,12 @@ export async function closeDiff(v) {
   if (v.workOverlay != null && shared("git-tree.diffOpen")?.overlay === v.workOverlay) setShared("git-tree.diffOpen", null);
   if (v.imagePaths.size) await removePreviews(v);
 }
-// Text draws a tab as nothing: pad each to the next 4-column stop.
-const untab = (s) => s.replace(/[^\t]*\t/g, (m) => m.slice(0, -1).padEnd((m.length - 1) - (m.length - 1) % 4 + 4));
-
-// Numbers each diff line once, so a frame only draws the rows on screen.
-function diffRows(lines) {
-  let old = 0, next = 0, hunk = -1, lineIndex = -1;
-  return lines.map((line) => {
-    const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line);
-    if (m) { old = +m[1]; next = +m[2]; hunk++; lineIndex = -1; return { kind: "@", text: line, hunk }; }
-    lineIndex++;
-    const kind = line[0], text = untab(line.slice(1)) || " ";
-    if (kind === "-") return { kind, old: old++, text, hunk, lineIndex };
-    if (kind === "+") return { kind, next: next++, text, hunk, lineIndex };
-    if (kind === " ") return { kind, old: old++, next: next++, text, hunk, lineIndex };
-    return { kind: "", text: line, hunk, lineIndex };
-  });
-}
-
 // A search result can have a different file order from the graph (renames),
 // and a stash's untracked files come from a separate root commit.
 export function openDiff(root, on, r, file, files, index, { tree = false, syncGraph = true } = {}) {
   if (!r || !file) return;
   const list = (files?.length ? files : [file]).map(f => ({ path: f.path, oldPath: f.oldPath, status: f.status,
-    sourceHash: f.sourceHash, untracked: Boolean(f.untracked), scope: f.scope ?? r.scope }));
+    sourceHash: f.sourceHash, terms: f.terms, untracked: Boolean(f.untracked), scope: f.scope ?? r.scope }));
   openOverlay({
     mod: "git-tree", kind: "window", key: "git-tree-diff", width: 820, height: 560,
     props: {
@@ -104,6 +84,7 @@ export function clearDiffBody(v) {
   v.imagePath = null;
   v.reloadDiff = null; v.pairs = []; v.columns = null; v.matches = []; v.hitIndex = 0;
   v.hitMap = null; v.restoreSelection = false;
+  v.pickaxe = false; v.diffPath = null;
   v.rows = []; v.longest = 0; v.note = null;
   v.patch = null; v.rawDiff = null; v.selectedRow = 0; v.confirmDiscard = null;
   v.chosen = new Set(); v.anchor = null;
@@ -119,8 +100,9 @@ function loadDiff(v, cx, snapshot, file, args) {
   const p = props(), cur = file ?? v.files[v.index] ?? { path: p.path, untracked: Boolean(p.untracked) };
   const work = !snapshot && p.work;
   const path = snapshot && cur.status === "D" ? cur.oldPath ?? cur.path : cur.path;
-  const image = IMAGE.exec(path);
+  const image = !cur.terms && IMAGE.exec(path);
   clearDiffBody(v);
+  v.diffPath = path;
   if (!image) v.reloadDiff = cx => loadDiff(v, cx, snapshot, file, snapshot ? args : undefined);
   const id = v.loadId;
   v.note = image ? "Loading image…" : "Loading diff…";
@@ -151,7 +133,7 @@ function loadDiff(v, cx, snapshot, file, args) {
         : [...DIFF, "--no-renames",
           ...(cur.scope === "staged" ? ["--cached"] : cur.scope === "unstaged" ? [] : ["HEAD"]), "--", cur.path];
       const flags = displayFlags(v);
-      const r = await gitResult(exec, p, [args[0], ...flags, ...args.slice(1)], { prefix: LITERAL_READ, timeout: 30000 });
+      const r = await readPatch(exec, p, [args[0], ...flags, ...args.slice(1)], cur.terms);
       if (v.loadId !== id) return;
       if (r.code !== 0) {
         const noIndex = args.indexOf("--no-index"), separator = args.indexOf("--");
@@ -159,7 +141,7 @@ function loadDiff(v, cx, snapshot, file, args) {
           v.note = (r.stderr || r.stdout).trim() || "Cannot read this diff"; return;
         }
       }
-      const cut = showPatch(v, r.stdout, cur.oldPath, cur.status);
+      const cut = showPatch(v, r.stdout, cur.oldPath, cur.status, cur.terms, r.hits);
       if (!v.rows.length) return;
       if (work && !cur.conflict && (cur.scope === "staged" || cur.scope === "unstaged" || cur.untracked)) {
         if (flags.length) v.partialReason = "Read only · Reset view to apply partial changes.";
@@ -174,23 +156,22 @@ function loadDiff(v, cx, snapshot, file, args) {
   });
 }
 
-export function showPatch(v, raw, oldPath, status) {
-  const all = raw.replace(/\n$/, "").split("\n"), first = all.findIndex(l => l.startsWith("@@"));
-  if (first < 0) {
+export function showPatch(v, raw, oldPath, status, terms, regexHits) {
+  const patch = patchRows(raw, terms, regexHits);
+  if (!patch) {
     v.note = /^Binary files/m.test(raw) ? "Binary file · no text diff" : oldPath
       ? `${status === "C" ? "Copied" : "Renamed"} from ${oldPath} · no text changes` : "No text changes";
     return;
   }
-  const lines = all.slice(first, first + MAX_LINES).map(l => l.length > MAX_LINE ? l.slice(0, MAX_LINE) + "… (line cut)" : l);
-  v.rows = diffRows(lines);
-  v.rows.forEach((r, i) => { r.index = i; });
+  v.rows = patch.rows;
+  v.pickaxe = Boolean(terms);
   v.pairs = alignRows(v.rows);
   v.longest = v.rows.reduce((n,r) => Math.max(n,r.text.length),0);
   v.gutter = String(v.rows.reduce((n,r) => Math.max(n,r.old ?? 0,r.next ?? 0),0)).length;
-  v.note = all.length - first > MAX_LINES ? `Showing the first ${MAX_LINES} lines` : null;
+  v.note = patch.note;
   if (v.diffXScroll.offset().x) { v.diffXScroll.release(); v.diffXScroll = ScrollHandle.new(); }
   v.listScroll.scroll_to_item(0, "top");
-  return Boolean(v.note) || lines.some(l => l.endsWith("… (line cut)"));
+  return patch.cut;
 }
 
 function stepFile(v, delta, cx) {
@@ -288,7 +269,7 @@ function partialToolbar(v, t) {
 
 // Highlight runs lazily, for visible cells only. Wrapping never changes patch coordinates.
 function code(v, r, start, end, t) {
-  const at = v.hitMap.get(r), parts = v.words && r.parts;
+  const at = v.hitMap?.get(r), parts = v.words && r.parts;
   if (!parts && at == null) return div().flex_1().whitespace_nowrap().child(r.text.slice(start, end));
   const box = h_flex().flex_1().whitespace_nowrap();
   const until = at == null ? -1 : at + v.diffFind.value().length;
@@ -327,6 +308,8 @@ function row(v, r, t, size, side, start = 0, end = r.text.length) {
     .when(side !== "left", e => e.child(div().w(gw).flex_none().px(4).text_right().text_color(t.dim).child(start || r.next == null ? "" : String(r.next))))
     .child(div().w(SIGN_WIDTH).h(h - 2).flex_none().flex().items_center().justify_center().font_weight(700)
       .text_color(r.kind === "+" ? ADD : r.kind === "-" ? DEL : t.dim)
+      .when(Boolean(r.pickaxe && !v.finding), e => e.rounded(3).bg(v.matches[v.hitIndex]?.row === r ? t.accent : t.selected)
+        .text_color(v.matches[v.hitIndex]?.row === r ? t.accent_foreground : t.foreground))
       .when(stageable, e => e.rounded(3).bg(r.kind === "+" ? ADD : DEL).text_color(t.background)
         .cursor_pointer().hover(s => s.opacity(0.8)))
       .child(start ? "" : r.kind === "-" ? "−" : r.kind.trim()))

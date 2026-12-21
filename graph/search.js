@@ -1,13 +1,9 @@
 import { div } from "gpui-kit";
 import { h_flex, Input } from "gpui-base";
-import { shared, openOverlay } from "herdr";
+import { shared } from "herdr";
+import { openAdvanced } from "../search/open.js";
 import { leaveResult } from "./visit.js";
 import { matches } from "./matches.js";
-
-function advanced(v) {
-  openOverlay({ mod: "git-tree", kind: "window", key: "git-tree-advanced", width: 1080, height: 720,
-    props: { advancedSearch: true, root: v.root, on: v.on, sourceKey: v.key, query: v.search.value() } });
-}
 
 // The search bar: typing marks matching commits, Enter steps to the next one.
 export function openSearch(v, cx) { v.searching = true; v.search.focus(); cx.notify(); }
@@ -60,7 +56,7 @@ export function searchBar(v, t) {
       .child(div().flex_none().text_size(11).text_color(v.query && !v.hits.length ? t.ansi1 : t.dim).child(count))
       .when(Boolean(v.root), x => x.child(div().id("git-tree-advanced").flex_none().rounded(5).px(7).py(4)
         .cursor_pointer().hover(s => s.bg(t.hover)).text_size(11).text_color(t.accent).tooltip("Search all available history")
-        .on_click(() => advanced(v)).child(v.width >= 540 ? "Advanced Search" : "Advanced"))))
+        .on_click(() => openAdvanced(v, null, null, v.search.value())).child(v.width >= 540 ? "Advanced Search" : "Advanced"))))
     .when(!v.searching, e => e.child(div().flex_1()));
 }
 

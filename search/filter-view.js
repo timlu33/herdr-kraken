@@ -6,11 +6,13 @@ const sections = [
   ["People", ["author", "email", "committer"]], ["Branches", ["branch", "first-parent"]],
   ["Commit Range", ["range"]], ["Dates", ["after", "before"]], ["Files & Paths", ["file", "path", "ext"]],
   ["Commit Type", ["is"]], ["Change Type", ["change"]], ["Text & SHA", ["text", "message", "subject", "sha"]],
+  ["Code Search", ["code", "diff"]],
 ];
 const labels = {
   author: "Author", email: "Author Email", committer: "Committer", branch: "Branch", range: "Range", "first-parent": "First Parent Only",
   after: "From", before: "Through", file: "File / Glob", path: "Folder", ext: "Extension", is: "Commit Type", change: "Change Type",
   text: "Text", message: "Full Message", subject: "Subject", sha: "Commit SHA",
+  code: "Literal · -S", diff: "Changed lines · -G",
 };
 const examples = {
   author: "Enter an author name or choose from the list.", email: "Enter an author email or choose from the list.",
@@ -19,6 +21,8 @@ const examples = {
   path: "Folder relative to the repository root, e.g. app/src/main", ext: "File extension without a leading dot, e.g. kt",
   text: "Search for a phrase in the commit message.", message: "Search the subject and body of each commit.",
   subject: "Search just the first line of each commit message.", sha: "Enter a commit SHA or a prefix of at least 4 digits.",
+  code: "Case-sensitive literal. Match files where the number of occurrences changed.",
+  diff: "Case-sensitive POSIX extended regex. Match an added or deleted line.",
 };
 const choices = {
   is: { merge: "Merge", root: "Root", unpublished: "Unpublished", revert: "Revert", stash: "Stash" },
@@ -136,6 +140,7 @@ function entry(f, t, keys) {
       .child(button(t, "current", "Current Branch", cx => f.action("pick", cx, "current"), selected(f, "branch", "current", f.not)))
       .child(button(t, "parent", labels["first-parent"], cx => f.action("toggle", cx, { key: "first-parent", value: "true", not: false }), selected(f, "first-parent", "true")))))
     .child(note(examples[key], t.muted))
+    .when(keys[0] === "code", el => el.child(note("Code searches are not added to recent history.", t.muted)))
     .child(line().children([false, true].map(not => button(t, `not-${not}`, not ? "Exclude" : "Include", cx => f.action("not", cx, not),
       f.not === not, not ? t.ansi1 : t.accent))).child(field(t, f.input)).child(button(t, "add", "Add", cx => f.action("add", cx), true)))
     .when(branch, el => el.child(refs(f, t)))

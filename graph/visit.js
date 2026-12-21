@@ -9,8 +9,9 @@ export function visitResult(v, tip) {
   const index = Math.floor(v.listScroll.offset().y / rowHeight);
   const back = (v.shownOnly && current?.back) || {
     top: v.rows[index]?.hash, index,
-    filter: v.shownOnly ? current : null, limit: v.limit ?? LIMIT, selected: v.selected,
+    filter: v.shownOnly ? current : null, quick: v.quick, limit: v.limit ?? LIMIT, selected: v.selected,
   };
+  v.quick = {};
   v.limit = LIMIT;
   setShared("git-tree.only", { root: v.root, on: v.on, ref: tip, back });
 }
@@ -18,6 +19,7 @@ export function visitResult(v, tip) {
 export function leaveResult(v, cx) {
   const back = shared("git-tree.only")?.back;
   if (back) {
+    v.quick = back.quick;
     v.limit = back.limit;
     v.restoreGraph = back;
     v.focus.focus();

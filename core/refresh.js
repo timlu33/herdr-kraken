@@ -2,7 +2,7 @@ import { exec, notify, window, checking, watchFolder, shared, setShared } from "
 import { PROVIDER_CONFIG, readProviders } from "../providers/remote.js";
 import { invalidateChangedRefs } from "../providers/cache.js";
 import { LIMIT, SEP, parse, parseStashes } from "../git/log.js";
-import { withStashes, layoutGraph, withWork, markWork } from "../graph/layout.js";
+import { graphLog, graphRows, historyChanged, toggleFilter } from "../graph/quick.js";
 import { location, key } from "./repository.js";
 import { workState } from "../git/worktree.js";
 import { gitResult } from "../git/client.js";
@@ -66,45 +66,71 @@ export function loadMore(v, cx) {
   refresh(v, cx);
 }
 
+function clearPage(v, cx, error) {
+  v.graphPage = null; v.rows = []; v.limited = false; v.hits = []; v.error = error;
+  if (v.selected) v.unselect(cx);
+}
+
+function showPage(v, cx, reloadWork) {
+  Object.assign(v, graphRows(v.graphPage, v.headHash, v.work, v.root, v.quick));
+  v.lastClick = null;
+  findHits(v);
+  const sel = v.selected && v.rows.find(r => r.hash === v.selected);
+  if (v.selected && !sel) v.unselect(cx);
+  else if (v.editing && !sel?.stash && v.editing !== v.headHash) v.editing = null;
+  if (reloadWork && sel?.work) v.loadWork(sel, cx);
+}
+
+export function changeQuick(v, name, cx) {
+  const previous = v.quick;
+  if (name === "reset" && !Object.keys(previous).length) return;
+  v.quick = toggleFilter(previous, name);
+  if (name === "current" && v.quick.current && branchFilter(v)) setShared("git-tree.only", null);
+  if (historyChanged(previous, v.quick)) v.limit = LIMIT;
+  else if (!v.loading && v.graphPage && v.shownQuick === previous) {
+    v.shownQuick = v.quick;
+    showPage(v, cx, false);
+  }
+  // syncChanges picks up history changes, including clicks during an older load.
+  cx.notify();
+}
+
 export function refresh(v, cx) {
   const { cwd, on } = location(), next = key();
   if (next !== v.key) {
     v.key = next; v.root = null; v.branch = null; v.rows = []; v.selected = null; v.selectedFile = -1; v.detail = null; v.stamp = null; v.limit = LIMIT;
-    v.restoreGraph = null;
+    v.restoreGraph = null; v.shownOnly = null; v.quick = {}; v.quickOpen = false;
+    v.graphPage = null; v.limited = false; v.hits = [];
     v.watching?.pending?.cancel(); v.watching = null;
   }
   if (checking()) return;
   if (!cwd || v.loading) { cx.notify(); return; }
   v.loading = true;
+  let quick = v.quick, only = branchFilter(v);
   cx.spawn(async cx => {
     try {
       const top = await gitResult(exec, { root: cwd, on }, ["rev-parse", "--show-toplevel"], { prefix: [] });
       if (key() !== next) return;
       if (top.code !== 0) { v.root = null; v.rows = []; v.error = "Not a git repository"; return; }
       const root = top.stdout.trim(), git = (args) => gitResult(exec, { root, on }, args);
-      const only = branchFilter(v, root, on);
+      only = branchFilter(v, root, on);
+      // A branch chosen from the menu supersedes Current Branch Only, and vice versa.
+      if (only && v.quick.current) v.quick = toggleFilter(v.quick, "current");
+      quick = v.quick;
+      const limit = v.limit ?? LIMIT;
       const [refs, head, branch, log, upstream, counts, work, stash, hosting] = await Promise.all([
         git(["for-each-ref", "--format=%(refname) %(objectname)"]),
         git(["rev-parse", "HEAD"]),
         git(["branch", "--show-current"]),
-        // Stashes are drawn on their own: as commits they'd bring their index commits along.
-        // `--` ends the revisions last: options after it would be read as paths.
-        git(["log", ...(only ? [only] : ["--exclude=refs/stash", "--all"]), "--date-order", "--decorate=full", `-n${v.limit ?? LIMIT}`,
-          `--format=%H${SEP}%P${SEP}%D${SEP}%s${SEP}%an${SEP}%ar`, "--"]),
+        graphLog(git, only, quick, limit),
         git(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]),
         git(["rev-list", "--left-right", "--count", "@{upstream}...HEAD"]),
         workState(root, on),
         git(["stash", "list", `--format=%gd${SEP}%H${SEP}%P${SEP}%gs${SEP}%ar`]),
         git(PROVIDER_CONFIG).then(r => readProviders(r.stdout, exec, root, on)),
       ]);
-      if (key() !== next) return;
-      v.shownOnly = only;
-      if (log.code !== 0) {
-        // A repo with no commits yet has nothing to draw.
-        v.branch = branch.stdout.trim();
-        v.root = root; v.on = on; v.rows = []; v.error = head.code !== 0 ? "No commits yet" : log.stderr.trim();
-        return;
-      }
+      if (key() !== next || v.quick !== quick || branchFilter(v, root, on) !== only) return;
+      v.shownOnly = only; v.shownQuick = quick;
       const previous = v.root === root && v.on === on ? v.remoteRefs : null;
       v.root = root; v.on = on; v.error = null;
       v.stamp = `${refs.stdout}\n${head.stdout}`;
@@ -130,22 +156,24 @@ export function refresh(v, cx) {
       v.behind = behind; v.ahead = ahead;
       v.work = work; v.op = work?.op ?? null; v.dirty = false; v.statusAt = Date.now() + (on ? STATUS_REMOTE : STATUS_FALLBACK);
       watchRoot(v, root, on, cx);
-      const commits = withWork(log.stdout.replace(/\n$/, "").split("\n").filter(Boolean).map(parse), head.stdout.trim(), work, root);
-      const lanes = layoutGraph(commits);
-      markWork(commits);
-      const entries = stash.code === 0 ? parseStashes(stash.stdout) : [];
-      v.stashSnapshot = entries.map(s => `${s.hash} ${s.logMessage}`).join("\n");
-      ({ rows: v.rows, width: v.lanes } = withStashes(commits, entries, lanes));
-      v.stashLane = v.lanes > lanes ? lanes : -1;
-      v.limited = commits.filter(c => !c.work).length >= (v.limit ?? LIMIT);
-      findHits(v);
-      const sel = v.rows.find(r => r.hash === v.selected);
-      if (v.selected && !sel) { v.selected = null; v.selectedFile = -1; v.detail = null; v.editing = null; }
-      else if (v.editing && !sel?.stash && v.editing !== v.headHash) v.editing = null;
-      // A selected WIP row's files follow the worktree.
-      if (sel?.work) v.loadWork(sel, cx);
+      if (log.code !== 0) {
+        clearPage(v, cx, head.code !== 0 ? "No commits yet" : log.stderr.trim());
+        return;
+      }
+      const lines = log.stdout.split("\n").filter(Boolean);
+      v.limited = lines.length > limit;
+      if (v.limited) lines.length = limit;
+      const stashes = stash.code === 0 ? parseStashes(stash.stdout) : [];
+      v.stashSnapshot = stashes.map(s => `${s.hash} ${s.logMessage}`).join("\n");
+      v.graphPage = { commits: lines.map(parse), stashes };
+      showPage(v, cx, true);
       restoreGraph(v, cx);
-    } catch (e) { if (key() === next) v.error = String(e?.message ?? e); }
+    } catch (e) {
+      if (key() === next && v.quick === quick) {
+        v.shownOnly = only; v.shownQuick = quick;
+        clearPage(v, cx, String(e?.message ?? e));
+      }
+    }
     finally {
       v.loading = false; cx.notify();
       // The location moved while this load ran (switching space, tab and pane in a row):
@@ -166,9 +194,11 @@ function jumpTo(v, jump, cx) {
   if (i >= 0) {
     v.pick(jump.hash, cx); v.listScroll.scroll_to_item(i, "center"); v.focus.focus(); return;
   }
-  if (jump.searchTip) {
-    if (v.shownOnly === jump.searchTip) return notify({ title: "Search result unavailable", body: jump.hash, level: "warning" });
-    visitResult(v, jump.searchTip);
+  const filtered = Object.keys(v.quick).length > 0;
+  if (jump.searchTip || filtered) {
+    const tip = jump.searchTip || jump.hash;
+    if (!filtered && v.shownOnly === tip) return notify({ title: "Search result unavailable", body: jump.hash, level: "warning" });
+    visitResult(v, tip);
     v.jumpSeq = null; refresh(v, cx); return;
   }
   // A reflog-only commit may never appear in --all. Show its history directly
@@ -199,14 +229,15 @@ export function syncChanges(v, cx) {
     }
     v.stamp = null; refresh(v, cx);
   }
+  if (key() !== v.key) refresh(v, cx);
+  else if (v.root && !v.loading && (branchFilter(v) !== v.shownOnly || v.quick !== v.shownQuick)) {
+    v.stamp = null; refresh(v, cx);
+  }
   const jump = shared("git-tree.jump");
   if (jump && jump.seq !== v.jumpSeq && !v.loading && matchesJump(v, jump)) {
     v.jumpSeq = jump.seq;
     cx.timer.after(0, cx => jumpTo(v, jump, cx));
   }
-  if (key() !== v.key) refresh(v, cx);
-  // The commit menu set or cleared the branch filter: reload with it.
-  else if (v.root && !v.loading && branchFilter(v) !== v.shownOnly) { v.stamp = null; refresh(v, cx); }
   const df = shared("git-tree.diffFile");
   if (df && df.seq && df.seq !== v.lastDiffSeq) {
     v.lastDiffSeq = df.seq;

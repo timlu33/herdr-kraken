@@ -6,6 +6,10 @@ import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseQuery } from "../search/query.js";
+import { readDetail } from "../search/detail-git.js";
+import { readPatch } from "../diff/pickaxe.js";
+import { patchRows } from "../diff/diff-lines.js";
+import { findLines } from "../diff/diff-display.js";
 
 const host = `import { spawnSync } from "node:child_process";
 export async function exec(command, args, { cwd, on }) {
@@ -19,6 +23,7 @@ const hook = registerHooks({
   },
 });
 const { searchPage } = await import("../search/search-git.js");
+const { exec } = await import("herdr");
 hook.deregister();
 
 function fixture(t) {
@@ -204,6 +209,11 @@ test("stash search includes earlier entries and untracked files but not syntheti
   assert.deepEqual(rows.map(r => [r.hash, r.stash, r.parents[0]]), [[second, "stash@{0}", base], [first, "stash@{1}", base]]);
   assert.deepEqual(await hashes('is:stash file:"new file" change:added'), [first]);
   assert.deepEqual(await hashes("is:stash file:tracked change:modified"), [second, first]);
+  const page = await searchPage(ctx, parseQuery('is:stash file:"new file" code:extra'));
+  assert.deepEqual(page.rows.map(r => r.hash), [first]);
+  const info = await readDetail(exec, ctx, page.rows[0]);
+  assert.deepEqual(info.files.filter(f => f.terms).map(f => [f.path, f.sourceHash]), [["new file", git("rev-parse", `${first}^3`)]]);
+  assert.deepEqual(await hashes('is:stash code:extra file:tracked'), []);
 });
 
 test("shallow boundaries are not mistaken for actual root commits", async t => {
@@ -230,4 +240,53 @@ test("an abbreviated object name must resolve uniquely, and range endpoints cann
   await assert.rejects(hashes(`range:${name}..HEAD`), /ambiguous/i);
   assert.deepEqual(await hashes(`range:refs/heads/${name}..HEAD`), [tip]);
   assert.deepEqual(await hashes(`sha:${name}`), [tip]);
+});
+
+test("pickaxe joins path predicates per file, distinguishes occurrence counts from line edits and excludes whole commits", async t => {
+  const { ctx, git, write, commit, hashes } = fixture(t);
+  const path = "src/old name.kt", next = "src/renamed.kt";
+  write(path, "API.v1()\nkeep\nmore\nunchanged tail of the file\n");
+  const root = commit("base");
+  write(path, "API.v1() + 1\nkeep\nmore\nunchanged tail of the file\n");
+  write("notes.md", "release\n");
+  const edit = commit("edit");
+  renameSync(join(ctx.root, path), join(ctx.root, next));
+  write(next, "API.v1() + 1\nAPI.v1()\nkeep\nmore\nunchanged tail of the file\n");
+  write("notes.md", "release notes\n");
+  const more = commit("two occurrences");
+  git("rm", "-q", next);
+  const deleted = commit("remove API");
+  assert.deepEqual(await hashes("code:API.v1()"), [deleted, more, root]);
+  assert.deepEqual(await hashes("code:api.v1()"), []);
+  assert.deepEqual(await hashes("diff:^API[.]v[[:digit:]]"), [deleted, more, edit, root]);
+  assert.deepEqual(await hashes("code:API.v1() change:deleted subject:remove"), [deleted]);
+  assert.deepEqual(await hashes("branch:main path:src diff:API author:Alice -ext:md"), [deleted, root]);
+  assert.deepEqual(await hashes(`range:${root}..HEAD code:API.v1() -diff:release`), [deleted]);
+  assert.deepEqual(await hashes("code:API.v1() ext:md"), []);
+  assert.deepEqual(await hashes("code:API.v1() diff:release"), []);
+  assert.deepEqual(await hashes("-code:API.v1()"), [edit]);
+  assert.deepEqual(await hashes("file:notes.md -code:API.v1()"), [edit]);
+  const page = await searchPage(ctx, parseQuery('file:"old name.kt" change:renamed code:missing code:API.v1() diff:^API'));
+  assert.deepEqual(page.rows.map(r => r.hash), [more]);
+  const info = await readDetail(exec, ctx, page.rows[0]);
+  assert.deepEqual(info.files.filter(f => f.terms).map(f => [f.path, f.terms.map(t => t.value)]), [[next, ["API.v1()", "^API"]]]);
+  await assert.rejects(hashes("diff:["), /regex|regular expression|bracket|invalid/i);
+});
+
+test("a Git ERE targets actual changed lines, ignoring matching context, file headers and unrelated files", async t => {
+  const { ctx, git, write, commit } = fixture(t);
+  const path = "-row[2]\nfile";
+  write(path, "row1\nrow2\nrow3\n"); commit("base");
+  write(path, "row1\nrow22\nrow3\n"); write("aaa", "unrelated\n");
+  const hash = commit("modify");
+  const { rows } = await searchPage(ctx, parseQuery('diff:"^row[[:digit:]]+$" change:modified'));
+  assert.deepEqual(rows.map(r => r.hash), [hash]);
+  const { files } = await readDetail(exec, ctx, rows[0]);
+  assert.deepEqual(files.filter(f => f.terms).map(f => f.path), [path]);
+  const file = files.find(f => f.terms);
+  const patch = await readPatch(exec, ctx, ["show", "--format=", "--no-color", hash, "--", file.path], file.terms);
+  assert.equal(patch.code, 0, patch.stderr);
+  const result = patchRows(patch.stdout, file.terms, patch.hits);
+  assert.deepEqual(findLines(result.rows, null, null, true).map(h => [h.row.kind, h.row.text, h.index]),
+    [["-", "row2", 2], ["+", "row22", 3]]);
 });

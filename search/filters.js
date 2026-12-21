@@ -103,6 +103,11 @@ function add(f, text) {
   f.input.set_value(""); visible(f);
 }
 
+function inputValue(f) {
+  const raw = f.input.value();
+  return f.key === "code" || f.key === "diff" ? raw : raw.trim();
+}
+
 function action(v, op, cx, arg) {
   const f = v.filters;
   v.error = null;
@@ -121,7 +126,7 @@ function action(v, op, cx, arg) {
       } else add(f, arg);
       break;
     case "add": {
-      const text = f.input.value().trim();
+      const text = inputValue(f);
       if (text) add(f, text);
       f.input.focus(); break;
     }
@@ -137,7 +142,7 @@ function action(v, op, cx, arg) {
       if (isPair(f.key)) syncPair(f);
       break;
     case "apply": {
-      const text = f.input.value().trim();
+      const text = inputValue(f);
       if (text && !isPair(f.key)) add(f, text);
       return v.applyFilters(f.draft, cx);
     }

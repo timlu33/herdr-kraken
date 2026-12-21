@@ -5,6 +5,7 @@ import { parseQuery, formatQuery } from "./query.js";
 import { searchPage } from "./search-git.js";
 import { initFilters, closeFilters, openFilters } from "./filters.js";
 import { initDetails, closeDetails, selectDetail } from "./details.js";
+import { initLibrary, closeLibrary, recordSearch } from "./library-view.js";
 export { renderAdvanced } from "./view.js";
 
 export function initAdvanced(v, cx) {
@@ -13,6 +14,7 @@ export function initAdvanced(v, cx) {
   v.input = InputState.new({ value: query || "", placeholder: "Message or author:me branch:current file:*.kt -is:merge" });
   v.rows = []; v.criteria = []; v.generation = 0; v.index = -1; v.selected = null; v.busy = false;
   initFilters(v, cx); initDetails(v, cx);
+  initLibrary(v);
   v.action = (op, cx, value) => action(v, op, cx, value);
   v.cancelFilters = cx => { v.filtering = false; v.error = null; v.input.focus(); cx.notify(); };
   v.applyFilters = (criteria, cx) => {
@@ -37,6 +39,7 @@ export function initAdvanced(v, cx) {
 }
 
 export function closeAdvanced(v) {
+  closeLibrary(v);
   v.closed = true; closeFilters(v); closeDetails(v); v.input.release(); v.scroll.release();
 }
 
@@ -77,6 +80,7 @@ function action(v, op, cx, value) {
     v.input.set_value(op === "clear" ? "" : formatQuery(v.criteria.filter((_, i) => i !== value)));
     parseInput(v); v.input.focus(); cx.notify(); return;
   }
+  if (["saved", "history", "new"].includes(op)) return v.libraryAction(op, cx);
   parseInput(v);
   if (v.invalid) { v.error = v.invalid; cx.notify(); return; }
   if (op === "filter") {
@@ -97,6 +101,7 @@ function load(v, cx) {
         if (!stale()) { v.scanned = n; cx.notify(); }
       });
       if (stale()) return;
+      if (!cursor) recordSearch(v, criteria);
       v.cursor = page.cursor; v.shallow = page.shallow; v.rows.push(...page.rows);
       if (!v.selected && v.rows.length) { select(v, 0, cx); v.scroll.scroll_to_item(0); }
     } catch (e) { if (!stale()) v.error = e.message ?? String(e); }

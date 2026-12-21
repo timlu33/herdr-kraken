@@ -2,6 +2,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { checking, closeOverlay, exec, notify, openOverlay, props, setShared, shared, theme } from "herdr";
 import { openHistory } from "../history/history.js";
+import { openAdvanced } from "../search/open.js";
 import { openRestore } from "../history/restore.js";
 import { applyResolve, previewResolve } from "../staging/resolve-git.js";
 
@@ -19,6 +20,7 @@ export function openFileMenu(c) {
   const add = (action, label, separator = false) => items.push({ action, label, separator: separator && items.length > 0 });
   if (!c.untracked) {
     if (version) add("history", "File History");
+    add("search", "Search in History");
     if (version && (c.work || !c.deleted)) add("blame", c.work ? `Blame ${c.hash.slice(0, 8)}` : "Blame");
     add("head", "Compare with HEAD");
     if (!c.work) add("work", "Compare with Working Tree");
@@ -121,7 +123,9 @@ function choose(v, item, cx) {
     });
     return;
   }
-  if (action === "resolve") {
+  if (action === "search") {
+    openAdvanced(c, c.path);
+  } else if (action === "resolve") {
     openResolve(c);
   } else if (action === "restore") {
     const target = c.workPath ? { ...c, path: c.workPath } : c;

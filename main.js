@@ -15,7 +15,7 @@ import { LIMIT, parseNumstat } from "./git/log.js";
 import { gitResult } from "./git/client.js";
 import { UNMERGED } from "./git/worktree.js";
 import { drawRow, tilde } from "./graph/render.js";
-import { toolbar } from "./views/toolbar.js";
+import { toolbar, quickBar } from "./views/toolbar.js";
 import { details, splitMove } from "./views/details.js";
 import { opBanner } from "./views/conflict.js";
 import { setQuery, nextHit, searchBar } from "./graph/search.js";
@@ -45,6 +45,7 @@ export default class GitTree extends View {
     this.listScroll = VirtualListScrollHandle.new(); this.xScroll = ScrollHandle.new(); this.focus = cx.focus_handle();
     this.filesScroll = ScrollHandle.new(); this.fileFocus = cx.focus_handle(); this.selectedFile = -1; this.lastDiffSeq = 0;
     this.query = ""; this.hits = [];
+    this.quick = {};
     this.search = InputState.new({ placeholder: "Search subject, author, hash, branch" });
     this.search.on("change", (_e, cx) => { setQuery(this, this.search.value(), cx); });
     this.search.on("submit", (_e, cx) => nextHit(this, 1, cx));
@@ -341,7 +342,8 @@ export default class GitTree extends View {
       .when(Boolean(this.split), e => e
         .on_window_mouse_move((ev, cx) => splitMove(this, ev, cx))
         .on_window_mouse_up("left", (_ev, cx) => { this.split = null; cx.notify(); }))
-      .child(toolbar(this, t, rows))
+      .child(toolbar(this, t))
+      .when(Boolean(this.root && this.quickOpen), e => e.child(quickBar(this, t)))
       .when(Boolean(this.op && this.root), e => e.child(opBanner(this, t)))
       .when(Boolean(this.searching || this.shownOnly), e => e.child(searchBar(this, t)))
       .when(Boolean(base), e => e.child(h_flex().h(28).flex_none().px(12).gap(8).items_center().bg(t.surface).text_size(11)
@@ -369,7 +371,8 @@ export default class GitTree extends View {
         .when(Boolean(this.drag?.moving), e => e.child(div().absolute().left(this.drag.x + 12).top(this.drag.y - 10)
           .px(6).py(1).rounded(4).bg(t.ansi2).text_color(t.background).text_size(LABEL_TEXT).font_semibold()
           .child(this.drag.over >= 0 ? `${this.drag.src} → ${dropTarget(this, rows[this.drag.over], this.drag.src).label}` : this.drag.src)))
-        .when(!rows.length, e => e.child(div().p(12).text_color(t.dim).child(this.error || (this.loading ? "Loading history…" : "No folder")))))
+        .when(!rows.length, e => e.child(div().p(12).text_color(t.dim).child(this.error || (this.loading ? "Loading history…" :
+          !this.root ? "No folder" : Object.keys(this.quick).length ? "No commits match the quick filters." : "No commits yet")))))
       // History stops at the limit: a bar under the list loads the next batch.
       .when(Boolean(this.limited && this.root), e => e.child(h_flex().id("git-tree-more").h(26).flex_none().px(14).gap(6).items_center()
         .border_t(1).border_color(t.border).text_size(11).text_color(t.muted).cursor_pointer().hover(s => s.bg(t.hover))

@@ -1,6 +1,7 @@
 const keys = new Set([
   "text", "author", "email", "committer", "branch", "range", "file", "path", "ext",
   "after", "before", "message", "subject", "sha", "is", "change", "first-parent",
+  "code", "diff",
 ]);
 const single = new Set(["after", "before", "range", "first-parent"]);
 const choices = new Map([

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alignRows } from "../diff/diff-lines.js";
+import { alignRows, patchRows } from "../diff/diff-lines.js";
 import { layoutPairs, cellAt, pairAt, findLines } from "../diff/diff-display.js";
 
 test("wrapped sides preserve source identity and never select an adjacent line in padding", () => {
@@ -32,4 +32,15 @@ test("literal case-insensitive search follows split order and counts shared cont
   assert.deepEqual(hits.map(h => h.index), [1, 2, 3, 4]);
   assert.deepEqual(findLines(rows, null, "[a].").map(h => h.index), [1, 2, 3, 4]);
   assert.deepEqual(findLines(rows, pairs, ""), []);
+});
+
+test("late literal hits retain patch coordinates, ignore context and survive split-view wrapping", () => {
+  const patch = "@@ -10,5202 +20,5202 @@\n" + " same\n".repeat(5200) + " needle\n-NEEDLE\n+\tneedle\n";
+  const { rows, cut } = patchRows(patch, [{ key: "code", value: "\tneedle" }]);
+  assert.equal(cut, true);
+  const pairs = alignRows(rows);
+  layoutPairs(pairs, 4);
+  const hits = findLines(rows, pairs, null, true);
+  assert.deepEqual(hits.map(h => [h.row.kind, h.row.next, h.row.text]), [["+", 5221, "    needle"]]);
+  assert.equal(pairAt(pairs, hits[0].index).right, hits[0].row);
 });

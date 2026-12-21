@@ -3,6 +3,7 @@
 // reshape the graph. A stash whose base isn't loaded (older than the limit, or outside a branch
 // filter) isn't shown. Returns the rows and the graph's new width.
 export function withStashes(rows, stashes, width) {
+  if (!stashes.length) return { rows, width };
   const loaded = new Set(rows.map(r => r.hash)), shown = stashes.filter(s => loaded.has(s.base));
   if (!shown.length) return { rows, width };
   const lane = width, byBase = new Map();
@@ -22,8 +23,8 @@ export function withStashes(rows, stashes, width) {
 // Lays commits out in lanes as Git Graph does. Commits come children-first (--date-order);
 // each lane waits for the hash it continues to. Per row: `through` lanes pass straight by,
 // `into` lanes end in the commit's dot, `out` lanes leave the dot towards its parents.
-export function layoutGraph(commits) {
-  const lanes = [];
+export function layoutGraph(commits, firstParent = false) {
+  const lanes = [], loaded = new Set(commits.map(c => c.hash));
   let width = 1;
   const freeLane = () => { const f = lanes.indexOf(null); return f < 0 ? lanes.length : f; };
   for (const c of commits) {
@@ -38,6 +39,9 @@ export function layoutGraph(commits) {
     lanes[col] = null;
     const out = [];
     c.parents.forEach((p, n) => {
+      // A filtered parent isn't the next visible commit. Keep the real parents
+      // for actions/diffs, but don't draw a lane that can never terminate.
+      if ((firstParent && n > 0) || !loaded.has(p)) return;
       let j = lanes.indexOf(p);
       if (j < 0) { j = n === 0 ? col : freeLane(); lanes[j] = p; }
       out.push(j);
@@ -55,6 +59,7 @@ export const changed = (c) => c.added + c.modified + c.deleted + c.conflicts > 0
 // the current worktree's on top, every other one just above its HEAD commit.
 // Not drawn when that HEAD isn't loaded (a branch filter without it), since the line would lead nowhere.
 export function withWork(commits, headHash, work, root) {
+  if (!work || (!work.trees?.length && !changed(work))) return commits;
   const loaded = new Set(commits.map(c => c.hash));
   const wip = (dir, head, { added, modified, deleted, conflicts }, branch) => ({
     work: true, hash: dir === root ? "WORKTREE" : `WORKTREE:${dir}`, short: "WIP", subject: "Uncommitted changes", parents: [head], refs: [],

@@ -29,7 +29,8 @@ export function selectDetail(v, row, cx) {
       const info = await readDetail(exec, v.ctx, row);
       if (!active(v, d)) return;
       d.info = info;
-      if (info.files.length) v.details.scroll.scroll_to_item(0, "top");
+      if (row.matches) d.index = Math.max(0, info.files.findIndex(f => f.terms));
+      if (info.files.length) v.details.scroll.scroll_to_item(d.index, "top");
     } catch (e) {
       if (!active(v, d)) return;
       d.error = e.message ?? String(e);
@@ -74,6 +75,7 @@ function fileRow(d, f, index, t) {
   return line().h(ROW).pr(18).cursor_pointer().when(index === d.index, el => el.bg(t.selected)).hover(s => s.bg(t.hover))
     .child(text(f.status, f.status === "D" ? DEL : f.status === "A" ? ADD : t.accent).w(15).flex_none())
     .child(text(label, t.foreground).flex_1().tooltip(label))
+    .when(Boolean(f.terms), el => el.child(text("match", t.accent)))
     .when(Boolean(f.sourceHash), el => el.child(text("untracked", t.muted)))
     .when(f.added === null, el => el.child(text("binary", t.dim)))
     .when(f.added !== null, el => el.child(text(`+${f.added}`, ADD)).child(text(`−${f.deleted}`, DEL)));
@@ -85,6 +87,7 @@ function changedFiles(v, d, t) {
   return v_flex().flex_1().min_h(0)
     .child(line().h(30).text_size(11.5)
       .child(text(`${files.length} ${files.length === 1 ? "file" : "files"} changed`, t.foreground).font_semibold())
+      .when(Boolean(d.row.matches), el => el.child(text(`${d.row.matches?.length} matched`, t.accent)))
       .child(text(`+${added}`, ADD)).child(text(`−${deleted}`, DEL))
       .when(d.row.parents.length > 1, el => el.child(text(`vs ${d.row.parents[0].slice(0, 8)} · first parent`, t.muted)))
       .child(div().flex_1()).when(files.length > 0, el => el.child(text("Double-click for diff", t.dim))))

@@ -82,6 +82,18 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 - 搜尋比對訊息、作者、hash 開頭與標籤名稱；不符合的 commit 會變淡，打字時自動跳到第一筆。Enter/↓ 下一筆，Shift-Enter/↑ 上一筆，Esc 關閉。
 - 右鍵選單的「Show only \<branch\>」會只顯示那個分支的歷史；標題下方的 chip 可以取消。
 
+#### 快速篩選與程式碼搜尋
+
+在分支圖工具列開啟 **Quick Filters**，可組合篩選自己的提交（依 Git 使用者信箱）、目前分支、尚未推送（需有上游）、排除合併提交、只沿第一父提交追蹤。顯示選項可隱藏遠端標籤、Tag、Stash 或其他工作樹，不會移除提交。Reset 可清除快速篩選。
+
+進階搜尋的 **Code Search** 使用區分大小寫的 Git Pickaxe。`code:calculateMileage`（`-S`）找出字串出現次數改變的檔案；同一檔案內搬移文字不一定會命中。`diff:"accessToken[[:space:]]*="`（`-G`）用 POSIX 延伸正規表示式搜尋新增或刪除的行。可搭配 `branch:develop ext:kt` 縮小範圍。開啟命中檔案可定位變更。從檔案選單或 File History 點 **Search in History** 會帶入路徑，Blame 與 Diff Find 還會帶入選取行或搜尋文字，確認後再執行查詢。
+
+#### 儲存搜尋與搜尋紀錄
+
+按 **Save…** 命名查詢。可保留原日期，或改用每次執行時重新計算的最近 7 天或 30 天。**Saved Searches** 可執行、置頂、編輯、重新命名或刪除。**History** 保留最近 20 筆不重複且成功完成的查詢，可重新執行、另存、單筆刪除、清空或暫停記錄。
+
+兩者都存在這台電腦的 Herdr 共用狀態，依機器與工作樹路徑隔離，不存搜尋結果。含 `code:` 或 `diff:` 的查詢不會自動記錄。手動儲存會以明文保留查詢，請勿儲存機密。
+
 ### Diff Viewer 2.0
 
 - Commit、Staging、Compare 與 File History 都能切換 **Unified**（單欄）與 **Split**（左舊右新，長行自動換行）。**Words** 標示成對修改行內變動的詞，過大的替換區塊改用整行標示。

@@ -27,5 +27,12 @@ export async function readDetail(exec, ctx, row) {
     stats.added += untracked.added;
     stats.deleted += untracked.deleted;
   }
+  if (row.matches) {
+    const hits = new Map(row.matches.map(hit => [hit.hash + hit.path, hit.terms]));
+    for (const file of stats.files) {
+      const terms = hits.get((file.sourceHash ?? row.hash) + file.path);
+      if (terms) file.terms = terms;
+    }
+  }
   return { authored, committer, committed, refs, ...stats };
 }

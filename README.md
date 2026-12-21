@@ -75,12 +75,24 @@ After clicking the list (or reaching it with `pane.go`):
 
 ### Search and filter
 
-Press `/` or `⌘F`, then **Advanced Search** ( **Advanced** in narrow panels). Enter or Search scans available history beyond the graph's 500 commits, without fetching. Shallow clones only include local history. Cancel stops further batches; Load more continues the result list.
+Press `/` or `⌘F`, then **Advanced Search** (**Advanced** in narrow panels). Enter or Search scans available history beyond the graph's 500 commits, without fetching. Shallow clones only include local history. Cancel stops further batches; Load more continues the result list.
 
 Type `author:me after:2026-01-01 file:*.kt -is:merge` or use the filter buttons and Apply, then Search. Different fields combine with AND, repeated alternatives with OR. Quote spaces (`message:"fix login"`); remove a condition with its chip. Try `branch:current is:unpublished` (requires an upstream), `range:v1..v2 change:deleted`, or `is:stash`. Dates include both endpoints, using local committer dates. Select a result for details and diffs. **Show in Graph** opens older history when necessary; **Back to Previous Graph** restores the original view.
 
 - Search matches messages, authors, hash prefixes and label names. Non-matching commits are dimmed, and typing jumps to the first match. Enter/↓ goes to the next match, Shift-Enter/↑ to the previous, Esc closes.
 - "Show only \<branch\>" in the context menu shows only that branch's history; the chip under the title removes the filter.
+
+#### Quick Filters and Code Search
+
+Use **Quick Filters** in the graph toolbar to combine My Commits (Git user email), Current Branch Only, Unpublished (requires an upstream), Exclude Merge and First Parent. Display options hide remote labels, tags, stashes or other worktrees without removing commits. Reset clears the quick filters.
+
+In Advanced Search, **Code Search** uses case-sensitive Git pickaxe searches. `code:calculateMileage` (`-S`) finds files where the occurrence count changed; moving a string within a file may not match. `diff:"accessToken[[:space:]]*="` (`-G`) matches added or deleted lines with a POSIX extended regular expression. Combine with `branch:develop ext:kt` to narrow the search. Open a matched file to jump to the change. **Search in History** from a file menu or File History fills the path; Blame and Diff Find also fill the line or search text. Review the query before running it.
+
+#### Saved Searches and History
+
+Choose **Save…** to name a query. Keep its dates or replace them with the last 7 or 30 calendar days, recalculated on each run. In **Saved Searches**, run, pin, edit, rename or delete entries. **History** keeps the 20 most recent distinct successful queries. Run one again, save it, remove it, clear the list or pause recording.
+
+Saved searches and history live in Herdr shared state on this computer, separately for each machine and checkout path. No results are stored. Queries with `code:` or `diff:` are never recorded automatically. Explicit saves include the full query as plain text; do not save secrets.
 
 ### Diff Viewer 2.0
 

@@ -5,7 +5,8 @@ import { openRecovery } from "../recovery/center.js";
 import { openTrees } from "../trees/manager.js";
 import { invalidateRequests } from "../providers/cache.js";
 import { openSearch, closeSearch } from "../graph/search.js";
-import { refresh } from "../core/refresh.js";
+import { changeQuick, refresh } from "../core/refresh.js";
+import { quickLabels } from "../graph/quick.js";
 
 function remoteButton(v, op, label, count, t) {
   const busy = v.remoteOp === op, idle = !v.remoteOp && v.root;
@@ -17,14 +18,28 @@ function remoteButton(v, op, label, count, t) {
     .when(count > 0 && !busy, e => e.child(div().px(4).rounded(4).bg(t.accent + "33").text_color(t.accent).text_size(10).child(String(count))));
 }
 
-export function toolbar(v, t, rows) {
-  const commits = rows.filter(r => !r.work).length;
+export function quickBar(v, t) {
+  const chip = (name, label) => {
+    const active = Boolean(v.quick[name]);
+    return div().id(`git-tree-quick-${name}`).flex_none().px(7).py(4).rounded(5).border_1()
+      .border_color(active ? t.accent : t.border).text_color(active || name === "reset" ? t.accent : t.foreground)
+      .when(active, e => e.bg(t.selected).font_semibold()).cursor_pointer().hover(s => s.bg(t.hover))
+      .on_click((_, cx) => changeQuick(v, name, cx)).child(label);
+  };
+  return h_flex().flex_none().flex_wrap().px(12).py(6).gap(5).text_size(11).border_b(1).border_color(t.border)
+    .children(Object.entries(quickLabels).map(([name, label]) => chip(name, label)))
+    .child(chip("reset", "Reset"));
+}
+
+export function toolbar(v, t) {
+  const commits = v.graphPage?.commits.length ?? 0;
+  const active = Object.keys(v.quick);
   // Narrow panels drop the commit count so the branch name keeps its room.
-  const wide = (v.width ?? 0) >= 510;
-  return h_flex().h(42).flex_none().px(14).gap(6).items_center().border_b(1).border_color(t.border)
-  .child(div().flex_none().font_semibold().child("Git Tree"))
+  const wide = (v.width ?? 0) >= 640;
+  return h_flex().id("git-tree-toolbar").h(42).flex_none().px(14).gap(6).items_center().overflow_x_scroll().border_b(1).border_color(t.border)
+  .when(!v.root || v.width >= 510, e => e.child(div().flex_none().font_semibold().child("Git Tree")))
   .when(Boolean(v.root) && wide, e => e.child(div().flex_none().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(`${commits}${v.limited ? "+" : ""} commits`)))
-  .child(h_flex().flex_1().min_w(0).justify_end()
+  .child(h_flex().flex_1().min_w(60).justify_end()
     .when(Boolean(v.root), e => e.child(div().id("git-tree-branches").min_w(0).px(5).py(4).rounded(4).cursor_pointer().hover(s => s.bg(t.hover))
       .tooltip("Manage branches").on_click(() => openManager(v.root, v.on)).text_size(11).text_color(v.switching ? t.dim : t.ansi2)
       .truncate().child(v.switching ? `switching to ${v.switching}…` : `${v.branch || "Branches"} ⌄`))))
@@ -39,6 +54,11 @@ export function toolbar(v, t, rows) {
     .child(remoteButton(v, "fetch", "Fetch", 0, t))
     .child(remoteButton(v, "pull", "Pull ↓", v.behind, t))
     .child(remoteButton(v, "push", "Push ↑", v.ahead, t)))
+  .when(Boolean(v.root), e => e.child(div().id("git-tree-quick").flex_none().px(5).py(4).rounded(4).text_size(11)
+    .text_color(v.quickOpen || active.length ? t.accent : t.foreground).when(v.quickOpen, x => x.bg(t.selected))
+    .cursor_pointer().hover(s => s.bg(t.hover)).tooltip(active.length ? active.map(k => quickLabels[k]).join(" · ") : "Quick Filters")
+    .on_click((_, cx) => { v.quickOpen = !v.quickOpen; cx.notify(); })
+    .child(`${v.width >= 710 ? "Quick Filters" : "Filters"}${active.length ? ` (${active.length})` : ""}`)))
   .when(Boolean(v.root), e => e.child(div().id("git-tree-search").px(6).py(4).rounded(4).cursor_pointer().hover(s => s.bg(t.hover))
     .on_click((_e, cx) => v.searching ? closeSearch(v, cx) : openSearch(v, cx))
     .child(svg("mods/workspace-chrome/search.svg").size(13).text_color(v.searching ? t.accent : t.muted))))

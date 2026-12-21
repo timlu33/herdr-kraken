@@ -53,13 +53,13 @@ export function cellAt(pair, index, right) {
 }
 
 // One result per matching source line. Context appears on both sides but is counted once.
-export function findLines(rows, pairs, query) {
-  if (!query) return [];
-  const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu");
+export function findLines(rows, pairs, query, pickaxe = false) {
+  if (!query && !pickaxe) return [];
+  const pattern = query && new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu");
   const hits = [];
   function check(row, index, starts) {
     if (!row || row.kind === "@") return;
-    const at = row.text.search(pattern);
+    const at = pattern ? row.text.search(pattern) : row.pickaxe ? 0 : -1;
     if (at < 0) return;
     let part = 0;
     while (starts && starts[part + 1] <= at) part++;

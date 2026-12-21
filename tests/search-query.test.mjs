@@ -31,6 +31,14 @@ test("canonical formatting round trips quotes, backslashes, adjacent phrases and
   assert.deepEqual(parseQuery(formatQuery(parsed)), parsed);
 });
 
+test("pickaxe filters preserve literal punctuation, spaces and POSIX escapes through formatting", () => {
+  const query = parseQuery(String.raw`code:"--flag [x]" diff:'^func\([[:digit:]]+\)$' -code:obsolete`);
+  assert.deepEqual(query.map(c => c.value), ["--flag [x]", String.raw`^func\([[:digit:]]+\)$`, "obsolete"]);
+  assert.deepEqual(parseQuery(formatQuery(query)), query);
+  assert.throws(() => parseQuery("code:"), /value/);
+  assert.throws(() => parseQuery('diff:""'), /value/);
+});
+
 test("inclusive bounds accept a single leap day and reject rollover and conflicting constraints", () => {
   const valid = "after:2024-02-29 before:2024-02-29 range:origin/main..HEAD sha:ABcd first-parent:true";
   assert.equal(formatQuery(parseQuery(valid)), valid);

@@ -66,10 +66,17 @@ function predicate({ key, value }, scope) {
 // unrelated deletion in a commit that also modified the requested file.
 export function matchers(criteria, scope) {
   const commits = new Map(), files = new Map(), omitCommits = [], omitFiles = [];
+  const terms = [];
+  let pickaxe = false, needAllPaths = false;
   for (const c of criteria) {
     if (c.key === "branch" || c.key === "range" || c.key === "first-parent") continue;
-    const test = predicate(c, scope);
-    const file = ["file", "path", "ext", "change"].includes(c.key);
+    const content = c.key === "code" || c.key === "diff";
+    const file = content || ["file", "path", "ext", "change"].includes(c.key);
+    if (content) {
+      terms.push(c);
+      if (!c.not) pickaxe = true;
+    } else if (file && c.not) needAllPaths = true;
+    const test = content ? file => file.terms?.includes(c) : predicate(c, scope);
     if (c.not) (file ? omitFiles : omitCommits).push(test);
     else {
       const groups = file ? files : commits;
@@ -82,10 +89,27 @@ export function matchers(criteria, scope) {
     return item => clauses.every(any => any.some(test => test(item)));
   };
   const commit = positive(commits), path = positive(files);
+  function acceptFiles(row, changes) {
+    let found = !files.size;
+    const extra = row.stash && row.parents[2];
+    for (const hash of extra ? [row.hash, extra] : [row.hash]) {
+      const paths = changes.get(hash);
+      if (!paths) continue;
+      for (const file of paths.values()) {
+        const old = file.oldPath && { ...file, path: file.oldPath };
+        if (omitFiles.some(test => test(file) || (old && test(old)))) return false;
+        if (!files.size || (!path(file) && !(old && path(old)))) continue;
+        found = true;
+        if (pickaxe) (row.matches ??= []).push({ hash, path: file.path, terms: file.terms });
+        else if (!omitFiles.length) return true;
+      }
+    }
+    return found;
+  }
   return {
     checkRoots: scope.shallow && criteria.some(c => c.key === "is" && c.value === "root"),
     commit: row => !omitCommits.some(test => test(row)) && commit(row),
-    files: !files.size && !omitFiles.length ? null : changes =>
-      (!files.size || changes.some(path)) && !omitFiles.some(test => changes.some(test)),
+    files: files.size || omitFiles.length ? acceptFiles : null,
+    terms, allPaths: needAllPaths || (!pickaxe && files.size > 0),
   };
 }

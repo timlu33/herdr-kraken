@@ -57,6 +57,7 @@ export function renderHistory(v) {
     })
     .child(bar().bg(t.chrome).child(div().font_semibold().child(v.shortcut ? "Compare File" : "File History"))
       .child(text(v.destination, t.muted).flex_1())
+      .child(button("search", "Search in History"))
       .when(Boolean(row && !row.deletedFile), el => el.child(button("blame", "Blame")))
       .child(v.shortcut ? button("history", "File History") : button("follow", `${v.follow ? "✓ " : ""}Follow renames`, v.follow))
       .child(button("close", "×")))
