@@ -85,6 +85,10 @@ After clicking the list (or reaching it with `pane.go`):
 - **Collapse** hides context; **+10 context** expands it around each change. **Ignore whitespace** hides spacing-only edits. These Git display options are read-only: **Reset view** restores the original patch for Stage, Unstage and Discard. Changing the patch clears line selections.
 - Image changes show **Before** and **After** together when both exist (10 MiB per side). Use **Tree** in multi-file diff windows and Compare to browse collapsible folders; toggle it off or choose **Flat** in Compare to return.
 
+### Worktree Manager
+
+Click **WT / Worktrees** to search, filter and sort checkouts. Status loads in pairs without fetching. Open a Space, inspect changes, compare HEADs or use More for terminal, agent and lock actions. Create from a graph commit, branch or the manager. Removal requires a clean, inactive linked checkout and keeps its branch. Review missing records before pruning.
+
 ### Git Blame
 
 Right-click a file or choose **Blame** in File History. Working changes use the indicated committed revision, not uncommitted edits. Select a line (↑/↓ or j/k), click a SHA or press Enter to locate its commit. **Blame Previous Revision** follows the selected line's origin to its parent, using the nearest location for insertions. **Back** returns to the previous view. **Ignore Whitespace** recomputes attribution with `-w`. Ask a running agent to explain the original change on demand.

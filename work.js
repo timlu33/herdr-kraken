@@ -104,6 +104,7 @@ function commit(v, cx, mode = "commit") {
   cx.spawn(async cx => {
     try {
       await commitStaged(p.root, p.on, message, expected, mode);
+      setShared("git-tree.workChanged", {root:p.root,on:p.on,seq:v.workChanged = Date.now()});
       if (v.closed) return;
       v.amend = null;
       if (mode !== "keep") setMessage(v, "");
@@ -208,6 +209,7 @@ function change(v, op, file, cx) {
   cx.spawn(async cx => {
     try {
       await applyChange(p.root, p.on, op, file);
+      setShared("git-tree.workChanged", {root:p.root,on:p.on,seq:v.workChanged = Date.now()});
       if (op !== "discard") {
         const selected = v.selected[op === "stage" ? "unstaged" : "staged"];
         for (const f of file) selected.delete(f.path);

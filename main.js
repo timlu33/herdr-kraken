@@ -17,6 +17,8 @@ import { initTagForm, renderTagForm, closeTagForm } from "./refs/tag-form.js";
 import { initTagDetails, renderTagDetails } from "./refs/tag-details.js";
 import { initReleaseNotes, renderReleaseNotes, closeReleaseNotes } from "./refs/release.js";
 import { openRecovery, initRecovery, renderRecovery, closeRecovery } from "./recovery/center.js";
+import { openTrees, initTrees, renderTrees, closeTrees } from "./trees/manager.js";
+import { initCreate, renderCreate, closeCreate } from "./trees/create.js";
 import { initBranchActions, renderBranchActions, closeBranchActions } from "./refs/actions.js";
 import { repoAgent } from "./ai-commit.js";
 import { PROVIDER_CONFIG, readProviders, menuTargets } from "./providers/remote.js";
@@ -261,6 +263,8 @@ const MIN_PANE = 40;
 export default class GitTree extends View {
   init(_props, cx) {
     // Opened as its own popup menu, diff window, rebase window or force push dialog, not the tree.
+    if (props()?.trees) { this.isTrees = true; return initTrees(this,cx); }
+    if (props()?.treeCreate) { this.isCreate = true; return initCreate(this,cx); }
     if (props()?.branchActions) { this.isBranchActions = true; return initBranchActions(this, cx); }
     if (props()?.tagForm) { this.isTagForm = true; return initTagForm(this, cx); }
     if (props()?.tagDetails) { this.isTagDetails = true; return initTagDetails(this, cx); }
@@ -371,6 +375,8 @@ export default class GitTree extends View {
   }
 
   async close() {
+    if (this.isTrees) return closeTrees(this);
+    if (this.isCreate) return closeCreate(this);
     if (this.isBranchActions) return closeBranchActions(this);
     if (this.isTagForm) return closeTagForm(this);
     if (this.isReleaseNotes) return closeReleaseNotes(this);
@@ -1069,6 +1075,8 @@ export default class GitTree extends View {
   }
 
   render(cx) {
+    if (this.isTrees) return renderTrees(this,cx);
+    if (this.isCreate) return renderCreate(this);
     if (this.isBranchActions) return renderBranchActions(this, cx);
     if (this.isTagForm) return renderTagForm(this, cx);
     if (this.isTagDetails) return renderTagDetails(this);
@@ -1136,6 +1144,8 @@ export default class GitTree extends View {
         .when(Boolean(this.root), e => e
           .child(div().id("git-tree-tags").flex_none().px(5).py(4).rounded(4).text_size(11).text_color(t.ansi3)
             .cursor_pointer().hover(s => s.bg(t.hover)).tooltip("Manage tags").on_click(() => openManager(this.root, this.on, "tags")).child("Tags"))
+          .child(div().id("git-tree-trees").flex_none().px(4).py(4).rounded(4).text_size(11).cursor_pointer().hover(s => s.bg(t.hover))
+            .tooltip("Worktree Manager").on_click(() => openTrees(this.root,this.on)).child(this.width >= 720 ? "Worktrees" : "WT"))
           .child(h_flex().id("git-tree-recovery").flex_none().items_center().gap(4).px(4).py(4).rounded(4).text_size(11).text_color(t.muted)
             .cursor_pointer().hover(s => s.bg(t.hover)).tooltip("Recovery Center · View reflog").on_click(() => openRecovery(this.root, this.on))
             .child(svg("mods/git-tree/recovery/history.svg").size(14)).when(this.width >= 620, el => el.child("Reflog")))

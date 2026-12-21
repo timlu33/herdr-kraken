@@ -14,6 +14,7 @@ import { invalidateRequests } from "./providers/cache.js";
 import { chooseCompare } from "./compare.js";
 import { tagItems, chooseTag, graphTagItems } from "./refs/tag-menu.js";
 import { openTagForm } from "./refs/tag-form.js";
+import { openCreate } from "./trees/create.js";
 
 // `git switch` refused because another worktree has the branch checked out: show the tab whose
 // pane is in that worktree instead. True when one was found and shown.
@@ -113,6 +114,7 @@ function items(p) {
     list.push({ label: "Revert commit", op: "revert", done: `Reverted ${p.short}`, body: p.subject, separator: Boolean(p.head),
       steps: [["revert", "--no-edit", ...mainline, p.hash]] });
     list.push({ label: "Create branch here", op: "branch", prompt: "branch", separator: !p.head });
+    list.push({ label: "New Worktree…", op: "tree" });
     list.push({ label: "Create tag here…", op: "newTag" });
     // Rewrite the current branch's commits after this one: pick, reword, squash or drop each, in a window.
     if (p.rebase) list.push({ label: `Interactive rebase ${on} onto ${p.short}…`, op: "rebase-i", separator: true });
@@ -203,6 +205,12 @@ function choose(v, i, cx) {
   if (it.op === "back") {
     v.page = null; v.at = 0; v.scroll.scroll_to_item(0); cx.notify();
     return;
+  }
+  if (it.op === "tree") {
+    const label = p.compareLabel;
+    const ref = label?.kind === "local" ? `refs/heads/${label.name}` : label?.kind === "remote" ? `refs/remotes/${label.name}` : undefined;
+    openCreate({root:p.root,on:p.on},{ref,hash:p.hash});
+    return closeOverlay(p.overlay);
   }
   if (it.op === "newTag") {
     openTagForm({ root: p.root, on: p.on }, p.hash);

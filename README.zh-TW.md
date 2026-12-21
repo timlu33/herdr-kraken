@@ -85,6 +85,10 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 - **Collapse** 隱藏未修改行，**+10 context** 展開每個變更區塊前後的內容。**Ignore whitespace** 忽略純空白差異。這些 Git 顯示選項會清除選取並切換為唯讀；按 **Reset view** 回到原始差異，才能再次部分 Stage、Unstage 或 Discard。
 - 圖片兩端都存在時並排顯示 **Before** 和 **After**，每張上限 10 MiB。多檔案差異視窗與 Compare 可按 **Tree** 瀏覽可收合的目錄，再按一次或在 Compare 選 **Flat** 即可返回。
 
+### Worktree Manager
+
+點 **WT / Worktrees** 搜尋、篩選及排序工作樹。最多同時讀取兩份狀態，不自動 Fetch。可開啟 Space、查看變更、比較 HEAD，或從更多選單操作終端機、Agent 和鎖定。從圖表提交、分支或管理中心建立工作樹。只能移除乾淨且未使用的其他連結工作樹，保留分支；清理失效紀錄前會列出預覽。
+
 ### Git Blame
 
 在檔案上按右鍵或從 File History 選 **Blame**。工作目錄以選單標示的已提交版本為準，不含未提交修改。點選一行（或 ↑/↓、j/k），點 SHA 或按 Enter 跳到對應 Commit。**Blame Previous Revision** 追溯該行來源的上一版，新增行定位到鄰近位置；**Back** 返回。**Ignore Whitespace** 用 `-w` 重新計算歸屬。有執行中的 Agent 時，可主動請它解釋該行的原始修改。

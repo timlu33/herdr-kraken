@@ -7,6 +7,7 @@ import { invalidateRequests } from "../providers/cache.js";
 import { menuTargets, PROVIDER_CONFIG, readProviders } from "../providers/remote.js";
 import { changeBranch, upstreamOptions } from "./action-git.js";
 import { openRecovery } from "../recovery/center.js";
+import { openCreate } from "../trees/create.js";
 export { renderBranchActions } from "./actions-view.js";
 
 function snapshot({ ref, name, branch, remote, hash, upstream, worktree, isDefault }) {
@@ -52,6 +53,7 @@ function items(p) {
   add("only", "Show Only This Branch");
   if (!r.remote) add("reflog", "View Branch Reflog…");
   add("create", "Create Branch From Here…", { separator: true });
+  add("tree", "New Worktree…");
   if (!r.remote) {
     add("rename", "Rename Branch…");
     if (configured) add("set", "Set Upstream…");
@@ -194,6 +196,7 @@ function choose(v, item, cx) {
   }
   switch (item.op) {
     case "go": case "checkout": return checkout(v, cx);
+    case "tree": openCreate({root,on},{ref:row.ref,hash:row.hash}); return navigate(p);
     case "reflog": openRecovery(root, on, row.ref); return navigate(p);
     case "create": case "track": case "rename": case "set": return form(v, item.op, cx);
     case "jump":

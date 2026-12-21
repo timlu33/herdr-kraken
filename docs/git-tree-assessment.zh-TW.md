@@ -1309,7 +1309,7 @@ git-tree/
 ## Phase 4 — 強化專業 Git 操作
 
 - [ ] Stash Manager。
-- [ ] Worktree Manager。
+- [x] Worktree Manager A～F。
 - [ ] Multi-select Commits。
 - [x] Branch Cleanup。
 - [ ] Interactive Rebase Fixup / Edit。
