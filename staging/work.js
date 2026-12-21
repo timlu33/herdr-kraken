@@ -2,11 +2,11 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Scrollbar, TextareaState, Textarea, InputState, Input } from "gpui-base";
 import { props, openOverlay, closeOverlay, theme, checking, window, shared, setShared } from "herdr";
-import { openFileMenu, openResolve } from "./file-menu.js";
+import { openFileMenu, openResolve } from "../views/file-menu.js";
 import { readChanges, applyChange, commitStaged, stagedSnapshot, amendPreview, draftSource } from "./work-git.js";
-import { openDiff } from "./diff.js";
-import { repoAgent } from "./ai-commit.js";
-import { startDraft, pollDraft, cancelDraft, interruptDraft } from "./ai-draft.js";
+import { openDiff } from "../diff/diff.js";
+import { repoAgent } from "../ai/ai-commit.js";
+import { startDraft, pollDraft, cancelDraft, interruptDraft } from "../ai/ai-draft.js";
 
 export function openWorkFiles(root, on) {
   const agent = repoAgent(root, on);

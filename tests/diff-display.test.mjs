@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alignRows } from "../diff-lines.js";
-import { layoutPairs, cellAt, pairAt, findLines } from "../diff-display.js";
+import { alignRows } from "../diff/diff-lines.js";
+import { layoutPairs, cellAt, pairAt, findLines } from "../diff/diff-display.js";
 
 test("wrapped sides preserve source identity and never select an adjacent line in padding", () => {
   const rows = [{ kind: "@", text: "@@ -1 +1 @@" }, { kind: "-", text: "123中🚀456" },

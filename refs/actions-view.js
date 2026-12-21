@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Input, Scrollbar, v_virtual_list } from "gpui-base";
 import { closeOverlay, theme } from "herdr";
-import { DEL } from "../diff.js";
+import { DEL } from "../diff/diff.js";
 
 const text = (value, color) => div().min_w(0).truncate().text_color(color).child(value);
 const ROW = 30;

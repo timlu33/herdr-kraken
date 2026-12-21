@@ -3,8 +3,8 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { props, closeOverlay, openOverlay, exec, notify, theme } from "herdr";
-import { DEL } from "./diff.js";
-import { invalidateRequests } from "./providers/cache.js";
+import { DEL } from "../diff/diff.js";
+import { invalidateRequests } from "../providers/cache.js";
 import { previewForcePush, applyForcePush } from "./force-git.js";
 
 const destination = ({ remote, target }) => `${remote}/${target.slice("refs/heads/".length)}`;

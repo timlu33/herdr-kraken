@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseRequestDraft } from "../ai-request.js";
+import { parseRequestDraft } from "../ai/ai-request.js";
 
 test("request drafts keep Markdown indentation and line breaks while trimming the title", () => {
   const description = "    git status\n\n確認結果  \n- [ ] 測試\n";

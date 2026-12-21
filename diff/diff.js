@@ -8,8 +8,8 @@ import { displayFlags, pairAt, cellAt } from "./diff-display.js";
 import { initTools, layoutDiff, tools } from "./diff-tools.js";
 import { loadImages, removePreviews, renderImages } from "./diff-images.js";
 import { fileTree } from "./diff-tree.js";
-import { parsePatch, applyPartial } from "./partial.js";
-import { readChanges } from "./work-git.js";
+import { parsePatch, applyPartial } from "../staging/partial.js";
+import { readChanges } from "../staging/work-git.js";
 
 const READ = ["--literal-pathspecs", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "color.ui=never"];
 // A diff longer than this is cut: a window is for reading, not for a generated lockfile.

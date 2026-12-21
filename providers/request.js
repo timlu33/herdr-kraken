@@ -1,10 +1,10 @@
 import { InputState, TextareaState, EditorState } from "gpui-base";
 import { checking, closeOverlay, exec, props, shared, setShared } from "herdr";
-import { repoAgent } from "./ai-commit.js";
-import { startRequestDraft, waitForDraft, cancelDraft, stopDraft } from "./ai-draft.js";
-import { metadataOptions, projectOptions } from "./providers/create.js";
-import { inspectSource, previewDiff, remoteHead, templates } from "./providers/prepare.js";
-import { submitRequest } from "./providers/submit.js";
+import { repoAgent } from "../ai/ai-commit.js";
+import { startRequestDraft, waitForDraft, cancelDraft, stopDraft } from "../ai/ai-draft.js";
+import { metadataOptions, projectOptions } from "./create.js";
+import { inspectSource, previewDiff, remoteHead, templates } from "./prepare.js";
+import { submitRequest } from "./submit.js";
 import { initialOptions, parseRules, preferredBase, requestFields } from "./request-form.js";
 export { renderRequest } from "./request-view.js";
 

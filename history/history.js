@@ -1,6 +1,6 @@
 import { EditorState, VirtualListScrollHandle } from "gpui-base";
 import { checking, closeOverlay, openOverlay, props, setShared, shared } from "herdr";
-import { clearDiffBody, closeDiff, initDiffBody, previewImage, showPatch } from "./diff.js";
+import { clearDiffBody, closeDiff, initDiffBody, previewImage, showPatch } from "../diff/diff.js";
 import { history, fileDiff, fullFile } from "./history-git.js";
 import { openRestore } from "./restore.js";
 import { startBlame } from "./blame.js";

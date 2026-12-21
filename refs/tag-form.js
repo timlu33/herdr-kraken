@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Input, InputState, Textarea, TextareaState, Scrollbar, VirtualListScrollHandle, v_virtual_list } from "gpui-base";
 import { checking, closeOverlay, exec, notify, openOverlay, props, setShared, theme } from "herdr";
-import { listRevisions } from "../compare-git.js";
+import { listRevisions } from "../compare/compare-git.js";
 import { changeTag, createTag } from "./tag-git.js";
 
 export function openTagForm({ root, on }, hash = null) {

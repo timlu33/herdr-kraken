@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Editor, v_virtual_list, Scrollbar } from "gpui-base";
 import { theme } from "herdr";
-import { renderDiffBody, ADD, DEL } from "./diff.js";
+import { renderDiffBody, ADD, DEL } from "../diff/diff.js";
 import { renderBlame } from "./blame.js";
 
 const bar = () => h_flex().flex_none().h(40).px(10).gap(7).items_center();

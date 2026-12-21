@@ -1,9 +1,9 @@
 import { InputState, TextareaState, VirtualListScrollHandle } from "gpui-base";
 import { checking, closeOverlay, notify, openOverlay, props } from "herdr";
-import { repoAgent } from "../ai-commit.js";
-import { startReleaseDraft, waitForDraft, cancelDraft, stopDraft } from "../ai-draft.js";
-import { releaseFormats } from "../ai-release.js";
-import { openComparison } from "../compare.js";
+import { repoAgent } from "../ai/ai-commit.js";
+import { startReleaseDraft, waitForDraft, cancelDraft, stopDraft } from "../ai/ai-draft.js";
+import { releaseFormats } from "../ai/ai-release.js";
+import { openComparison } from "../compare/compare.js";
 import { readTags, releaseRange } from "./tag-git.js";
 import { previousTag, sortTags } from "./tag-versions.js";
 export { renderReleaseNotes } from "./release-view.js";

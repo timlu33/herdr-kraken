@@ -1,5 +1,5 @@
 import { closeOverlay, exec, notify, setShared } from "herdr";
-import { compareSelected, openComparison, selectBase } from "../compare.js";
+import { compareSelected, openComparison, selectBase } from "../compare/compare.js";
 import { webLink } from "../providers/remote.js";
 import { openTagDetails } from "./tag-details.js";
 import { previousTag } from "./tag-versions.js";

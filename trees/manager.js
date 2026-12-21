@@ -6,8 +6,8 @@ import { locations, openSpace } from './spaces.js';
 import { removeTree, prunePreview, pruneTrees, lockTree, unlockTree } from './maintenance.js';
 import { managerView } from './view.js';
 import { forms } from './forms.js';
-import { openWorkFiles } from '../work.js';
-import { openComparison } from '../compare.js';
+import { openWorkFiles } from '../staging/work.js';
+import { openComparison } from '../compare/compare.js';
 
 const changed = 'git-tree.treesChanged';
 const work = 'git-tree.workChanged';

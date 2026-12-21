@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { exec, notify } from "herdr";
-import { ADD, DEL } from "../diff.js";
+import { ADD, DEL } from "../diff/diff.js";
 import { refresh } from "../core/refresh.js";
 
 // A merge, rebase, cherry-pick or revert stopped on conflicts: what's left, and buttons to go on or back out.

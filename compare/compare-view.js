@@ -1,9 +1,9 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Input, Scrollbar, v_virtual_list } from "gpui-base";
 import { props, theme } from "herdr";
-import { ADD, DEL, renderDiffBody } from "./diff.js";
-import { openFileMenu } from "./file-menu.js";
-import { ROW, pathLabel, treeList } from "./diff-tree.js";
+import { ADD, DEL, renderDiffBody } from "../diff/diff.js";
+import { openFileMenu } from "../views/file-menu.js";
+import { ROW, pathLabel, treeList } from "../diff/diff-tree.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
 const line = () => h_flex().items_center().flex_none().gap(8);

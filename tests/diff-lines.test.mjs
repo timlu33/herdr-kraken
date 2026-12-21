@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { alignRows } from '../diff-lines.js';
+import { alignRows } from '../diff/diff-lines.js';
 
 const row = (kind, text) => ({ kind, text });
 const note = () => row('', '\\ No newline at end of file');

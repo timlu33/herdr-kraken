@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Input, Textarea, Editor, Scrollbar, v_virtual_list } from "gpui-base";
 import { theme } from "herdr";
-import { providers } from "./providers/index.js";
+import { providers } from "./index.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
 const line = () => h_flex().flex_none().items_center().gap(9);

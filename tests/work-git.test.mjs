@@ -14,8 +14,8 @@ export async function exec(cmd,args,{cwd,on}) {
 const hook = registerHooks({ resolve(id, ctx, next) {
   return id === 'herdr' ? {shortCircuit:true,url:'data:text/javascript,' + encodeURIComponent(host)} : next(id,ctx);
 }});
-const { readChanges, applyChange, commitStaged, stagedSnapshot, draftSource, amendPreview } = await import('../work-git.js');
-const { changeStash } = await import('../stash.js');
+const { readChanges, applyChange, commitStaged, stagedSnapshot, draftSource, amendPreview } = await import('../staging/work-git.js');
+const { changeStash } = await import('../git/stash.js');
 hook.deregister();
 
 function fixture(t) {

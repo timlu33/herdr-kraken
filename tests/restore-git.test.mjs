@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { applyRestore, previewRestore } from "../restore-git.js";
+import { applyRestore, previewRestore } from "../history/restore-git.js";
 
 function fixture(t, path = "file.txt", contents = "initial\n") {
   const root = mkdtempSync(join(tmpdir(), "git-tree-restore-"));

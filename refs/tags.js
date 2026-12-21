@@ -1,6 +1,6 @@
 import { InputState } from "gpui-base";
 import { checking, closeOverlay, exec, shared } from "herdr";
-import { selectedBase } from "../compare.js";
+import { selectedBase } from "../compare/compare.js";
 import { openTagMenu } from "../menu.js";
 import { PROVIDER_CONFIG, readProviders } from "../providers/remote.js";
 import { tagMetadata } from "./tag-details.js";

@@ -1,5 +1,5 @@
 import { exec } from "herdr";
-import { displayFlags } from "./diff-display.js";
+import { displayFlags } from "../diff/diff-display.js";
 
 const READ = ["--literal-pathspecs", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "color.ui=never"];
 const PLAIN = ["--no-ext-diff", "--no-textconv", "--no-color"];

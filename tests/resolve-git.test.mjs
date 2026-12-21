@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { applyResolve, previewResolve } from "../resolve-git.js";
+import { applyResolve, previewResolve } from "../staging/resolve-git.js";
 
 function conflict(t, { path = "file.txt", deletion = false, link = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), "git-tree-resolve-"));

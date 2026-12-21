@@ -1,10 +1,10 @@
 import { InputState, VirtualListScrollHandle } from "gpui-base";
 import { checking, closeOverlay, exec, notify, openOverlay, props, setShared, shared } from "herdr";
-import { repoAgent, sendAgentPrompt } from "./ai-commit.js";
-import { initDiffBody, clearDiffBody, loadComparisonFile, closeDiff } from "./diff.js";
+import { repoAgent, sendAgentPrompt } from "../ai/ai-commit.js";
+import { initDiffBody, clearDiffBody, loadComparisonFile, closeDiff } from "../diff/diff.js";
 import { compareRevisions, diffArgs, listRevisions } from "./compare-git.js";
-import { revealFile } from "./diff-tree.js";
-import { FileTree } from "./diff-tree-model.js";
+import { revealFile } from "../diff/diff-tree.js";
+import { FileTree } from "../diff/diff-tree-model.js";
 export { renderCompare } from "./compare-view.js";
 
 const HEAD = { ref: "HEAD", label: "HEAD" };

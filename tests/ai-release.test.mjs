@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseReleaseDraft } from "../ai-release.js";
+import { parseReleaseDraft } from "../ai/ai-release.js";
 
 const host = `import { spawnSync } from "node:child_process";
 export async function exec(cmd, args, { cwd }) {
@@ -17,7 +17,7 @@ const hook = registerHooks({
     return name === "herdr" ? { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(host)}` } : next(name, context);
   },
 });
-const { pollDraft, waitForDraft } = await import("../ai-draft.js");
+const { pollDraft, waitForDraft } = await import("../ai/ai-draft.js");
 hook.deregister();
 
 function job(t, kind = "release") {

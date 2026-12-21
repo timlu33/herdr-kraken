@@ -1,8 +1,8 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Input, Textarea, Scrollbar, v_virtual_list } from "gpui-base";
 import { theme } from "herdr";
-import { repoAgent } from "../ai-commit.js";
-import { releaseFormats } from "../ai-release.js";
+import { repoAgent } from "../ai/ai-commit.js";
+import { releaseFormats } from "../ai/ai-release.js";
 
 const stop = (_, cx) => cx.stop_propagation();
 const line = () => h_flex().flex_none().items_center().gap(8);

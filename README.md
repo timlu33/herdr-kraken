@@ -323,17 +323,20 @@ Git Tree then sits in the right-hand panel of Herdr's default layout, with a **G
 | `graph/` | Lane layout, label geometry, drawing, search, keyboard and dragging |
 | `views/` | Toolbar, commit details and conflict banner |
 | `menu.js` | Context menu and drop menu; opened as a popup of the same mod (`props.menu`) |
-| `provider-menu.js`, `providers/` | Remote and branch resolution, CLI lookups, branch checks, push and MR / PR creation |
-| `request.js`, `request-view.js`, `request-form.js` | MR / PR form, target rules, preview and draft lifecycle |
+| `providers/provider-menu.js`, `providers/` | Remote and branch resolution, CLI lookups, branch checks, push and MR / PR creation |
+| `providers/request.js`, `providers/request-view.js`, `providers/request-form.js` | MR / PR form, target rules, preview and draft lifecycle |
 | `refs/` | Branch and Tag Managers, preferences, version sorting and local/remote actions |
 | `recovery/` | Reflog browsing, comparisons and branch recovery |
-| `compare.js`, `compare-view.js`, `compare-git.js` | Comparison window, revision selection and read-only Git comparisons |
-| `diff.js`, `diff-*.js` | Shared diff controls, split layout, highlighting, image comparison and file tree |
-| `work.js` / `work-git.js` | Worktree staging popup and per-file Git operations |
-| `partial.js` | Single-line/hunk patches and guarded Git apply |
-| `ai-commit.js` | Shared Ask AI to commit prompt, target selection and dispatch |
-| `ai-draft.js`, `ai-request.js`, `ai-release.js` | Draft-only commit, MR / PR and release notes prompts, structured results and cancellation |
-| `rebase.js` | Interactive rebase window; opened as a window of the same mod (`props.rebase`) |
+| `history/` | File history, blame and restore |
+| `remote/` | Force push preview and execution |
+| `trees/` | Worktree manager and maintenance |
+| `compare/compare.js`, `compare/compare-view.js`, `compare/compare-git.js` | Comparison window, revision selection and read-only Git comparisons |
+| `diff/diff.js`, `diff/diff-*.js` | Shared diff controls, split layout, highlighting, image comparison and file tree |
+| `staging/work.js` / `staging/work-git.js` | Worktree staging popup and per-file Git operations |
+| `staging/partial.js` | Single-line/hunk patches and guarded Git apply |
+| `ai/ai-commit.js` | Shared Ask AI to commit prompt, target selection and dispatch |
+| `ai/ai-draft.js`, `ai/ai-request.js`, `ai/ai-release.js` | Draft-only commit, MR / PR and release notes prompts, structured results and cancellation |
+| `rebase/rebase.js` | Interactive rebase window; opened as a window of the same mod (`props.rebase`) |
 | `mod.json` | Placement settings and the command palette entry |
 | `git-tree.svg` | Icon |
 | `screenshot/` | Screenshots and demos for the README |

@@ -8,7 +8,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, Popup, TextareaState, Textarea, ScrollHandle } from "gpui-base";
 import { props, closeOverlay, openOverlay, exec, notify, theme, settings } from "herdr";
-import { DEL } from "./diff.js";
+import { DEL } from "../diff/diff.js";
 
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "color.ui=never"];
 const SEP = "\x1f";

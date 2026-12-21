@@ -323,17 +323,20 @@ Git Tree 會放在 Herdr 預設 layout 右側的面板裡，tab bar 右上角、
 | `graph/` | 分支線排列、標籤尺寸、繪圖、搜尋、鍵盤與拖曳 |
 | `views/` | 工具列、提交詳情與衝突提示 |
 | `menu.js` | 右鍵選單與拖曳後的選單；以同一個 mod 的 popup 開啟（`props.menu`） |
-| `provider-menu.js`、`providers/` | 遠端與分支判斷、CLI 查詢、分支檢查、推送與建立 MR / PR |
-| `request.js`、`request-view.js`、`request-form.js` | MR / PR 表單、目標分支規則、預覽與草稿管理 |
+| `providers/provider-menu.js`、`providers/` | 遠端與分支判斷、CLI 查詢、分支檢查、推送與建立 MR / PR |
+| `providers/request.js`、`providers/request-view.js`、`providers/request-form.js` | MR / PR 表單、目標分支規則、預覽與草稿管理 |
 | `refs/` | 分支與標籤管理、偏好、版本排序及本地／遠端操作 |
 | `recovery/` | Reflog 瀏覽、比較與分支復原 |
-| `compare.js`、`compare-view.js`、`compare-git.js` | 比較視窗、版本選擇及唯讀 Git 比較 |
-| `diff.js`、`diff-*.js` | 共用差異工具列、雙欄排版、行內標記、圖片比較與檔案樹 |
-| `work.js`／`work-git.js` | Worktree staging popup 與單檔 Git 操作 |
-| `partial.js` | 單行／hunk patch 與安全套用 Git 操作 |
-| `ai-commit.js` | 共用的 Ask AI to commit prompt、目標選擇與送出 |
-| `ai-draft.js`、`ai-request.js`、`ai-release.js` | 產生 Commit、MR / PR 和版本說明草稿的提示、結構化結果回傳與取消等待 |
-| `rebase.js` | Interactive rebase 視窗；以同一個 mod 的 window 開啟（`props.rebase`） |
+| `history/` | 檔案歷史、Blame 與還原 |
+| `remote/` | 強制推送預覽與執行 |
+| `trees/` | 工作樹管理與維護 |
+| `compare/compare.js`、`compare/compare-view.js`、`compare/compare-git.js` | 比較視窗、版本選擇及唯讀 Git 比較 |
+| `diff/diff.js`、`diff/diff-*.js` | 共用差異工具列、雙欄排版、行內標記、圖片比較與檔案樹 |
+| `staging/work.js`／`staging/work-git.js` | Worktree staging popup 與單檔 Git 操作 |
+| `staging/partial.js` | 單行／hunk patch 與安全套用 Git 操作 |
+| `ai/ai-commit.js` | 共用的 Ask AI to commit prompt、目標選擇與送出 |
+| `ai/ai-draft.js`、`ai/ai-request.js`、`ai/ai-release.js` | 產生 Commit、MR / PR 和版本說明草稿的提示、結構化結果回傳與取消等待 |
+| `rebase/rebase.js` | Interactive rebase 視窗；以同一個 mod 的 window 開啟（`props.rebase`） |
 | `mod.json` | 放置設定與指令面板項目 |
 | `git-tree.svg` | 圖示 |
 | `screenshot/` | README 用的截圖與動態示範 |

@@ -14,7 +14,7 @@ export async function exec(cmd,args,{cwd,on}) {
 const hook = registerHooks({resolve(id, ctx, next) {
   return id === 'herdr' ? {shortCircuit:true,url:'data:text/javascript,' + encodeURIComponent(host)} : next(id,ctx);
 }});
-const { applyPartial, parsePatch } = await import('../partial.js');
+const { applyPartial, parsePatch } = await import('../staging/partial.js');
 hook.deregister();
 
 function fixture(t, initial) {

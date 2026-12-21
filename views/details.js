@@ -1,8 +1,8 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, TextView, Textarea } from "gpui-base";
 import { settings } from "herdr";
-import { ADD, DEL } from "../diff.js";
-import { openFileMenu } from "../file-menu.js";
+import { ADD, DEL } from "../diff/diff.js";
+import { openFileMenu } from "./file-menu.js";
 import { onFileKey } from "../graph/keyboard.js";
 
 // Text as one Markdown code block, shown verbatim: the fence is longer than any backtick run inside.

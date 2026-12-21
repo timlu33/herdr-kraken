@@ -3,7 +3,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex, v_virtual_list, Scrollbar, VirtualListScrollHandle } from "gpui-base";
 import { notify, settings } from "herdr";
 import { blame, previousLine } from "./history-git.js";
-import { repoAgent, sendAgentPrompt } from "./ai-commit.js";
+import { repoAgent, sendAgentPrompt } from "../ai/ai-commit.js";
 
 const HEIGHT = 24;
 const text = (value, color) => div().min_w(0).truncate().text_color(color).child(value);

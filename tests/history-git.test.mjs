@@ -18,7 +18,7 @@ const hook = registerHooks({
     return name === "herdr" ? { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(host)}` } : next(name, context);
   },
 });
-const { history, fullFile, fileDiff, blame, previousLine } = await import("../history-git.js");
+const { history, fullFile, fileDiff, blame, previousLine } = await import("../history/history-git.js");
 hook.deregister();
 
 function fixture(t, path = "file") {

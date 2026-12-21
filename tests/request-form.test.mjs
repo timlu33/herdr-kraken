@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseRules, preferredBase } from "../request-form.js";
+import { parseRules, preferredBase } from "../providers/request-form.js";
 
 const repo = { project: "team/app", branches: ["feature/login", "develop", "main", "release"], defaultBranch: "main" };
 const source = { project: repo.project, branch: "feature/login" };

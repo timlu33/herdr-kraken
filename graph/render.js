@@ -1,7 +1,7 @@
 import { div, PathBuilder } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { home } from "herdr";
-import { ADD, DEL } from "../diff.js";
+import { ADD, DEL } from "../diff/diff.js";
 import { LANE_W, GAP, LABEL_TEXT, labelText } from "./geometry.js";
 import { matches } from "./matches.js";
 

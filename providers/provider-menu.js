@@ -1,7 +1,7 @@
 import { agents, exec, closeOverlay, openOverlay, notify } from "herdr";
-import { providers, findRequests } from "./providers/index.js";
-import { webLink } from "./providers/remote.js";
-import { invalidateRequests } from "./providers/cache.js";
+import { providers, findRequests } from "./index.js";
+import { webLink } from "./remote.js";
+import { invalidateRequests } from "./cache.js";
 
 // Sending a prompt isn't proof of creation. Discard any snapshot taken while
 // the agent was working once it settles, without polling the provider.

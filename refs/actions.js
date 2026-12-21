@@ -1,8 +1,8 @@
 import { InputState, ScrollHandle, VirtualListScrollHandle } from "gpui-base";
 import { checking, closeOverlay, exec, notify, openOverlay, props, setShared } from "herdr";
-import { chooseCompare } from "../compare.js";
+import { chooseCompare } from "../compare/compare.js";
 import { focusWorktree } from "../menu.js";
-import { chooseProvider, providerItems } from "../provider-menu.js";
+import { chooseProvider, providerItems } from "../providers/provider-menu.js";
 import { invalidateRequests } from "../providers/cache.js";
 import { menuTargets, PROVIDER_CONFIG, readProviders } from "../providers/remote.js";
 import { changeBranch, upstreamOptions } from "./action-git.js";

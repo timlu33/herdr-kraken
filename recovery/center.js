@@ -1,6 +1,6 @@
 import { InputState, VirtualListScrollHandle } from "gpui-base";
 import { checking, closeOverlay, notify, openOverlay, props, setShared } from "herdr";
-import { openComparison } from "../compare.js";
+import { openComparison } from "../compare/compare.js";
 import { indexLog, logName, matchingEntries, suggestedBranch } from "./entries.js";
 import { listLogs, readLog } from "./log.js";
 import { checkoutRecovery, operationDetails, recoverBranch } from "./operation.js";

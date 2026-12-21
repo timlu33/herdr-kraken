@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { checking, closeOverlay, exec, notify, openOverlay, props, setShared, shared, theme } from "herdr";
-import { clearDiffBody, closeDiff, initDiffBody, renderDiffBody, showPatch } from "./diff.js";
+import { clearDiffBody, closeDiff, initDiffBody, renderDiffBody, showPatch } from "../diff/diff.js";
 import { applyRestore, previewRestore } from "./restore-git.js";
 
 export function openRestore({ root, on, path }, version) {

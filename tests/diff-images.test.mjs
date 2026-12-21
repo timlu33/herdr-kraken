@@ -21,7 +21,7 @@ const modules = {
 const hook = registerHooks({ resolve(name, ctx, next) {
   return modules[name] ? { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(modules[name])}` } : next(name, ctx);
 } });
-const { loadImages, removePreviews } = await import("../diff-images.js");
+const { loadImages, removePreviews } = await import("../diff/diff-images.js");
 const { setup } = await import("herdr");
 hook.deregister();
 

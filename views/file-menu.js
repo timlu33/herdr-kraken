@@ -1,9 +1,9 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { checking, closeOverlay, exec, notify, openOverlay, props, setShared, shared, theme } from "herdr";
-import { openHistory } from "./history.js";
-import { openRestore } from "./restore.js";
-import { applyResolve, previewResolve } from "./resolve-git.js";
+import { openHistory } from "../history/history.js";
+import { openRestore } from "../history/restore.js";
+import { applyResolve, previewResolve } from "../staging/resolve-git.js";
 
 const OPEN = "git-tree.fileMenuOpen";
 const RESOLVE_OPEN = "git-tree.resolveOpen";
