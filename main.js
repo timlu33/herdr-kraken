@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, InputState, TextareaState } from "gpui-base";
-import { exec, notify, props, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared } from "herdr";
+import { exec, notify, props, theme, settings, checking, nextCommand, shared } from "herdr";
 import { openCommitMenu, openStashMenu, openWorkMenu, initMenu, renderMenu, showWorktreeTab } from "./menu.js";
 import { openDiff, initDiff, renderDiff, closeDiff } from "./diff.js";
 import { initRebase, renderRebase, closeRebase } from "./rebase.js";
@@ -21,24 +21,19 @@ import { initTrees, renderTrees, closeTrees } from "./trees/manager.js";
 import { initCreate, renderCreate, closeCreate } from "./trees/create.js";
 import { initBranchActions, renderBranchActions, closeBranchActions } from "./refs/actions.js";
 import { repoAgent } from "./ai-commit.js";
-import { PROVIDER_CONFIG, readProviders, menuTargets } from "./providers/remote.js";
-import { invalidateRequests, invalidateChangedRefs } from "./providers/cache.js";
+import { menuTargets } from "./providers/remote.js";
+import { invalidateRequests } from "./providers/cache.js";
 import { LABEL_TEXT } from "./graph/geometry.js";
-import { LIMIT, SEP, parse, parseStashes, parseNumstat } from "./git/log.js";
-import { withStashes, layoutGraph, withWork, markWork } from "./graph/layout.js";
-import { location, key } from "./core/repository.js";
-import { READ, workState } from "./git/worktree.js";
+import { LIMIT, parseNumstat } from "./git/log.js";
+import { READ } from "./git/worktree.js";
 import { drawRow } from "./graph/render.js";
 import { toolbar } from "./views/toolbar.js";
 import { details, splitMove } from "./views/details.js";
 import { opBanner } from "./views/conflict.js";
-import { setQuery, nextHit, findHits, searchBar } from "./graph/search.js";
+import { setQuery, nextHit, searchBar } from "./graph/search.js";
 import { onKey } from "./graph/keyboard.js";
 import { press, dragMove, dragEnd, dropTarget, labelAt } from "./graph/drag.js";
-
-// How often `git status` reruns with no change seen: a watched local repo rarely needs it,
-// a remote one (no watch) still wants to notice edits made there.
-const STATUS_FALLBACK = 30000, STATUS_REMOTE = 6000;
+import { poll, refresh, loadMore, syncChanges } from "./core/refresh.js";
 
 // The branch a double-click switches to: a local one first, else a remote to track.
 function switchTarget(row) {
@@ -85,57 +80,10 @@ export default class GitTree extends View {
     this.editing = null; this.amendText = TextareaState.new({ rows: 6 }); this.amendText.set_auto_grow(3, 12);
     // A check only loads and draws the view: no git calls, no timer left behind.
     if (checking()) return;
-    this.refresh(cx);
-    cx.timer.every(2000, cx => this.poll(cx));
+    refresh(this, cx);
+    cx.timer.every(2000, cx => poll(this, cx));
     // pane.go hands this pane the keyboard (mod.json "focusable"); so does a popup closing over it.
     cx.spawn(async cx => { for (;;) { if (await nextCommand() === "focus") { this.focus.focus(); cx.notify(); } } });
-  }
-
-  // A branch filter, set from the commit menu (another view) through shared state, per repo.
-  only(root = this.root, on = this.on) {
-    const o = shared("git-tree.only");
-    return o?.root === root && (o?.on ?? null) === (on ?? null) ? o?.ref ?? null : null;
-  }
-
-  // Every 2s: refs and HEAD, which are cheap. `git status` walks the whole working tree,
-  // so it runs only after the folder watch saw a change, or as a slow fallback.
-  poll(cx) {
-    if (window()?.active === false || this.loading || this.polling) return;
-    if (key() !== this.key) return this.refresh(cx);
-    if (!this.root) return;
-    const { root, on } = this, now = Date.now(), status = this.dirty || now >= this.statusAt;
-    this.polling = true;
-    cx.spawn(async cx => {
-      try {
-        const [r, head, work] = await Promise.all([
-          exec("git", [...READ, "for-each-ref", "--format=%(refname) %(objectname)"], { cwd: root, on }).catch(() => null),
-          exec("git", [...READ, "rev-parse", "HEAD"], { cwd: root, on }).catch(() => null),
-          status ? workState(root, on) : this.work,
-        ]);
-        if (this.root !== root) return;
-        if (status) { this.dirty = false; this.statusAt = now + (on ? STATUS_REMOTE : STATUS_FALLBACK); }
-        const stamp = `${r?.stdout}\n${head?.stdout}`;
-        if (stamp !== this.stamp || JSON.stringify(work) !== JSON.stringify(this.work)) this.refresh(cx);
-      } finally { this.polling = false; }
-    });
-  }
-
-  // A local repo is watched: any change under it marks the working tree for a recount.
-  // Remote folders can't be watched; they fall back to polling.
-  watch(root, on, cx) {
-    if (on || this.watching?.root === root) return;
-    this.watching?.pending?.cancel();
-    const w = { root };
-    this.watching = w;
-    cx.spawn(async cx => {
-      try {
-        while (this.watching === w) {
-          w.pending = watchFolder(root);
-          const paths = await w.pending;
-          if (paths.length && this.watching === w) this.dirty = true;
-        }
-      } catch { if (this.watching === w) this.watching = null; }
-    });
   }
 
   async close() {
@@ -155,99 +103,6 @@ export default class GitTree extends View {
     if (this.isHistory) return closeHistory(this);
     if (this.isRestore) return closeRestore(this);
     this.watching?.pending?.cancel(); this.watching = null;
-  }
-
-  loadMore(cx) {
-    if (this.loading || !this.limited) return;
-    this.limit = (this.limit ?? LIMIT) + LIMIT; this.stamp = null;
-    this.refresh(cx);
-  }
-
-  refresh(cx) {
-    const { cwd, on } = location(), next = key();
-    if (next !== this.key) {
-      this.key = next; this.root = null; this.branch = null; this.rows = []; this.selected = null; this.selectedFile = -1; this.detail = null; this.stamp = null; this.limit = LIMIT;
-      this.watching?.pending?.cancel(); this.watching = null;
-    }
-    if (checking()) return;
-    if (!cwd || this.loading) { cx.notify(); return; }
-    this.loading = true;
-    cx.spawn(async cx => {
-      try {
-        const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
-        if (key() !== next) return;
-        if (top.code !== 0) { this.root = null; this.rows = []; this.error = "Not a git repository"; return; }
-        const root = top.stdout.trim(), git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
-        const only = this.only(root, on);
-        const [refs, head, branch, log, upstream, counts, work, stash, hosting] = await Promise.all([
-          git(["for-each-ref", "--format=%(refname) %(objectname)"]),
-          git(["rev-parse", "HEAD"]),
-          git(["branch", "--show-current"]),
-          // Stashes are drawn on their own: as commits they'd bring their index commits along.
-          // `--` ends the revisions last: options after it would be read as paths.
-          git(["log", ...(only ? [only] : ["--exclude=refs/stash", "--all"]), "--date-order", "--decorate=full", `-n${this.limit ?? LIMIT}`,
-            `--format=%H${SEP}%P${SEP}%D${SEP}%s${SEP}%an${SEP}%ar`, "--"]),
-          git(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]),
-          git(["rev-list", "--left-right", "--count", "@{upstream}...HEAD"]),
-          workState(root, on),
-          git(["stash", "list", `--format=%gd${SEP}%H${SEP}%P${SEP}%gs${SEP}%ar`]),
-          git(PROVIDER_CONFIG).then(r => readProviders(r.stdout, exec, root, on)),
-        ]);
-        if (key() !== next) return;
-        this.shownOnly = only;
-        if (log.code !== 0) {
-          // A repo with no commits yet has nothing to draw.
-          this.branch = branch.stdout.trim();
-          this.root = root; this.on = on; this.rows = []; this.error = head.code !== 0 ? "No commits yet" : log.stderr.trim();
-          return;
-        }
-        const previous = this.root === root && this.on === on ? this.remoteRefs : null;
-        this.root = root; this.on = on; this.error = null;
-        this.stamp = `${refs.stdout}\n${head.stdout}`;
-        // Branches by short name: remote ones ("origin/feature/x") for offering to delete them too,
-        // local ones for telling whether a remote branch already has a local copy.
-        const remoteRefs = new Map(), localRefs = new Set();
-        this.tagObjects = new Map();
-        for (const line of refs.stdout.split("\n")) {
-          const [ref, hash] = line.split(" ");
-          if (ref.startsWith("refs/remotes/")) remoteRefs.set(ref.slice(13), hash);
-          else if (ref.startsWith("refs/heads/")) localRefs.add(ref.slice(11));
-          else if (ref.startsWith("refs/tags/")) this.tagObjects.set(ref.slice(10), hash);
-        }
-        invalidateChangedRefs(root, on, previous, remoteRefs);
-        this.remoteRefs = remoteRefs; this.localRefs = localRefs;
-        this.hosting = hosting;
-        this.branch = branch.stdout.trim() || `detached at ${head.stdout.trim().slice(0, 7)}`;
-        this.headHash = head.stdout.trim();
-        this.detached = !branch.stdout.trim();
-        // What Pull and Push would move: commits behind and ahead of the upstream.
-        this.upstream = upstream.code === 0 ? upstream.stdout.trim() : null;
-        const [behind, ahead] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
-        this.behind = behind; this.ahead = ahead;
-        this.work = work; this.op = work?.op ?? null; this.dirty = false; this.statusAt = Date.now() + (on ? STATUS_REMOTE : STATUS_FALLBACK);
-        this.watch(root, on, cx);
-        const commits = withWork(log.stdout.replace(/\n$/, "").split("\n").filter(Boolean).map(parse), head.stdout.trim(), work, root);
-        const lanes = layoutGraph(commits);
-        markWork(commits);
-        const entries = stash.code === 0 ? parseStashes(stash.stdout) : [];
-        this.stashSnapshot = entries.map(s => `${s.hash} ${s.logMessage}`).join("\n");
-        ({ rows: this.rows, width: this.lanes } = withStashes(commits, entries, lanes));
-        this.stashLane = this.lanes > lanes ? lanes : -1;
-        this.limited = commits.filter(c => !c.work).length >= (this.limit ?? LIMIT);
-        findHits(this);
-        const sel = this.rows.find(r => r.hash === this.selected);
-        if (this.selected && !sel) { this.selected = null; this.selectedFile = -1; this.detail = null; this.editing = null; }
-        else if (this.editing && !sel?.stash && this.editing !== this.headHash) this.editing = null;
-        // A selected WIP row's files follow the worktree.
-        if (sel?.work) this.loadWork(sel, cx);
-      } catch (e) { if (key() === next) this.error = String(e?.message ?? e); }
-      finally {
-        this.loading = false; cx.notify();
-        // The location moved while this load ran (switching space, tab and pane in a row):
-        // the refresh for the new one was skipped as busy, so load it now.
-        if (this.key !== next) this.refresh(cx);
-      }
-    });
   }
 
   // Fetch, Pull and Push. Never prompts: a credential prompt would hang with no terminal to answer it.
@@ -287,7 +142,7 @@ export default class GitTree extends View {
         }
       } catch (e) {
         notify({ title: `${op[0].toUpperCase()}${op.slice(1)} failed`, body: String(e?.message ?? e), level: "error", timeout: 10000 });
-      } finally { this.remoteOp = null; this.stamp = null; this.refresh(cx); }
+      } finally { this.remoteOp = null; this.stamp = null; refresh(this, cx); }
     });
   }
 
@@ -332,7 +187,7 @@ export default class GitTree extends View {
         if (this.selected === hash) { this.selected = null; this.pick(now, cx); }
       } catch (e) {
         notify({ title: "Amend failed", body: String(e?.message ?? e), level: "error", timeout: 10000 });
-      } finally { this.amending = false; this.stamp = null; this.refresh(cx); }
+      } finally { this.amending = false; this.stamp = null; refresh(this, cx); }
     });
   }
 
@@ -347,7 +202,7 @@ export default class GitTree extends View {
         if (this.selected === hash) { this.selected = null; this.pick(newHash, cx); }
       } catch (e) {
         notify({ title: "Update stash failed", body: String(e?.message ?? e), level: "error", timeout: 10000 });
-      } finally { this.amending = false; this.stamp = null; this.refresh(cx); }
+      } finally { this.amending = false; this.stamp = null; refresh(this, cx); }
     });
   }
 
@@ -447,7 +302,7 @@ export default class GitTree extends View {
         else if (!showWorktreeTab(res.stderr || res.stdout, on, target.branch)) notify({ title: `Could not switch to ${target.branch}`, body: (res.stderr || res.stdout).trim().split("\n").slice(0, 8).join("\n"), level: "error", timeout: 15000 });
       } catch (e) {
         notify({ title: `Could not switch to ${target.branch}`, body: String(e?.message ?? e), level: "error" });
-      } finally { this.switching = null; this.stamp = null; this.refresh(cx); }
+      } finally { this.switching = null; this.stamp = null; refresh(this, cx); }
     });
   }
 
@@ -537,37 +392,7 @@ export default class GitTree extends View {
     if (this.isFileMenu) return renderFileMenu(this);
     if (this.isHistory) return renderHistory(this);
     if (this.isRestore) return renderRestore(this);
-    const tagChange = shared("git-tree.tagsChanged");
-    if (tagChange && tagChange.seq !== this.tagSeq && !this.loading && this.matchesJump(tagChange)) {
-      this.tagSeq = tagChange.seq; this.stamp = null; this.refresh(cx);
-    }
-    const changed = shared("git-tree.branchesChanged");
-    if (changed && changed.seq !== this.branchSeq && !this.loading && this.matchesJump(changed)) {
-      this.branchSeq = changed.seq;
-      const only = this.only();
-      const removed = changed.deleted?.some(ref => ref === only || ref.slice("refs/heads/".length) === only);
-      if (only && (removed || (changed.oldRef && (only === changed.oldRef || only === changed.oldRef.replace(/^refs\/(heads|remotes)\//, ""))))) {
-        setShared("git-tree.only", changed.newRef ? { root: this.root, on: this.on, ref: changed.newRef } : null);
-      }
-      this.stamp = null; this.refresh(cx);
-    }
-    const jump = shared("git-tree.jump");
-    if (jump && jump.seq !== this.jumpSeq && !this.loading && this.matchesJump(jump)) {
-      this.jumpSeq = jump.seq;
-      cx.timer.after(0, cx => this.jumpTo(jump, cx));
-    }
-    if (key() !== this.key) this.refresh(cx);
-    // The commit menu set or cleared the branch filter: reload with it.
-    else if (this.root && !this.loading && this.only() !== this.shownOnly) { this.stamp = null; this.refresh(cx); }
-    const df = shared("git-tree.diffFile");
-    if (df && df.seq && df.seq !== this.lastDiffSeq) {
-      this.lastDiffSeq = df.seq;
-      const r = this.selectedRow();
-      if (df.hash === this.selected && (df.root === this.root || df.root === r?.dir) && df.index >= 0 && df.index < (this.files?.length ?? 0)) {
-        this.selectedFile = df.index;
-        this.filesScroll.scroll_to_item(df.index);
-      }
-    }
+    syncChanges(this, cx);
     const t = theme(), size = settings().font_size ?? 13, rows = this.rows;
     const base = this.root && selectedBase(this.root, this.on);
     return v_flex().id("git-tree").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
@@ -607,34 +432,10 @@ export default class GitTree extends View {
       // History stops at the limit: a bar under the list loads the next batch.
       .when(Boolean(this.limited && this.root), e => e.child(h_flex().id("git-tree-more").h(26).flex_none().px(14).gap(6).items_center()
         .border_t(1).border_color(t.border).text_size(11).text_color(t.muted).cursor_pointer().hover(s => s.bg(t.hover))
-        .on_click((_e, cx) => this.loadMore(cx))
+        .on_click((_e, cx) => loadMore(this, cx))
         .child(div().flex_1().child(`Showing the latest ${this.limit ?? LIMIT} commits`))
         .child(div().text_color(this.loading ? t.dim : t.accent).child(this.loading ? "Loading…" : `Load ${LIMIT} more`))))
       .when(Boolean(this.selected), e => e.child(details(this, t)));
-  }
-
-  matchesJump(jump) {
-    return (jump.on ?? null) === (this.on ?? null) &&
-      (jump.root === this.root || this.work?.trees?.some(tree => tree.path === jump.root));
-  }
-
-  jumpTo(jump, cx) {
-    if (this.jumpSeq !== jump.seq || !this.matchesJump(jump)) return;
-    const i = this.rows.findIndex(r => r.hash === jump.hash);
-    if (i >= 0) {
-      this.pick(jump.hash, cx); this.listScroll.scroll_to_item(i, "center"); this.focus.focus(); return;
-    }
-    // A reflog-only commit may never appear in --all. Show its history directly
-    // instead of repeatedly doubling the graph limit looking for a lost tip.
-    if (jump.recovery) {
-      if (this.shownOnly === jump.hash) return notify({ title: "Commit unavailable", body: jump.hash, level: "warning" });
-      setShared("git-tree.only", { root: this.root, on: this.on, ref: jump.hash, recovery: true });
-      this.jumpSeq = null; this.refresh(cx); return;
-    }
-    if (this.shownOnly) setShared("git-tree.only", null);
-    else if (this.limited && !this.error) this.limit = (this.limit ?? LIMIT) * 2;
-    else return notify({title:"Commit not in graph", body:jump.hash, level:"warning"});
-    this.jumpSeq = null; this.refresh(cx);
   }
 
 }

@@ -2,6 +2,7 @@ import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { exec, notify } from "herdr";
 import { ADD, DEL } from "../diff.js";
+import { refresh } from "../core/refresh.js";
 
 // A merge, rebase, cherry-pick or revert stopped on conflicts: what's left, and buttons to go on or back out.
 export function opBanner(v, t) {
@@ -37,6 +38,6 @@ function runOp(v, action, cx) {
       else notify({ title: `${op} --${action} failed`, body: out, level: /conflict/i.test(out) ? "warning" : "error", timeout: 15000 });
     } catch (e) {
       notify({ title: `${op} --${action} failed`, body: String(e?.message ?? e), level: "error" });
-    } finally { v.opBusy = null; v.stamp = null; v.dirty = true; v.refresh(cx); }
+    } finally { v.opBusy = null; v.stamp = null; v.dirty = true; refresh(v, cx); }
   });
 }
