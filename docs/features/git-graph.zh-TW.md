@@ -1,0 +1,38 @@
+# Git Graph：分支圖與歷史拓撲
+
+**線連的是 commit 與實際的父提交，不是分支名稱。** 同一個 commit 可以有多個 ref 標籤；同色的線則可能只是重用了同一欄。HEAD 是空心圓，其他 commit 是實心圓，未提交變更是虛線圓，stash 是空心方塊。
+
+點一列看提交細節，再點檔名開啟 [Diff Viewer](diff-viewer.zh-TW.md)。列表有焦點時用 ↑/↓ 或 `k`/`j` 移動，`m` 開選單，Esc 取消選取。**Enter 和雙擊會嘗試切換分支**，不是展開細節。要比較兩筆提交，按住 Cmd/Ctrl 依序點選，見[版本比較](compare.zh-TW.md)。
+
+## 哪些提交會進入圖中？
+
+[graph/quick.js](../../graph/quick.js) 預設讀 `git log --date-order --exclude=refs/stash --all`，另外讀 stash 清單，避免把 stash 的 index 等內部提交當成一般歷史。[git/log.js](../../git/log.js) 保留完整 SHA、父提交順序與 ref 類別。起始上限 500 筆，Git 多讀一筆以判斷是否顯示 **Load 500 more**；按下後提高上限、重讀並重排整段歷史，不是接上一張獨立的圖。
+
+| 操作 | 對圖的影響 |
+|---|---|
+| `/` 或 Cmd+F | [快速搜尋](../../graph/matches.js) 只比對已載入列的標題、作者、SHA 前綴與可見 ref 名稱。不搜未提交列；不符合者變淡，連線不變。 |
+| **Show only**、**Current Branch Only** | 從指定分支或 HEAD 追溯可達歷史，兩者後選的取代前者。不是只列該分支獨有的提交。 |
+| **My Commits**、**Unpublished**、**Exclude Merge**、**First Parent** | 在 Git 端先篩選再取頁。My Commits 比對 `user.email`；Unpublished 需要本地分支及其 upstream。改動這些歷史條件會重設上限。 |
+| **Hide Remote Labels / Tags / Stashes / Other Worktrees** | 用已載入資料重畫，不刪除 commit。隱藏的標籤也不參與搜尋、右鍵命中或拖曳。 |
+
+## 從父子關係排出線道
+
+[graph/layout.js](../../graph/layout.js) 依子提交先於父提交的順序逐列處理。每條線道（lane）記住下一個要連到的 SHA。
+
+1. 先插入有變更且 HEAD 已載入的工作樹。當前工作樹放最上方，其他工作樹放在各自 HEAD 上方；即使共用 HEAD，也以路徑區別。
+2. 找出等待本列 SHA 的欄位作為節點位置 `col`；沒有就用第一個空欄。通往本列的線記入 `into`，其他繼續穿過的線記入 `through`。
+3. 用 `out` 記往父提交的線。已有人等待同一父提交就共用該線，否則第一個父提交沿用本欄，其餘父提交取空欄。合併提交因此能分出多條線，遇到共同祖先又能合流。
+4. 工作樹的虛線到 HEAD 或接上真實歷史處為止。最後才把 stash 插在第一個父提交上方，共用最右側額外一欄，不改變已排好的分支線。
+
+**斷線不等於根提交。** 若父提交超出頁面、被條件排除，或是 First Parent 略過的其他父提交，就不畫那條線，也不把下一筆可見提交冒充父提交。[graph/render.js](../../graph/render.js) 顯示 `hidden parent` 數量，原始父提交仍供操作和 diff 使用。工作樹的 HEAD 或 stash 基底未載入時，對應節點也不會出現。
+
+## 跳轉與限制
+
+從[進階搜尋](advanced-search.zh-TW.md) 選 **Show in Graph**，可見結果直接置中；否則 [core/refresh.js](../../core/refresh.js) 與 [graph/visit.js](../../graph/visit.js) 改以該 SHA（stash 用基底）載入 500 筆。**Back to Previous Graph** 恢復原範圍、快速篩選和上限，依 SHA 找回選取及頂端列；多次跳轉仍回最初的圖。若頂端列已消失，改用原列序定位。
+
+[graph/geometry.js](../../graph/geometry.js) 以等寬字估算標籤位置，寬字算兩格。字型差異可能使右鍵命中整列而非單一標籤，操作前請核對選單裡的分支名稱。
+
+## 測試線索
+
+- [graph.test.mjs](../../tests/graph.test.mjs)：合併分岔與合流、共用 HEAD 的工作樹、stash 基底與寬字標籤。
+- [graph-quick.test.mjs](../../tests/graph-quick.test.mjs)：先篩選再分頁、隱藏父提交不亂接線、顯示切換及多次跳轉後復原。

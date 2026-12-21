@@ -331,6 +331,8 @@ Git Tree then sits in the right-hand panel of Herdr's default layout, with a **G
 
 ## Files
 
+See the [developer documentation (Traditional Chinese)](docs/README.md) for architecture, decisions, safety checks, testing and the roadmap.
+
 | File | Purpose |
 |---|---|
 | `main.js` | Main view, selection, commit actions and Fetch/Pull/Push |

@@ -331,6 +331,8 @@ Git Tree 會放在 Herdr 預設 layout 右側的面板裡，tab bar 右上角、
 
 ## 檔案
 
+[開發文件索引](docs/README.md) 收錄現行架構、設計決策、功能實作、操作安全、測試與路線圖。
+
 | 檔案 | 用途 |
 |---|---|
 | `main.js` | 主畫面、選取、提交操作與 Fetch/Pull/Push |

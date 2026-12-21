@@ -1,6 +1,6 @@
 # Git Tree 深度盤點與功能發展建議
 
-> 評估日期：2026-12-19。以下介面示意圖與開發計畫為提案，並非已實作功能。
+> **歷史評估**：原始盤點日期 2026-12-19（`03b7143`）。保留當時的評分、問題、提案及後續實作註記。文中的「目前」、舊路徑和行號以原盤點為準；示意圖不是驗收截圖。現行設計請看[開發文件](README.md)，完成與暫緩範圍以[路線圖](roadmap.zh-TW.md)為準。
 
 我完整檢視了目前 `git-tree` 的 README、主要 JavaScript 模組、Git 操作邏輯、AI 整合方式及現有 UI 截圖。
 
@@ -28,7 +28,7 @@
 
 ---
 
-# 二、現有功能完整盤點
+# 二、初次盤點的功能與評分
 
 以下評分是我依照目前程式碼所做的主觀成熟度評估，並非實測數據。
 
@@ -921,7 +921,9 @@ Ask AI for commit message             ⌄
 
 ---
 
-# 八、我在現有程式碼中發現值得優先改善的地方
+# 八、原始風險與後續處理
+
+8.1～8.4 的舊流程不是操作指南。Stash 清單核對與備份、AI 草稿快照、Force Push 租約及衝突檔保護已陸續加入，見[操作安全](safety/git-operation-safety.zh-TW.md)。下列位置均指舊版。
 
 除了新增功能，我認為有幾個既有設計應該先強化。
 
@@ -1022,25 +1024,9 @@ Git 隨後可能認為衝突已處理完成。
 
 ---
 
-## 8.5 Git Graph 搜尋不涵蓋完整歷史
+## 8.5 兩種搜尋範圍
 
-**優先級：P1**
-
-位置：`main.js:223-227`、`main.js:277-280`
-
-目前搜尋範圍是畫面已載入的 Rows。
-
-使用者可能把 `no match` 理解成整個 Repo 都沒有符合的 Commit。
-
-建議至少先改成：
-
-```text
-No matches in 500 loaded commits
-
-[Search all history]
-```
-
-這項改善成本相對低，但能避免誤解。
+快速搜尋的 `no match` 僅表示已載入的列沒有命中。從搜尋列開啟 Advanced Search 後按 Enter，才會查詢可用歷史；淺層複製不會自動補齊遠端資料。見[搜尋設計](features/advanced-search.zh-TW.md)。
 
 ---
 
@@ -1132,133 +1118,22 @@ Working Tree 只修改一個檔案時，不應該為此重新處理所有 Commit
 
 ---
 
-# 十、程式架構上的建議
+# 十、原提案與實際架構的差異
 
-以目前的功能規模來說，已經開始需要考慮模組責任劃分。
+初期提案希望拆分主畫面，集中 Git 執行、差異顯示與 AI 請求。實作沒有照搬原目錄草圖，原因如下：
 
-目前 `main.js` 有約 1,200 行，同時負責：
-
-- Repository 定位。
-- Git 指令執行。
-- 狀態輪詢。
-- Worktree 狀態。
-- Graph Layout。
-- Graph Drawing。
-- Search。
-- Remote 操作。
-- Commit 詳細資料。
-- Amend。
-- Stash Message。
-- Keyboard。
-- Drag and Drop。
-- Conflict Banner。
-
-如果繼續加入 Compare、File History、Blame、Branch Manager，會逐漸難以維護。
-
-我會建議未來依照功能開發進度，逐步整理成以下結構，而不是現在就進行一次全面重寫。
-
-```text
-git-tree/
-├── main.js
-├── mod.json
-│
-├── git/
-│   ├── client.js
-│   ├── history.js
-│   ├── branches.js
-│   ├── worktree.js
-│   ├── staging.js
-│   ├── partial.js
-│   ├── stash.js
-│   ├── remote.js
-│   ├── compare.js
-│   └── reflog.js
-│
-├── providers/
-│   ├── index.js        # 選擇 Provider、提供共用操作
-│   ├── remote.js       # 解析主機、專案路徑與追蹤分支
-│   ├── gitlab.js       # glab / glab api
-│   ├── github.js       # gh / gh api
-│   └── cache.js        # MR / PR 查詢快取（第 1 階段）
-│
-├── graph/
-│   ├── layout.js
-│   ├── render.js
-│   ├── interaction.js
-│   └── search.js
-│
-├── views/
-│   ├── menu.js
-│   ├── diff.js
-│   ├── work.js
-│   ├── rebase.js
-│   ├── force.js
-│   ├── compare.js
-│   ├── branches.js
-│   ├── history.js
-│   └── recovery.js
-│
-├── ai/
-│   ├── agent.js
-│   ├── request.js
-│   ├── commit.js
-│   ├── review.js
-│   └── split.js
-│
-└── ui/
-    ├── button.js
-    ├── dialog.js
-    └── file-list.js
-```
-
-其中最值得先做的不是搬檔案，而是建立三個共用能力。
-
-### 1. Git Command Client
-
-目前不同檔案各自管理 Git Args、Timeout、錯誤處理。
-
-應該統一管理：
-
-- Read-only Git Commands。
-- Mutating Git Commands。
-- Remote Machine 執行。
-- Timeout。
-- Cancellation。
-- Error Formatting。
-- Operation Lock。
-
-### 2. Diff Source
-
-讓同一個 Diff Viewer 可以處理不同資料來源：
-
-- Commit vs Parent。
-- Commit vs Commit。
-- Branch vs Branch。
-- HEAD vs Index。
-- Index vs Working Tree。
-- Stash。
-- Merge Base vs Branch。
-
-這是後續 Compare、History、AI Review 共用的核心。
-
-### 3. AI Request Lifecycle
-
-目前 AI 草稿已具備請求與回傳機制，未來不要每增加一個 AI 功能就重新實作一次。
-
-應共用：
-
-- Agent Selection。
-- Request ID。
-- Prompt。
-- Result Validation。
-- Cancellation。
-- Timeout。
-- Cleanup。
-- Snapshot Validation。
+| 原先想解決的問題 | `8fe1d43` 的落地方式 | 保留的邊界 |
+|---|---|---|
+| `main.js` 同時處理資料、繪圖、鍵盤與視窗 | [A～H 拆分](architecture/overview.zh-TW.md)後主檔為 385 行，`core/`、`graph/`、`views/` 分工 | 主視圖仍持有選取與部分操作，不是空殼 |
+| Git 參數及執行重複 | [I-1～I-4](architecture/git-client.zh-TW.md) 共用讀取選項與執行層 | 不建立全域寫入、重試或錯誤處理器；[I-5、I-6 暫緩](adr/0010-defer-git-client-mutations.md) |
+| 各功能重做 Diff | [共用差異顯示](features/diff-viewer.zh-TW.md) | 比較端點、暫存快照與可寫 patch 仍由來源決定 |
+| AI 任務重複處理 | [AI 整合](features/ai-integration.zh-TW.md) | 產生草稿、委託 Agent 與使用者確認後送出是不同流程 |
 
 ---
 
-# 十一、我建議的實際開發 Roadmap
+# 十一、原分期對照表
+
+勾選代表該階段列出的能力已交付，不表示整個提案都完成。未勾選含暫緩項目，不代表排期。後續安排見[路線圖](roadmap.zh-TW.md)。
 
 ## Phase 1 — 補齊日常操作與安全性
 
@@ -1346,7 +1221,7 @@ git-tree/
 
 ---
 
-# 十三、如果是我負責這個專案
+# 十三、初次盤點的優先順序（歷史提案）
 
 我會先確立以下五個核心能力，作為 Git Tree 下一個階段的發展方向。
 
