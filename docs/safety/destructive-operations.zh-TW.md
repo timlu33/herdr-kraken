@@ -2,7 +2,19 @@
 
 **Reflog 記錄 ref 的移動，不是工作目錄的備份。** 動手前先確認機器、工作樹路徑、目前分支與預計保留的版本。要保留已提交的歷史，可先在原 tip 建立分支；未提交內容須另存、提交或 stash，忽略檔另行備份。Git Tree 沒有為每次刪除自動建立安全快照。
 
-以下依 `8fe1d43` 的**實際入口**區分。確認按鈕能降低誤觸，不等同於[寫入前的版本核對](git-operation-safety.zh-TW.md)。
+**備份是操作建議，不是程式自動執行的前置步驟。** 以下依實際入口區分；確認按鈕能降低誤觸，不等同於[寫入前的版本核對](git-operation-safety.zh-TW.md)。
+
+在打算操作的工作樹根目錄先做一次盤點。下列命令只用來檢視，不會替你保存檔案：
+
+```sh
+git rev-parse --show-toplevel
+git status --short --branch --untracked-files=all --ignored
+git diff --cached --stat
+git diff --stat
+git clean -nd
+```
+
+後兩種 diff 分別檢視 index 和工作檔，未追蹤檔與忽略檔另看 status。`clean -nd` 只預演**此刻**從目前目錄執行 `clean -fd` 的範圍，不會預演 `reset --hard`，也不能保證 reset 之後清單相同。若有任何版本不能失去，先把它另存到操作範圍外並確認能讀回。
 
 ## 丟棄變更與改寫歷史
 
@@ -15,6 +27,8 @@
 | Commit 右鍵 → Reset | `--soft` 移動 HEAD、保留 index 和工作檔；`--mixed` 另將 index 重設為目標；`--hard` 連工作檔一起重設。只有 hard 要再確認。 | 三者都可能讓原提交離開目前分支；hard 不等同於 Discard all，沒有接著跑全目錄 `clean`。 |
 
 來源：[menu.js](../../menu.js)、[staging/work-git.js](../../staging/work-git.js)、[staging/partial.js](../../staging/partial.js)、[history/restore.js](../../history/restore.js)、[history/restore-git.js](../../history/restore-git.js)。
+
+**Discard all 停在第二步**：`reset --hard HEAD` 成功已經改過 index 和追蹤檔；`clean -fd` 也可能先刪掉部分路徑才報錯。重新盤點剩餘檔案，不要再次按 Discard all。若 HEAD 仍指向同一筆提交，切回該提交也不會找回未提交的內容；先查先前的 stash、編輯器本機歷史或獨立備份。若是第一步就失敗，選單不會繼續 `clean`，仍須檢查工作樹現況。
 
 - **Amend**：[HEAD 訊息編輯](../../main.js) 重查 HEAD OID，使用 `--amend --only`，已暫存內容不併入；[Amend previous commit](../../staging/work.js) 會併入全部暫存內容，選擇保留舊訊息也一樣。兩者都可能改寫已發布歷史；追蹤 ref 的提示不是伺服器即時狀態。
 - **Rebase／Merge**：[Branch Manager](../../refs/action-git.js) 核對目前分支、HEAD 和所選 tip，用 OID 操作並停用 autostash；圖上拖曳則依選單中的 ref 執行，Merge 會先切到來源分支。[Interactive rebase](../../rebase/rebase.js) 對線性歷史使用 `-i --autostash`，有 Drop 時需再確認。不要在編排期間從別處切分支或提交；Start 沒有重查整份待重放清單。要在共享歷史抵銷一筆變更，可考慮 Revert，合併提交以第一個 parent 為主線。
@@ -33,6 +47,27 @@
 
 [git/stash.js](../../git/stash.js) 的 Pop、Drop、修改訊息需要 repo 所在機器有 Python 3.8+ 與 Git `files` refs 後端。Git 沒有按 reflog 位置比對後刪除的指令，因此程式在套用之外才鎖住 `refs/stash` 與對應 reflog。仍有條目時，替換前先備份原始 reflog，完成核對後刪除備份；移除最後一筆改用 `update-ref -d` 指定預期舊 OID。兩個檔案不是一次原子替換。異常中斷時先查 `git status`、`git stash list`，保留 Git 共用目錄中可能殘留的 `git-tree-backup-*` 供檢查，不要直接覆寫目前的 reflog。
 
+```mermaid
+flowchart TD
+    P["Pop：記住清單位置與 OID"] --> V{"位置仍指向該 OID？"}
+    V -->|否| N["未套用，重新整理再選"]
+    V -->|是| A["按 OID 執行 stash apply"]
+    A -->|失敗| C["不移除條目，檢查衝突與已寫入的檔案"]
+    A -->|成功| L{"取得鎖並再次核對成功？"}
+    L -->|否| K["已套用，停止移除"]
+    L -->|是| D["移除已核對的條目"]
+    D -->|成功| Y["工作樹已更新，條目已移除"]
+    D -->|失敗或中斷| U["已套用，移除結果待查"]
+    K --> R["核對工作樹與最新堆疊，不要再次 Pop"]
+    U --> R
+```
+
+圖中區分兩次核對，因為 `apply` 可能觸發 hook，不宜在整段套用期間鎖住共用堆疊。**同一句 `Stash stack changed or unsupported` 可能在套用前或套用後出現**。若看到 `Applied. If removal fails, do not apply again.`，表示已套用；若逾時而沒有這行，不能反推尚未套用。
+
+1. 在執行 Pop 的工作樹檢查 `git status`、`git diff` 和 `git diff --cached`，另核對未追蹤檔。若有衝突，先處理並標記解決；沒有 `stash --continue` 或 `stash --abort`。
+2. 用 `git stash list --format='%gd %H %gs'` 比對原本的完整 OID，不沿用舊編號。若內容已完整套用且已另存、原條目仍在，才對重新選定的那一筆使用 **Drop**。若同一 OID 有多筆而無法辨認，先保留。
+3. 若找不到原條目或堆疊無法讀取，停止其他 stash 寫入，保留 `git rev-parse --git-common-dir` 指向的共用目錄內相關檔案與殘留備份；不要直接刪鎖或用備份蓋回。備份是 reflog 記錄，不是檔案內容的獨立副本。
+
 ## 刪除分支與 Tag：入口決定保護範圍
 
 | 入口 | 執行與限制 |
@@ -44,6 +79,16 @@
 
 **Clean Up 的 Merged 是祖先關係**，不是「遠端分支消失」、「超過 90 天沒更新」或「MR 已合併」。Squash Merge 後原 tip 可能不是祖先。執行前重讀 repo 共用目錄、目前分支、合併基準、選取版本與最新偏好；每筆再核對 HEAD 指向、雙方 tip 和祖先關係，最後仍讓 `branch -d` 檢查 HEAD 或 upstream。每批最多 100 筆，遇錯即停，不回滾。逾時時已確認數不一定等於實際刪除數，須重新整理再選。
 
+**兩端刪除順序相反，復原時先查哪端？** 以 `origin` 的分支 `topic`、tag `v1` 為例，換成實際的 remote 和名稱：
+
+| 中斷的步驟 | 本地核對 | 伺服器核對與下一步 |
+|---|---|---|
+| 圖上刪除分支及 `origin` 同名分支 | `git show-ref --verify refs/heads/topic` | `git ls-remote --exit-code --refs -- origin refs/heads/topic`。本地已刪、遠端仍在時，若本意是保留，先比較其 OID 與原本地 tip；兩者不一定相同。若仍要刪，重新 Fetch 後改從 Branch Manager 審查遠端那一筆。 |
+| 刪除兩端 tag | `git show-ref --verify refs/tags/v1` | `git ls-remote --exit-code --refs -- origin refs/tags/v1`。遠端已刪、本地仍在時，先比對原 tag OID；若已改動，不要因為指向同一 commit 就刪掉。 |
+| Clean Up 顯示已刪一部分 | `git for-each-ref --format='%(refname) %(objectname)' refs/heads/` | 不涉及伺服器。重新載入，檢查失敗分支相對於 HEAD 或 upstream 是否已合併；重新審查剩餘項目，不改用 `-D` 跳過拒絕。 |
+
+`ls-remote --exit-code` 回傳 `2` 才表示查詢成功但沒有符合的 ref；連線失敗不能當成已刪除。`--refs` 排除附註 tag 解參照後的 `^{}` 列。若 fetch 和 push 指向不同端點，以上查詢只反映讀取端；還須在真正的推送目的地確認結果。
+
 ## 工作樹：移除目錄與清理失效登記
 
 [Worktree Manager](../../trees/forms.js) 的 Remove 和 Prune 都保留分支。[維護程式](../../trees/maintenance.js) 重讀登記、路徑、HEAD、ref 和鎖定狀態，不使用 `--force`。
@@ -52,6 +97,8 @@
 - **Prune** 只處理預覽中已消失且未鎖定的登記。確認時重查完整集合、管理目錄反向連結、遺留 index 和操作狀態，全部通過才逐一路徑執行 `worktree remove`；不執行全 repo 的 `worktree prune`。暫時離線的磁碟應先確認是否仍需保留，不以路徑消失推定資料可丟棄。
 - **例外**：圖上刪分支時若 Git 回報另一份工作樹正在使用，選單可能開啟 Herdr 內建 `worktree` mod 的移除對話框。那不是上述 Manager 流程。若[建立工作樹](../../trees/create-git.js) 中途失敗，也不要自行刪目錄：新建或追蹤分支會先建立 detached checkout，只在仍指向原 OID、仍 detached 且連忽略檔都沒有變更時才嘗試移除該暫時 checkout。
 
+若 Prune 提示遺留 index 有暫存變更或無法讀取，先接回磁碟或復原原工作樹，檢查暫存內容，不要手動刪除管理目錄。若已開始逐筆移除才發生錯誤，先看 `git worktree list --porcelain`，逐一核對仍登記的路徑並重新預覽。**事前整批檢查不等於整批移除可以回滾。**
+
 ## 出錯後先保留現況
 
 1. **不要直接重做**。在原機器與工作樹檢查 `git status`，按情況查看 `git stash list`、`git worktree list` 或重新查詢遠端。Force push、遠端刪除或建立 MR／PR 逾時，先確認伺服器實際結果。
@@ -59,7 +106,18 @@
 3. **先建新分支，再決定是否切換**。[復原程式](../../recovery/operation.js) 確認所選物件仍是 commit、分支名稱有效且未被使用，包括尚無首筆提交的工作樹。`update-ref --no-deref` 指定舊值為空，只建立新 ref，不重設 HEAD 或 index。另選 Checkout 時重新核對 OID，並用 `switch --no-guess --no-overwrite-ignore`；切換失敗仍保留新分支。
 4. **辨認復原界線**。[Reflog 讀取](../../recovery/log.js) 只涵蓋本地 HEAD／分支，不是遠端、Tag 或 Stash 的備份。已過期紀錄、已清掉的物件與未提交就刪掉的檔案，不能靠 Recovery Center 保證找回。建立本地分支也不會改回伺服器狀態。
 
+例如誤把分支從 `B` Reset 到 `A`，目標是先救回 `B`，不是再做一次 Reset。選取該次更新的 **Before**（若有），把指向 `B` 的新分支命名為 `rescue/before-reset`，再用 `git show-ref --verify refs/heads/rescue/before-reset` 核對 OID。若 Checkout 因本地檔案會被覆寫而失敗，先保留那些檔案；復原分支已存在，不必再建立。若顯示物件已不存在，改查其他工作樹的 HEAD 紀錄、其他 clone 或備份，不能把相鄰紀錄視為 `B`。
+
 ## 回歸測試入口
+
+從專案根目錄執行，使用 Node.js 24、Git、Bash 與 Python 3.8+，Stash 案例使用 Git `files` refs：
+
+```sh
+node --test tests/work-git.test.mjs tests/recovery-operation.test.mjs
+node --test tests/branch-git.test.mjs tests/tag-git.test.mjs tests/trees-maintenance.test.mjs
+```
+
+第一組核對舊位置的 Pop／Drop 被拒絕，以及復原分支建立後，即使無法切換，原 HEAD、index 和工作檔都仍保留。第二組核對批次刪除遇錯即停、遠端 tag 已刪而本地新版仍在，以及遺留 index 阻止 Prune。這些案例使用暫存 repo；不要在日常工作樹演練破壞性操作。
 
 - [Stash 位移與改名](../../tests/work-git.test.mjs)、[還原時內容或權限改變](../../tests/restore-git.test.mjs)。
 - [分支刪除與 refspec](../../tests/branch-actions.test.mjs)、[清理資格與部分成功](../../tests/branch-git.test.mjs)、[Tag 物件與雙端刪除](../../tests/tag-git.test.mjs)。

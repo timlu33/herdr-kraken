@@ -8,9 +8,35 @@
 
 [搜尋後端](../../search/search-git.js) 首頁固定各起點的 SHA，每批讀 256 筆提交，先比對提交資訊，再視需要每 64 筆候選讀取檔案變更。每頁最多顯示 100 筆命中；**scanned** 是掃過的紀錄數，不是命中數。**Load more** 接續原始 SHA、已掃過的偏移量與上批剩餘結果，不因分支移動而跳頁。若要看到新提交，重新 Search。**Cancel** 停止後續批次並忽略過期結果，不保證立即終止已執行中的 Git 指令。
 
+### 一次查詢如何變成一頁結果
+
+```mermaid
+flowchart TD
+    Input["輸入文字或套用面板條件"] --> Parse["parseQuery：產生 key、value、not"]
+    Parse -->|送出時語法錯誤| Invalid["顯示問題，不發出歷史查詢"]
+    Parse -->|Search 或 Enter| Scope["searchScope：解析 refs、身分與範圍，固定 SHA"]
+    Scope --> Cursor["起點、比對規則、偏移量與待顯示結果"]
+    Cursor --> Need{"未滿 100 筆且仍有歷史？"}
+    Need -->|是| Batch["取最多 256 筆，先比對提交欄位"]
+    Batch --> Paths{"有檔案或內容條件？"}
+    Paths -->|有| Files["每組最多 64 筆候選，讀取檔案與 Pickaxe 命中"]
+    Files --> Match["套用同檔條件與整筆排除"]
+    Paths -->|無| Collect["累積命中並更新 scanned"]
+    Match --> Collect
+    Collect --> Need
+    Need -->|否| Page["回傳最多 100 筆，餘下命中保留在游標"]
+    Page -->|查詢未變且有下一頁| Cursor
+```
+
+例如某批掃過 256 筆、符合 130 筆，首頁交出 100 筆，游標保存另外 30 筆。下一頁從這 30 筆開始；一般提交用 `--skip=256` 接續，而不是跳過 100 或 130 筆。stash 另有偏移量，混查時先走固定的 stash 清單，再走一般歷史。若剛好讀滿一批，可能要再讀一次才知道沒有更多結果。
+
+這個設計不必事先替每個 repo 建索引，只有提交欄位的查詢也不必讀檔案差異。代價是冷門條件可能要掃完整段歷史，深頁的 `git log --skip` 也不是直接跳到磁碟位置。要先縮短 Git 的走訪，優先用 `range:` 或 `branch:`；`author:`、日期等欄位是在讀到該批提交後才比對。見 [ADR-0008](../adr/0008-search-architecture.md)。
+
 ## B．視覺篩選
 
 從 **Author、Branch / Range、Dates、File / Path、Commit Type、Change Type、Code Search** 選條件。[篩選面板](../../search/filters.js) 按需讀取 `git shortlog` 的身分建議或本地 refs。**Apply** 將草稿寫回查詢列；點條件標籤可移除。打字只更新條件，按 **Search** 或 Enter 才查詢。若仍顯示 **Previous results**，結果屬於上一次查詢，不能接著載入下一頁。
+
+[視窗控制器](../../search/manager.js) 分開保存輸入文字與已執行的文字。執行中改字或按 **Cancel** 會遞增請求版本；關窗也會使舊請求失效。過期回應不追加結果、不更新進度，也不記入 History。新查詢通過語法檢查後才清空舊頁；若是 **Load more** 讀取失敗，已顯示的頁面仍在。
 
 ## C．查詢語法與交集
 
@@ -24,7 +50,7 @@
 | 拓撲與類型 | `first-parent:true` 只沿第一個父提交走，與排除合併提交的 `-is:merge` 不同。`is:` 支援 `merge`、`root`、`revert`、`unpublished`、`stash`。revert 依標題或訊息格式判斷，不驗證是否真的抵銷變更。 |
 | 檔案與狀態 | `file:*.kt` 比對檔名；含 `/` 時比對完整相對路徑，`*` 不跨目錄，`**` 可跨目錄層級，如 `file:src/**/*.kt`。`path:src/ui` 查目錄下的檔案，`ext:kt` 查副檔名。路徑區分大小寫。`change:` 支援 `added`、`modified`、`deleted`、`renamed`、`copied`、`type`。 |
 
-[比對規則](../../search/backend-match.js) 要求所有正向檔案條件落在**同一個檔案**，改名或複製可用舊名或新名。例如 `file:a.kt change:deleted` 不會命中「修改 a.kt、刪除 b.kt」。反之，`-ext:md` 只要有任一變更檔符合就排除整筆提交，並非只把該檔藏起來。
+[比對規則](../../search/backend-match.js) 要求所有正向檔案條件落在**同一個檔案**。例如 `file:a.kt change:deleted` 不會命中「修改 a.kt、刪除 b.kt」。改名或複製會分別以新名、舊名測試整組條件；若 `src/a.kt` 移到 `lib/b.kt`，`path:src file:b.kt` 不能把兩邊拼成一個命中。反之，`-ext:md` 只要有任一變更檔符合就排除整筆提交，並非只把該檔藏起來。
 
 `is:unpublished` 需要本地分支有可用的 upstream；未指定分支時使用目前分支。多分支分別計算各自的 `upstream..tip` 再取聯集，不能搭配 `range:`。`is:stash` 不與正向 `branch:` 或 `range:` 共用，會按 stash 清單固定 SHA，避免把內部的 index 或未追蹤快照當成獨立結果。
 
@@ -59,7 +85,21 @@
 
 [搜尋紀錄](../../search/library.js) 和[儲存搜尋](../../search/library-view.js) 都存在這台電腦的 Herdr 共用狀態，以 repo 所在機器與工作樹根路徑隔離，不保存結果。首頁成功後，**History** 依條件排序去重，保留最近 20 筆；空查詢、已暫停或含任何 `code:`、`diff:`（連否定條件也算）的查詢都不自動記錄。可重跑、另存、單筆刪除、清空或暫停記錄。
 
-## 測試線索
+## 查詢失敗時
+
+| 現象 | 如何處理 |
+|---|---|
+| `Unknown filter`、日期錯誤、互斥條件 | 檢查引號與欄位；例如 `range:main..HEAD branch:current` 要擇一。`first-parent:` 只接受 `true`，不需要時移除。 |
+| 短 SHA 或名稱有歧義 | 延長 SHA；分支與 tag 同名時寫完整 ref。`sha:` 是結果條件，不會把範圍外的提交加成起點。 |
+| `author:me` 或 `is:unpublished` 失敗 | 在 repo 所在機器確認 `git config --get user.email` 或 `git branch -vv`。缺少身分或追蹤關係不等於零筆命中。 |
+| `diff:[` 等無效運算式 | 欄位語法可以合法，但 Git 執行 `-G` 才會檢查 ERE；修正正規表示式再搜尋。 |
+| 快照指向已不可讀的物件 | 固定 SHA 不是複製物件。先確認該機器有需要的歷史，再重新 Search，不能靠 Load more 改用新分支起點。 |
+
+## 如何驗證
+
+從專案根目錄執行 `node --test tests/search-query.test.mjs tests/search-git.test.mjs tests/search-detail.test.mjs tests/search-library.test.mjs`。分頁案例在 621 筆歷史的首頁後新增提交與分支，串接後續各頁應仍與原本的 SHA 序列完全相同。Pickaxe 案例中，`code:API.v1()` 應略過只在行尾加 ` + 1` 的提交，`diff:^API[.]v[[:digit:]]` 則應命中。
+
+在 Herdr 另用不含敏感資訊的 `-code:example` 搜尋成功後開啟 **History**，確認沒有新增這筆紀錄；這與使用者主動 **Save…** 的明文保存不同，見 [ADR-0009](../adr/0009-search-privacy.md)。
 
 - [search-query](../../tests/search-query.test.mjs)：引號、跳脫、無效日期及互斥條件。
 - [search-git](../../tests/search-git.test.mjs)：跨 500 筆、取消與固定分頁、淺層邊界、同檔匹配、Pickaxe 與 diff 命中行。

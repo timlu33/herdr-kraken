@@ -2,6 +2,19 @@
 
 從工具列或 Branches 切到 **Tags**。判斷兩個標籤是否同步，要比較**標籤 ref 直接指向的物件 ID**；要比較程式碼或建立分支，則看**解開標籤後的提交 ID**。兩個附註標籤即使指向同一提交，只要附註物件不同，仍是 `Conflict`。
 
+```mermaid
+flowchart TD
+    Local["本機 refs/tags/v2.0"] --> A["附註物件 A：本機 oid"]
+    Remote["遠端 refs/tags/v2.0"] --> B["附註物件 B：remoteOid"]
+    A -->|解開| Commit["提交 C：程式碼比較的 hash"]
+    B -->|解開| Commit
+    Light["本機輕量標籤 v2.0-build"] -->|直接指向| Commit
+    A -.->|同名但 A 與 B 不同| Conflict["Conflict，不能視為已同步"]
+    B -.-> Conflict
+```
+
+以圖中的 `v2.0` 為例，**Copy Tag SHA** 取得 A，**Copy Remote Tag SHA** 取得 B，**Copy Commit SHA** 則是 C。若只比 C，就可能把標記者、日期或說明不同的兩份發布記錄當成同一份；反過來，對程式碼做 Diff 不應把改寫附註當成新的提交。
+
 ## 本機與遠端清單
 
 [讀取層](../../refs/tag-git.js) 用 `for-each-ref` 取得本機名稱、物件、訊息、標記者及日期。輕量標籤可直接指向提交；多層附註標籤再用 `cat-file --batch-check` 分批解析。最終指向 tree 或 blob 的本機標籤仍可列出，但沒有可供比較、切換或建立分支的提交。
@@ -14,16 +27,41 @@
 | Local only／Remote only | 最近一次成功查詢中只有一側有此名稱。遠端清單不含完整訊息，須 Fetch 後才能讀取。 |
 | Synced／Conflict | 同名且原始物件相同／不同。`^{}` 解開後的目標不作同步依據。 |
 
+`ls-remote --tags` 可能為同一名稱列出兩行：`refs/tags/v2.0` 是直接物件，`refs/tags/v2.0^{}` 是解開後的目標。查詢只取得 ID，不下載物件，也無法單憑第二行證明目標是 commit。[選單](../../refs/tag-menu.js)要求有本機 `oid` 和可用的 `hash`，才開放 Compare、Release Notes、建立分支與 detached checkout。
+
+選 **Refresh remote** 會替換該鍵下的查詢，不是等候舊查詢。先發出的查詢即使較晚才完成，也只能回覆原呼叫者，不能把失效項目放回快取。查詢失敗不沿用舊的 Synced；畫面失去快照後，遠端專有列會消失、狀態篩選回到 All。這跟[PR／MR 快取](git-providers.zh-TW.md)的並行共用不同，兩者不互相刷新。
+
 ## 建立與同步的寫入邊界
 
 - [建立表單](../../refs/tag-form.js) 在檢視前將所選 ref 或唯一的提交 SHA 前綴解析為完整提交 ID，不讓同名十六進位分支改變目標。預設建立附註標籤，需填訊息；也可選輕量標籤。`mktag` 建立的附註**不簽章**，再由 `update-ref --no-deref` 限定只能新增。推送預設關閉；若選擇推送但失敗，本機標籤仍存在。
 - [單一標籤操作](../../refs/tag-menu.js) 不提供強制覆寫。Fetch 只在本機名稱空缺時執行，核對這次 `git fetch --porcelain` 回報的 `FETCH_HEAD` 物件與已檢視的遠端 ID，再建立本機 ref，不依賴可能被其他程序改寫的 `FETCH_HEAD` 檔案。Push 只送出指定物件與標籤名。
 - 有遠端快照時會重驗端點指紋；推送與遠端刪除要求唯一且相同的 fetch／push URL，並拒絕會把該標籤映射回本機 ref 的 fetch 設定。遠端刪除以**遠端原始物件 ID** 設定 lease。本機與遠端一起刪除只適用於同步標籤；從提交圖發起時先查遠端再確認。先刪遠端，再以預期 ID 刪本機；若本機此時已改變，保留新內容並報告部分成功。遠端操作後需重新查詢狀態。
 
+| 畫面狀態 | 可用的同步動作與失敗後處理 |
+| --- | --- |
+| Remote only | **Fetch** 不是強制同步。若遠端在查詢後改指其他物件，或本機已出現同名 ref，拒絕安裝；即使物件已抓到也不代表標籤已建立。 |
+| Local only、Unknown 或 Unavailable | 選有 remote 且沒有已知 `remoteOid` 的本機列仍可 **Push**。沒有快照時也沒有可比對的舊端點指紋；先 **Check remote** 可看見同名衝突。建立表單若已建好本機標籤，再次送出只重試推送。 |
+| Conflict | 可分別刪本機或遠端，沒有一鍵覆寫或雙邊刪除。先核對兩個原始 ID 與發布紀錄，不能只依相同的 commit 決定刪哪邊。 |
+| Synced | 可單側或雙側刪除。若無法確認遠端刪除，流程不再刪本機；若已刪遠端但本機核對失敗，重新讀取兩側，不要直接重做雙邊刪除。 |
+
+端點指紋在儲存庫所在機器依工作目錄、remote 名與實際 fetch URL 計算，避免把含憑證的 URL 傳回 UI。進入 Git 執行階段後，除了只刪本機以外，無論操作成功或失敗都會讓該 remote 的快取失效。**Refresh local** 不會重查伺服器。刪除前的檢查與部分成功處理另見[破壞性操作](../safety/destructive-operations.zh-TW.md)。
+
 ## Previous Tag 不是清單上一列
 
 [版本選擇](../../refs/tag-versions.js) 從所選提交而非 HEAD 檢查可達性，排除同一提交及清單載入後已移動的候選。版本名優先選同前綴、嚴格較低的最高版本，再考慮其他前綴；數字分段比較，正式版高於同版預發行版，忽略 `+` 建置資訊。非版本名稱優先同一路徑前綴，再看提交時間。找不到合適基準時可用 **Select for Compare** 自行選擇。
 
 [Release Notes](../../refs/release.js) 需兩個指向不同提交的本機標籤。產生前重驗兩端的標籤物件與提交，計算只有目標側可達的提交數；沒有新提交就停止，兩側各有獨立提交則提示分歧。草稿按起點、終點和格式在視窗內分開保存，可編輯及複製 Markdown，不會替使用者發布版本。
+
+例如在 `v2.0` 上選 **Compare with Previous Tag**，即使 `v1.9` 數字較大，若它只在未合併的維護分支上，而 `v1.8` 是可達的最高同系列舊版，就會用 `v1.8`。手動選兩個分歧的端點則是另一個問題：版本說明以 `from..to` 取提交，再看兩端的淨差異，不把起點獨有的提交列為新增。產生與取消見 [AI 整合](ai-integration.zh-TW.md)。
+
+## 如何驗證
+
+從專案根目錄執行：
+
+```sh
+node --test tests/tag-list.test.mjs tests/tag-git.test.mjs tests/tag-versions.test.mjs
+```
+
+遠端操作測試使用暫存工作區與本機 bare repo。可再用同樣的隔離環境，在同一 commit 分別建立同名、不同訊息的附註標籤。核對 `git rev-parse refs/tags/v2.0 'refs/tags/v2.0^{}'` 與 `git ls-remote --tags origin 'refs/tags/v2.0*'`：兩側原始 ID 應不同，解開後相同。按 **Check remote** 應見 Conflict，且沒有雙邊刪除選項。不要在正式發布用的 remote 製造衝突。
 
 **測試線索：** [狀態合併](../../tests/tag-list.test.mjs) · [標籤鏈、快取與遠端競爭](../../tests/tag-git.test.mjs) · [版本順序、可達性與發布範圍](../../tests/tag-versions.test.mjs)。

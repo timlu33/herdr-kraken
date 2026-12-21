@@ -2,7 +2,21 @@
 
 [使用手冊](../README.zh-TW.md) · [現況與暫緩項目](roadmap.zh-TW.md) · [歷史評估](git-tree-assessment.zh-TW.md)
 
-首次接手先讀[架構總覽](architecture/overview.zh-TW.md)與[開發起步](development/getting-started.zh-TW.md)。修改寫入流程前先讀安全規則；ADR 為回溯整理，驗證欄是重現指引，不是執行報告。
+首次接手先讀[架構總覽](architecture/overview.zh-TW.md)與[開發起步](development/getting-started.zh-TW.md)。修改寫入流程前先讀安全規則。ADR-0001～0010 是回溯整理；ADR-0011 和 Stash Manager 線框圖是提案。驗證步驟除非明載執行結果，均非測試報告。
+
+## 依問題閱讀
+
+| 想釐清 | 建議路徑 |
+|---|---|
+| 為何切換工作區後不能沿用舊結果？ | [定位](architecture/repository-context.zh-TW.md) → [刷新](architecture/refresh-and-polling.zh-TW.md) → [狀態](architecture/state-management.zh-TW.md) |
+| 畫面上的變更可以直接拿來暫存嗎？ | [差異呈現](features/diff-viewer.zh-TW.md) → [局部操作](features/staging-and-partial.zh-TW.md) → [安全要求](safety/git-operation-safety.zh-TW.md) |
+| 從技術調查到設計提案長什麼樣？ | [物件研究](research/git-objects.zh-TW.md) → [ADR-0011](adr/0011-stash-manager.md) → [Stash Manager 設計與線框圖](features/stash-manager.zh-TW.md) |
+
+## 技術研究
+
+- [Git 物件、Stash、reflog 與 linked worktree](research/git-objects.zh-TW.md)
+- [局部 Patch、Blame 與 Pickaxe](research/git-diff.zh-TW.md)
+- [平台 CLI 與 Herdr GPUI 執行環境](research/runtime.zh-TW.md)
 
 ## 架構
 
@@ -48,10 +62,12 @@
 - [暫存、局部套用與提交](features/staging-and-partial.zh-TW.md)
 - [標籤管理與版本比較](features/tag-manager.zh-TW.md)
 - [工作樹管理](features/worktree-manager.zh-TW.md)
+- [Stash Manager：快照、互動與 A～H 驗收（提案）](features/stash-manager.zh-TW.md)
 
 ## 開發
 
 - [新增功能：以進階搜尋條件為例](development/adding-a-feature.zh-TW.md)
+- [設計文件交付規範與 ADR、Feature Design、Research 範本](development/documentation.zh-TW.md)
 - [程式與文件慣例](development/coding-conventions.zh-TW.md)
 - [開始開發 Git Tree](development/getting-started.zh-TW.md)
 - [測試策略](development/testing-strategy.zh-TW.md)

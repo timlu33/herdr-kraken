@@ -19,7 +19,30 @@ glab auth login --hostname code.example.com
 將主機換成實際名稱；GitHub 則用 `github` 與 `gh`。按 **↻** 後重開選單。遠端工作區的 CLI 在遠端執行，網頁與剪貼簿在本機使用。
 
 - 點遠端追蹤分支，使用該 remote 上的分支，不借用同名本地分支。
-- 點本地分支，沿用 upstream 的 remote 與分支名。例如 `fix-local` 追蹤 `origin/fix`，查詢的是 `fix`，表單比較的是本地 `fix-local` 的版本。沒有 upstream 時不猜推送目的地；多個候選先用 **Choose branch / remote…** 選定。
+- 點本地分支，沿用 upstream 的 remote 與分支名。例如 `fix-local` 追蹤 `origin/fix`，查詢的是 `fix`，表單比較的是本地 `fix-local` 的版本。若有多個候選，先用 **Choose branch / remote…** 選定。
+
+```mermaid
+flowchart TD
+    Config["Git 設定：remote URL、追蹤關係、平台覆寫"] --> Parse["解析主機與專案，排除不支援的格式"]
+    Parse --> Host{"能辨識平台與專案？"}
+    Host -->|否| Skip["不列出該 remote 的平台動作"]
+    Host -->|是| Source["選定 remote 與來源分支，必要時讓使用者挑選"]
+    Source -->|開啟網頁| Link["組成 HTTPS 連結，由本機開啟"]
+    Source -->|查 PR 或 MR| Cache{"有共用索引或查詢進行中？"}
+    Cache -->|有| Reuse["取結果或等待同一查詢"]
+    Cache -->|無| Auth["在 repo 機器執行 gh 或 glab auth status"]
+    Auth -->|通過| API["讀來源專案 ID、直屬上游及開啟中請求"]
+    API -->|成功| Index["以來源專案 ID 過濾，再按分支索引"]
+    Auth -->|失敗| Help["顯示連線協助，不當成空清單"]
+    API -->|失敗| Help
+    Reuse -->|成功| Menu["依分支顯示 View、Copy 或 Create"]
+    Reuse -->|失敗| Help
+    Index --> Menu
+```
+
+辨識與登入是兩步。`github.com`、`gitlab.com` 的平台固定；其他主機先看 `gitTree.<host>.provider`，未知才查 `glab config get user --host` 與主機名稱。這個查詢不驗證登入。SSH URL 的連線埠只用於 Git 傳輸，不當作平台 API 連線埠；HTTPS 的 `host:port` 則保留，`glab api` 改用 `GITLAB_HOST` 傳入。
+
+主圖的[右鍵選單](../../menu.js)遇到唯一的分支候選會自動查詢；[Branches 選單](../../refs/actions.js)只先解析設定，點 **View / Create…** 才查詢。遠端追蹤 ref 依最長已辨識 remote 前綴拆分，候選依 `(remote, branch)` 去重。沒有 upstream 的本地分支以同名分支枚舉已辨識的 remote，只有一個候選就直接使用；這不等於授權推送。
 
 ## 選單快取不是送出依據
 
@@ -31,19 +54,65 @@ glab auth login --hostname code.example.com
 | 查詢成功但沒有開啟中的請求 | 顯示 Create。若尚無追蹤紀錄，可能顯示 Push & Create；是否需推送仍以實際遠端為準。 |
 | CLI、登入、權限或連線錯誤 | 顯示連線協助與 Retry，不把失敗當成查無資料。 |
 
-[cache.js](../../providers/cache.js) 依機器、repo 路徑、remote、平台、主機與專案共用查詢。並行查詢共用同一工作，成功後含空結果保留一小時，記憶體最多 32 筆，不背景輪詢。失敗不快取；推送成功、遠端追蹤分支變動或手動重新整理會使相關快取失效。網頁上的狀態改變或切換 CLI 帳號不一定會移動 Git ref，這時請按 **↻**。
+### 快取的共用範圍與失效
+
+[cache.js](../../providers/cache.js) 的鍵是 `(機器, 工作樹根目錄, remote, 平台, 主機, 來源專案)`，**不含分支、目標或 CLI 帳號**。首次要分頁讀完整份清單（每頁 50 筆），換來同一來源各分支共用結果。查詢一開始就保存 Promise；成功後起算一小時，含空結果。最多 32 組，超過時移除最早放入的一組，讀取命中不延長期限。不寫入磁碟、不背景輪詢。
+
+```mermaid
+sequenceDiagram
+    participant A as 選單 A
+    participant B as 選單 B
+    participant C as 共用快取
+    participant P as 平台 CLI
+    A->>C: 查詢 topic
+    C->>P: 啟動查詢甲並保存 Promise
+    B->>C: 同一來源查詢 release
+    Note over B,C: 共用甲，不另查登入或分頁
+    A->>C: 手動重新整理，移除甲
+    A->>C: 重開選單查詢 topic
+    C->>P: 啟動查詢乙
+    P-->>C: 乙先成功
+    C-->>A: 新選單取得乙的 topic
+    P-->>C: 甲較晚完成
+    C-->>B: 原等待者仍可取得甲的 release
+    Note over C,P: 甲不能覆寫乙，舊失敗也不能清掉乙
+```
+
+失效只影響**之後**的讀取，不會中斷 CLI，也不會重畫已開的選單。需要最新狀態時，按工具列 **↻** 後重開選單。
+
+| 事件 | 失效範圍 |
+| --- | --- |
+| [主圖手動刷新](../../views/toolbar.js)、[工具列推送成功](../../main.js) | 同機器、同工作樹的全部 remote。 |
+| [主圖重讀 refs](../../core/refresh.js) | 有前一次同機器、同工作樹資料時，依遠端追蹤 ref 的新增、刪除或 SHA 改變，移除符合 `remote/` 前綴的項目。只改本地 commit 不會因此重查平台。 |
+| [分支管理](../../refs/actions.js)單支 fetch 或遠端刪除成功、[表單](../../providers/submit.js)推送成功、查到重複、嘗試建立後 | 移除該工作樹的相關 remote；建立請求即使未取得成功回應也會失效。 |
+| [委託 agent 建立](../../providers/provider-menu.js) | 成功送出並聚焦後先失效；下次查分支時若發現該 agent 已不在 `working`／`blocked` 或已消失，再次失效。這不是建立成功通知。 |
+| 目前索引查詢失敗 | 不保留失敗；若為登入錯誤，連同一機器、平台與主機的其他專案一起失效。網頁變更或正常切換帳號沒有這個訊號。 |
+
+### 連線失敗怎麼判讀？
+
+平台 CLI 每次呼叫逾時設為 30 秒，不是整份分頁查詢共用 30 秒。缺少 CLI 時選單提供安裝指令或指南；未登入／401 先在 **repo 所在機器**對指定主機重新登入，403 檢查權限或限流，404 也可能是不可見的私有專案，429 等待限流解除後再 **Retry**。程式轉譯錯誤而不展示完整 CLI 輸出。平台 API 登入與 Git 傳輸是兩套檢查：能列出 PR 不保證 `ls-remote` 或 `push` 能通過。設計理由見 [ADR-0001](../adr/0001-use-provider-cli.md) 與 [ADR-0002](../adr/0002-provider-cache-strategy.md)。
 
 ## 從預覽到建立
 
-1. **選目標。** [表單](../../providers/request.js)支援同一專案或 fork 的直屬上游；跨專案比較需有對應的 Git remote。相同分支名只允許跨專案使用。已存草稿保留原目標；新草稿按[規則](../../providers/request-form.js)依序採用第一條有效的精確或前綴比對（如 `feature/* -> develop`）、`*`、上次選擇、平台預設分支、可用的遠端 HEAD。
+1. **選目標。** [表單](../../providers/request.js)支援同一專案或 fork 的直屬上游；跨專案比較需有對應的 Git remote。相同分支名只允許跨專案使用。已存草稿保留原目標，專案身分或目標分支失效時要求另選；新草稿按[規則](../../providers/request-form.js)依序採用第一條有效的精確或前綴比對（如 `feature/* -> develop`）、`*`、上次選擇、平台預設分支。來源專案缺少平台預設分支時，才另外讀取本機的遠端 HEAD 作為候選。
 2. **核對內容。** [prepare.js](../../providers/prepare.js) 用 `ls-remote` 取得實際版本，必要時只抓缺少的 commit，不更新追蹤分支或切換工作樹。**View changes** 比較 merge base 到來源 SHA，不含暫存與工作目錄。單一 commit 可帶入標題；範本取自目標 SHA。表單依機器、repo 與來源分支等資訊存於本機，版本變動會提示重看，建立成功才清除草稿。
 3. **確認推送。** 本地落後、分歧或沒有可合併差異時停止。需要推送時須另行確認；送出前重讀來源、遠端及目標版本，檢查目的地只有一個且仍指向來源專案。只推送已檢視的 `SHA:refs/heads/分支`，不強制覆寫。
 4. **避免重複。** [submit.js](../../providers/submit.js) 阻擋同一來源分支並行送出，直接查核來源與目標專案、分支，不讀選單快取。推送後再查一次，因為伺服器規則可能已經建立請求。若已有請求就回傳連結，否則確認遠端已是檢視過的版本再建立。
 
 [create.js](../../providers/create.js) 在 GitLab 的來源專案建立 MR，依目標政策設定 Squash 等欄位；GitHub 則在目標專案先建立 PR，再補負責人、標籤、里程碑與審查者。**推送、建立與補欄位不是單一交易。** 若 PR 已建立但欄位未確認，請從連結補齊，不要重建；若送出中斷，先查遠端分支與平台結果再重試。
 
-## 回歸測試入口
+送出鎖與查詢快取用途不同。鎖以 `(平台, 主機, 來源專案, 來源分支)` 為鍵，同一執行環境即使從不同 checkout、不同目標送出，第二次也會被拒絕而非排隊，完成或失敗都會解鎖。它無法阻擋其他程序同時送出。建立前會再核對專案 ID、fork 關係與表單是否仍有效，但平台依分支名建立，不能保證最後檢查後 ref 不再移動。遇到 **409** 或連線中斷，先確認平台上是否已有相同來源與目標，再決定是否重送。
+
+## 如何驗證
+
+在專案根目錄執行以下案例，不必在真實平台建立請求：
+
+```sh
+node --test tests/providers.test.mjs tests/request-form.test.mjs tests/prepare.test.mjs tests/create.test.mjs
+```
 
 - [providers.test.mjs](../../tests/providers.test.mjs)：別名、同名 fork、空結果與錯誤、快取失效時仍在執行的查詢。
 - [request-form.test.mjs](../../tests/request-form.test.mjs)、[prepare.test.mjs](../../tests/prepare.test.mjs)：目標規則、缺少物件、分支移動、推送改向及推送後再次查重。
 - [create.test.mjs](../../tests/create.test.mjs)：分頁查重、跨專案建立與 GitHub 部分成功。
+
+實機可用有讀取權的測試專案，挑一支有開啟中請求的分支和一支沒有的分支。先核對 **View／Copy** 的目標與 **Create** 的來源，再按 **↻** 重開；不必送出。若只看到 **connection help**，確認顯示的機器與主機，不要以「沒看到請求」推斷可以建立。

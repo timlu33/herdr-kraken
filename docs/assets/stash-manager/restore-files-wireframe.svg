@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 464" role="img" aria-labelledby="title desc">
+<title id="title">Restore Files</title><desc id="desc">Restore full file versions without overwriting local edits</desc>
+<style>text{font:15px system-ui,sans-serif;fill:#202e43}.title{font-weight:700;font-size:21px}.meta{fill:#54657b;font-size:14px}.label{fill:#1e548f;font-weight:600}.warning{fill:#933a21;font-weight:600}.code{font:14px monospace}</style>
+<rect x="1" y="1" width="838" height="462" rx="6" fill="#f6f8fb" stroke="#cad4df"/>
+<text x="22" y="34" class="title">Restore Files</text>
+<text x="647" y="32" class="meta">DESIGN  /  PROPOSAL</text>
+<text x="22" y="62" class="meta">Local   /   ~/Developer/acme-api   /   feature/refresh   ·   HEAD 8a3b2c1</text>
+<rect x="20" y="78" width="800" height="86" rx="6" fill="#ffffff" stroke="#cad4df"/>
+<text x="36" y="105" class="meta">stash@{0}  ·  c18f014  /  Refresh expired sessions</text>
+<rect x="27" y="117" width="786" height="30" rx="6" fill="#e6f0ff" stroke="none"/>
+<text x="36" y="137" class="label">◉  Full file from S</text>
+<text x="281" y="137" class="label">○  Index snapshot I</text>
+<text x="528" y="137" class="label">○  Extra files U</text>
+<rect x="20" y="175" width="800" height="150" rx="6" fill="#ffffff" stroke="#cad4df"/>
+<text x="36" y="202" class="meta">Source path</text>
+<text x="459" y="202" class="meta">Destination</text>
+<text x="657" y="202" class="meta">Action</text>
+<rect x="27" y="214" width="786" height="30" rx="6" fill="#e6f0ff" stroke="none"/>
+<text x="36" y="234" class="label">☑  src/Session.kt</text>
+<text x="459" y="234" class="label">Clean</text>
+<text x="657" y="234" class="label">Replace</text>
+<text x="36" y="266" class="">☐  src/Refresh.kt</text>
+<text x="459" y="266" class="">Missing</text>
+<text x="657" y="266" class="">Create</text>
+<rect x="27" y="278" width="786" height="30" rx="6" fill="#fff1e6" stroke="none"/>
+<text x="36" y="298" class="warning">—  tests/SessionTest.kt</text>
+<text x="459" y="298" class="warning">Local edits</text>
+<text x="657" y="298" class="warning">Blocked</text>
+<rect x="20" y="336" width="800" height="56" rx="6" fill="#ffffff" stroke="#cad4df"/>
+<text x="36" y="363" class="">Working tree only. Index and stash stay unchanged. This replaces full files, not patch hunks.</text>
+<rect x="678" y="409" width="140" height="35" rx="6" fill="#e6f0ff" stroke="#cad4df"/>
+<text x="691" y="432" class="label">Review 1 file</text>
+<rect x="582" y="409" width="86" height="35" rx="6" fill="#fff" stroke="#cad4df"/>
+<text x="595" y="432" class="">Cancel</text>
+</svg>

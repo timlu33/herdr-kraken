@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 464" role="img" aria-labelledby="title desc">
+<title id="title">New Stash</title><desc id="desc">All files require explicit acknowledgement of ignored files</desc>
+<style>text{font:15px system-ui,sans-serif;fill:#202e43}.title{font-weight:700;font-size:21px}.meta{fill:#54657b;font-size:14px}.label{fill:#1e548f;font-weight:600}.warning{fill:#933a21;font-weight:600}.code{font:14px monospace}</style>
+<rect x="1" y="1" width="838" height="462" rx="6" fill="#f6f8fb" stroke="#cad4df"/>
+<text x="22" y="34" class="title">New Stash</text>
+<text x="647" y="32" class="meta">DESIGN  /  PROPOSAL</text>
+<text x="22" y="62" class="meta">Local   /   ~/Developer/acme-api   /   feature/refresh   ·   HEAD 8a3b2c1</text>
+<rect x="20" y="78" width="800" height="85" rx="6" fill="#ffffff" stroke="#cad4df"/>
+<text x="36" y="105" class="meta">Message  ·  optional</text>
+<text x="36" y="137" class="">Refresh expired sessions</text>
+<rect x="20" y="175" width="395" height="119" rx="6" fill="#ffffff" stroke="#cad4df"/>
+<rect x="27" y="182" width="381" height="30" rx="6" fill="#e6f0ff" stroke="none"/>
+<text x="36" y="202" class="label">◉  Default</text>
+<text x="36" y="234" class="">○  Keep index</text>
+<text x="36" y="266" class="">○  Staged only</text>
+<rect x="425" y="175" width="395" height="119" rx="6" fill="#ffffff" stroke="#cad4df"/>
+<text x="441" y="202" class="">○  Tracked only</text>
+<text x="441" y="234" class="">○  Include untracked</text>
+<rect x="432" y="246" width="381" height="30" rx="6" fill="#e6f0ff" stroke="none"/>
+<text x="441" y="266" class="label">◉  All files, including ignored</text>
+<rect x="20" y="305" width="800" height="87" rx="6" fill="#ffffff" stroke="#cad4df"/>
+<text x="36" y="332" class="meta">2 staged   ·   1 unstaged   ·   3 untracked   ·   5 ignored   ·   No conflicts</text>
+<rect x="27" y="344" width="786" height="30" rx="6" fill="#fff1e6" stroke="none"/>
+<text x="36" y="364" class="warning">☐  I understand ignored files may contain secrets and will be removed from this worktree.</text>
+<rect x="608" y="409" width="210" height="35" rx="6" fill="#e6eaf0" stroke="#cad4df"/>
+<text x="621" y="432" class="meta">Create stash  ·  disabled</text>
+<rect x="513" y="409" width="85" height="35" rx="6" fill="#fff" stroke="#cad4df"/>
+<text x="526" y="432" class="">Cancel</text>
+</svg>

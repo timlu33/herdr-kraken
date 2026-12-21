@@ -22,9 +22,16 @@
 - 不為消除重複而統一寫入、傳輸及復原操作的錯誤處理，見 [ADR-0010](docs/adr/0010-defer-git-client-mutations.md)。
 - 遵守[憑證邊界](docs/safety/credential-handling.zh-TW.md)。認證交由 repo 所在機器的 `gh`／`glab`。不得記錄或傳給 AI 的內容包括 Token、帶憑證的 URL、未遮蔽的傳輸錯誤。`code:`、`diff:` 查詢不得自動寫入歷史。
 
+## 設計文件交付
+
+- 依[規範與範本](docs/development/documentation.zh-TW.md)保存會影響開發的設計，不依賴對話紀錄。新功能先寫情境、非目標、資料模型、失敗路徑和驗收條件。上游行為不明時在 [research](docs/research/) 記錄一手來源、版本限制與重現方式；預期結果不得冒充實測。
+- 重大取捨在 [adr](docs/adr/) 比較可行替代方案，寫明拒絕理由、代價及重評條件，連到研究與設計。標明提案、採納或取代；提案不得寫成已交付。實作後以程式與測試校正設計，保留不同於提案的原因。
+- 模組關係、非同步時序或安全邊界有變更時，同步更新對應架構、功能或安全頁的 Mermaid。重要介面設計以 `docs/assets/<slug>/` 的 SVG 線框圖保存，不能用提案圖代替實際操作截圖。沿用既有圖表，不為小修正另建空泛文件。
+- 純文件變更核對索引、相對連結、路徑、範例、圖中呼叫方向及失敗分支；渲染變更的 Mermaid，解析並預覽 SVG。明確報告無法核實的部分。
+
 ## 驗證與交付
 
 - 依[測試策略](docs/development/testing-strategy.zh-TW.md)執行受影響模組及呼叫端的測試。例如修改局部暫存時執行 `node --test tests/partial.test.mjs tests/work-git.test.mjs`。使用隔離的暫存 repo 驗證寫入、取消與過期快照，核對 HEAD、index 和工作樹，不在使用者的 repo 演練破壞性操作。
 - 修改 mod 程式後執行 `herdr-app check "$PWD"`，並用 `herdr-app status` 查看執行期錯誤。UI 變更還要在 Herdr 實際操作受影響流程；初始載入檢查無法覆蓋延遲渲染及非同步狀態。
-- 使用方式、入口或限制改變時，同步更新 [English README](README.md) 與[繁中 README](README.zh-TW.md)。設計、安全或交付範圍改變時更新對應文件與路線圖；重大取捨新增 `docs/adr/` 紀錄並連回被取代的決策。文件增刪或移動時更新索引。純文件變更檢查連結、路徑與範例即可。
+- 使用方式、入口或限制改變時，同步更新 [English README](README.md) 與[繁中 README](README.zh-TW.md)，介面變更補對應示範畫面。設計、安全或交付範圍改變時更新對應文件與路線圖；重大取捨新增 `docs/adr/` 紀錄並連回被取代的決策。文件增刪或移動時更新索引。
 - 以繁體中文回報變更、實際執行的檢查、結果及未驗證範圍。未經使用者明確要求不 commit；**同意 commit 不代表同意 push**。只提交本次變更，未獲明確授權不得推送、改寫歷史或刪除使用者工作。

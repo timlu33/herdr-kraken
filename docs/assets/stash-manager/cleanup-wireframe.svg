@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 464" role="img" aria-labelledby="title desc">
+<title id="title">Stash Cleanup</title><desc id="desc">Review two explicitly selected entries before deletion</desc>
+<style>text{font:15px system-ui,sans-serif;fill:#202e43}.title{font-weight:700;font-size:21px}.meta{fill:#54657b;font-size:14px}.label{fill:#1e548f;font-weight:600}.warning{fill:#933a21;font-weight:600}.code{font:14px monospace}</style>
+<rect x="1" y="1" width="838" height="462" rx="6" fill="#f6f8fb" stroke="#cad4df"/>
+<text x="22" y="34" class="title">Stash Cleanup</text>
+<text x="647" y="32" class="meta">DESIGN  /  PROPOSAL</text>
+<text x="22" y="62" class="meta">Local   /   ~/Developer/acme-api   /   feature/refresh   ·   HEAD 8a3b2c1</text>
+<rect x="20" y="78" width="800" height="153" rx="6" fill="#ffffff" stroke="#cad4df"/>
+<text x="36" y="105" class="meta">Older than 30 days ▾</text>
+<text x="266" y="105" class="meta">All branches ▾</text>
+<text x="520" y="105" class="meta">Message contains…</text>
+<rect x="27" y="117" width="786" height="30" rx="6" fill="#e6f0ff" stroke="none"/>
+<text x="36" y="137" class="label">☑  stash@{4}</text>
+<text x="214" y="137" class="label">38ba925</text>
+<text x="348" y="137" class="label">Temporary logging</text>
+<text x="664" y="137" class="label">35 days</text>
+<text x="36" y="169" class="">☐  stash@{5}</text>
+<text x="214" y="169" class="">409c846</text>
+<text x="348" y="169" class="">Preserve migration</text>
+<text x="664" y="169" class="">48 days</text>
+<rect x="27" y="181" width="786" height="30" rx="6" fill="#e6f0ff" stroke="none"/>
+<text x="36" y="201" class="label">☑  stash@{6}</text>
+<text x="214" y="201" class="label">acf988a</text>
+<text x="348" y="201" class="label">Old session tests</text>
+<text x="664" y="201" class="label">92 days</text>
+<rect x="20" y="242" width="800" height="150" rx="6" fill="#ffffff" stroke="#cad4df"/>
+<text x="36" y="269" class="meta">Review  /  2 of 3 candidates manually selected</text>
+<text x="36" y="301" class="code">38ba925  Temporary logging    ·    acf988a  Old session tests</text>
+<rect x="27" y="313" width="786" height="30" rx="6" fill="#fff1e6" stroke="none"/>
+<text x="36" y="333" class="warning">These entries will be removed for every linked worktree. There is no automatic undo.</text>
+<text x="36" y="365" class="">☐  Confirm removal of these two entries</text>
+<rect x="583" y="409" width="235" height="35" rx="6" fill="#e6eaf0" stroke="#cad4df"/>
+<text x="596" y="432" class="meta">Drop 2 stashes  ·  disabled</text>
+<rect x="496" y="409" width="77" height="35" rx="6" fill="#fff" stroke="#cad4df"/>
+<text x="509" y="432" class="">Back</text>
+</svg>

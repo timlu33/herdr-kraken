@@ -30,7 +30,8 @@
 
 ## 候選工作（非承諾）
 
-- **Stash Manager、Agent Selector**：現有右鍵操作和自動選擇不是管理器；先界定跨工作樹、代理離線與多選時的目標。
+- **Stash Manager（提案）**：[ADR-0011](adr/0011-stash-manager.md) 與[設計圖及驗收條件](features/stash-manager.zh-TW.md)。A～D 規劃清單、詳情、操作與建立，E～H 規劃選檔還原、建分支、比較與清理。現行 Graph 右鍵操作不代表這些階段已交付。
+- **Agent Selector**：現有自動選擇不是管理器；先界定跨工作樹、代理離線與多選時的目標。
 - **多選提交、Rebase Fixup／Edit、Conflict Resolver**：先定義順序、遇衝突時的中止及繼續方式。現有 Mark as Resolved 不是三方編輯器。
 - **大型 repo**：分開量測 history 深頁、工作樹掃描與遠端往返，才能決定是否做增量載入；目前的 Load more 不代表所有資料都增量更新。
 - **AI Review、Explain、Commit Split**：先界定可傳出的資料與人工核准點。草稿功能不授權自動寫入或推送。
