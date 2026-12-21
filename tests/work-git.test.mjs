@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,6 +16,7 @@ const hook = registerHooks({ resolve(id, ctx, next) {
 }});
 const { readChanges, applyChange, commitStaged, stagedSnapshot, draftSource, amendPreview } = await import('../staging/work-git.js');
 const { changeStash } = await import('../git/stash.js');
+const { workState, skipEmptyPick } = await import('../git/worktree.js');
 hook.deregister();
 
 function fixture(t) {
@@ -28,6 +29,77 @@ function fixture(t) {
   git('init','-q','-b','main');
   return {root,git,write,ctx:[root,env], snapshot:()=>stagedSnapshot(root,env), files:async()=> (await readChanges(root,env)).files};
 }
+
+function stoppedPick(t, sequence = false) {
+  const repo = fixture(t);
+  const {root,git,write,ctx:[,env]} = repo;
+  write('a','base'); git('add','a'); git('commit','-qm','base');
+  git('switch','-qc','topic');
+  write('a','theirs'); git('commit','-qam','theirs');
+  const pick = git('rev-parse','HEAD');
+  write('b','next'); git('add','b'); git('commit','-qm','next');
+  git('switch','-q','main');
+  write('a','ours'); git('commit','-qam','ours');
+  const args = sequence ? [pick,'topic'] : [pick];
+  assert.equal(spawnSync('git',['cherry-pick',...args],{cwd:root,env}).status,1);
+  assert.equal(git('rev-parse','CHERRY_PICK_HEAD'),pick);
+  return {...repo,pick,head:git('rev-parse','HEAD')};
+}
+
+test('resolving to HEAD offers skip, not another empty cherry-pick commit', async t => {
+  const {root,git,write,ctx,head,pick} = stoppedPick(t);
+  const conflict = await workState(...ctx);
+  assert.equal(conflict.conflicts,1);
+  assert.ok(!conflict.emptyPick);
+  write('a','ours'); git('add','a');
+  write('notes','untracked');
+  const work = await workState(...ctx);
+  assert.equal(work.op,'cherry-pick');
+  assert.equal(work.emptyPick.oid,pick);
+  assert.equal((await skipEmptyPick(...ctx,work.emptyPick)).code,0);
+  assert.equal((await workState(...ctx)).op,null);
+  assert.equal(git('rev-parse','HEAD'),head);
+  assert.equal(git('show',':a'),'ours');
+  assert.equal(readFileSync(join(root,'a'),'utf8'),'ours');
+  assert.equal(readFileSync(join(root,'notes'),'utf8'),'untracked');
+});
+
+test('a stale skip cannot discard unstaged or newly staged resolutions or skip a different pick', async t => {
+  const {root,git,write,ctx,head,pick} = stoppedPick(t);
+  write('a','ours'); git('add','a');
+  const {emptyPick} = await workState(...ctx);
+  write('a','edited');
+  for (const staged of [false,true]) {
+    if (staged) git('add','a');
+    const work = await workState(...ctx);
+    assert.equal(work.staged,staged);
+    assert.ok(!work.emptyPick);
+    assert.notEqual((await skipEmptyPick(...ctx,emptyPick)).code,0);
+    assert.equal(git('rev-parse','CHERRY_PICK_HEAD'),pick);
+    assert.equal(git('show',':a'),staged ? 'edited' : 'ours');
+    assert.equal(readFileSync(join(root,'a'),'utf8'),'edited');
+  }
+  write('a','ours'); git('add','a');
+  git('update-ref','CHERRY_PICK_HEAD',git('rev-parse','topic'));
+  assert.notEqual((await skipEmptyPick(...ctx,emptyPick)).code,0);
+  assert.equal(git('rev-parse','CHERRY_PICK_HEAD'),git('rev-parse','topic'));
+  assert.equal(git('rev-parse','HEAD'),head);
+});
+
+test('skip continues the reviewed sequence, but not an edited todo list', async t => {
+  const {root,git,write,ctx,head} = stoppedPick(t,true);
+  write('a','ours'); git('add','a');
+  const {emptyPick} = await workState(...ctx);
+  const todo = readFileSync(join(root,'.git/sequencer/todo'),'utf8');
+  write('.git/sequencer/todo',todo.split('\n')[0] + '\n');
+  assert.notEqual((await skipEmptyPick(...ctx,emptyPick)).code,0);
+  assert.equal(git('rev-parse','HEAD'),head);
+  write('.git/sequencer/todo',todo);
+  assert.equal((await skipEmptyPick(...ctx,emptyPick)).code,0);
+  assert.equal(git('rev-parse','HEAD^'),head);
+  assert.equal(git('show',':b'),'next');
+  assert.equal(git('status','--porcelain'),'');
+});
 
 test('stash rename preserves neighbours and parents; stale pop and drop refuse moved entries', async t => {
   const {root,git,write,ctx:[,on]} = fixture(t);

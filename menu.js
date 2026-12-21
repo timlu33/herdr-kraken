@@ -41,7 +41,7 @@ export function focusWorktree(dir, on, branch) {
 // The tallest a menu gets; past it, its items scroll.
 const MENU_MAX = 560;
 const ABORT = {
-  "cherry-pick": "git cherry-pick --continue, or git cherry-pick --abort",
+  "cherry-pick": "use Continue for staged changes or Skip for an empty pick",
   rebase: "git rebase --continue, or git rebase --abort",
   merge: "git commit, or git merge --abort",
   revert: "git revert --continue, or git revert --abort",
@@ -270,6 +270,11 @@ function choose(v, i, cx) {
           return;
         }
         if (args[0] === "switch" && showWorktreeTab(out, p.on, args[args.length - 1])) return;
+        // Git also suggests --skip on unresolved conflicts. Only an empty result suggests both.
+        if (it.op === "cherry-pick" && r.stderr.includes("--allow-empty") && r.stderr.includes("cherry-pick --skip")) {
+          notify({ title: "Empty cherry-pick", body: "Review your changes in Git Tree. Skip this commit if no changes are needed.", level: "warning" });
+          return;
+        }
         const conflict = /conflict/i.test(out);
         notify({
           title: conflict ? `${it.label}: conflicts` : `${it.label} failed`,

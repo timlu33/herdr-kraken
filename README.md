@@ -267,7 +267,10 @@ When a merge, rebase, cherry-pick or revert stops on conflicts, a bar under the 
 
 - **Open Changes**: opens the staging popup to review conflicted files and stage them after resolving them in your editor.
 - **Continue**: enabled once all conflicts are resolved and staged; uses the message git prepared, without an editor. Merges finish with `git commit --no-edit`.
+- **Skip _SHA_** replaces Continue when a cherry-pick has no conflicts or tracked changes. Check that the resolution is what you want. Skip omits this commit and resumes any remaining picks. Untracked files are not staged. If tracked edits are unstaged and nothing is staged, use **Open Changes** to review them first.
 - **Abort**: abandons the operation at any time.
+
+![Empty cherry-pick with the commit to skip](screenshot/demo-empty-pick.png)
 
 ### Amending the message
 

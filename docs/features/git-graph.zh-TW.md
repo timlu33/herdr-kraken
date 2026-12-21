@@ -4,6 +4,12 @@
 
 點一般提交看細節，再點檔名開啟 [Diff Viewer](diff-viewer.zh-TW.md)。列表有焦點時用 ↑/↓ 或 `k`/`j` 移動，`m` 開選單，Esc 取消選取。**在一般提交上按 Enter 或雙擊會嘗試切換分支**，不是展開細節。要比較兩筆提交，按住 Cmd/Ctrl 依序點選，見[版本比較](compare.zh-TW.md)。點 **Uncommitted changes** 則開啟該工作樹的[暫存視窗](staging-and-partial.zh-TW.md)。
 
+## Cherry-pick 沒有可提交的差異
+
+解完衝突後保留目前分支的內容，或套用已存在的變更，都可能留下 `CHERRY_PICK_HEAD` 但沒有暫存差異。[工作樹摘要](../../git/worktree.js) 依目前工作樹的 porcelain 狀態區分衝突、已暫存、僅有未暫存的追蹤檔和空結果。[提示列](../../views/conflict.js) 只在最後一種情況將 Continue 換成 **Skip 加上短 SHA**。這不是判斷兩筆提交語意相同，不自動跳過或建立空提交。
+
+驗收：保留我方內容並標記解決後，跳過單筆不移動 HEAD；若還有下一筆，Git 會接著套用。改成保留對方變更並暫存則可 Continue。預覽後修改追蹤檔或換掉待套用提交，舊的 Skip 必須拒絕，保留新內容並刷新。見[操作安全](../safety/git-operation-safety.zh-TW.md#衝突標記解決與繼續是兩個動作)。
+
 ## 哪些提交會進入圖中？
 
 [graph/quick.js](../../graph/quick.js) 預設讀 `git log --date-order --exclude=refs/stash --all`，另外讀 stash 清單，避免把 stash 的 index 等內部提交當成一般歷史。[git/log.js](../../git/log.js) 保留完整 SHA、父提交順序與 ref 類別。起始上限 500 筆，Git 多讀一筆以判斷是否顯示 **Load 500 more**；按下後提高上限、重讀並重排整段歷史，不是接上一張獨立的圖。

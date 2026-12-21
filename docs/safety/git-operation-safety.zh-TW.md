@@ -36,6 +36,8 @@
 
 套用時先取得該工作樹的 `index.lock`，重算指紋，在替代 index 對單一路徑執行 `git add --update`，驗證 staged blob 或刪除結果後才替換 index。遇到他人的鎖、含 NUL 的檔案、連結、子模組或巢狀 repo 就中止。此操作不建立 commit；[衝突提示列](../../views/conflict.js) 在衝突數歸零才啟用 Continue。Merge 用 `commit --no-edit`，其他操作執行各自的 `--continue`，仍可能在下一筆 commit 再次停下。
 
+若 cherry-pick 沒有衝突也沒有暫存差異，有追蹤檔修改時先檢查修改，否則可選 **Skip**。按鈕顯示 `CHERRY_PICK_HEAD` 的短 SHA。[執行前](../../git/worktree.js)重查追蹤檔狀態、完整來源 SHA、HEAD 與分支、sequencer 的待辦與設定；不符即停止。未追蹤檔不計入暫存差異。核對與 `cherry-pick --skip` 不是原子操作；Git 可能已跳過這筆，在下一筆才停下。遇錯先看 `git status` 和更新後的 SHA，不要連按。見[隔離測試](../../tests/work-git.test.mjs)。
+
 遇到 `Cannot lock the Git index`，先確認同一工作樹有沒有其他 Git 操作，不要直接刪除鎖檔。待操作結束後在原工作樹執行 `git status` 和 `git ls-files -u`。仍有未合併項目就重新預覽；若已沒有，先以 `git diff --cached` 檢視解法，再依 `git status` 所列操作決定是否繼續。**沒有未合併項目不代表一定有操作可繼續**，例如套用 stash 引起的衝突。
 
 ## 遠端：預覽不能隨背景 Fetch 改變

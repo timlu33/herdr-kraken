@@ -9,14 +9,18 @@ export const UNMERGED = new Set(["DD", "AU", "UD", "UA", "DU", "AA", "UU"]);
 async function workCounts(root, on) {
   const r = await gitResult(exec, { root, on }, ["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"]);
   if (r.code !== 0) return null;
-  const c = { added: 0, modified: 0, deleted: 0, conflicts: 0 };
+  const c = { added: 0, modified: 0, deleted: 0, conflicts: 0, staged: false, unstaged: false };
   for (const e of r.stdout.split("\0")) {
     if (!e) continue;
     const xy = e.slice(0, 2);
-    if (UNMERGED.has(xy)) c.conflicts++;
-    else if (xy === "??" || xy.includes("A")) c.added++;
+    if (UNMERGED.has(xy)) { c.conflicts++; continue; }
+    if (xy === "??" || xy.includes("A")) c.added++;
     else if (xy.includes("D")) c.deleted++;
     else c.modified++;
+    if (xy !== "??") {
+      if (xy[0] !== " ") c.staged = true;
+      if (xy[1] !== " ") c.unstaged = true;
+    }
   }
   return c;
 }
@@ -47,20 +51,49 @@ async function otherTrees(root, on) {
   return trees.filter(Boolean);
 }
 
-// The operation a conflict stopped, from the marker files git leaves in the git dir; null when none.
-// One shell call, so a remote repo costs one round trip.
-const OP_SCRIPT = `g=$(git rev-parse --absolute-git-dir) || exit 0
+// A skip resumes the sequencer. Bind it to the current pick, destination and remaining sequence.
+// Keep this in the marker probe so a remote repo still costs one round trip.
+const OP_SCRIPT = `g=$(git rev-parse --absolute-git-dir) || exit 1
 if [ -d "$g/rebase-merge" ] || [ -d "$g/rebase-apply" ]; then echo rebase
 elif [ -f "$g/MERGE_HEAD" ]; then echo merge
-elif [ -f "$g/CHERRY_PICK_HEAD" ]; then echo cherry-pick
+elif [ -f "$g/CHERRY_PICK_HEAD" ]; then
+  echo cherry-pick
+  git rev-parse --verify CHERRY_PICK_HEAD || exit 1
+  git rev-parse --verify HEAD || exit 1
+  git rev-parse --symbolic-full-name HEAD || exit 1
+  for file in todo opts head abort-safety; do
+    if [ -f "$g/sequencer/$file" ]; then
+      echo "$file"
+      git hash-object --no-filters -- "$g/sequencer/$file" || exit 1
+    fi
+  done
 elif [ -f "$g/REVERT_HEAD" ]; then echo revert; fi`;
 async function pendingOp(root, on) {
   const r = await exec("sh", ["-c", OP_SCRIPT], { cwd: root, on });
-  return r.code === 0 ? r.stdout.trim() || null : null;
+  if (r.code !== 0) return null;
+  const snapshot = r.stdout.trimEnd();
+  const [op, oid] = snapshot.split("\n", 2);
+  return op ? { op, oid, snapshot } : null;
+}
+
+const SKIP_SCRIPT = `changed() { echo "Cherry-pick or tracked files changed. Review before skipping." >&2; exit 1; }
+status=$(git --no-optional-locks -c core.fsmonitor=false status --porcelain=v1 --untracked-files=no --ignore-submodules=none) || exit 1
+[ -z "$status" ] || changed
+actual=$(
+${OP_SCRIPT}
+) || exit 1
+[ "$actual" = "$1" ] || changed
+GIT_EDITOR=true GIT_TERMINAL_PROMPT=0 exec git cherry-pick --skip`;
+
+export function skipEmptyPick(root, on, pick) {
+  return exec("sh", ["-c", SKIP_SCRIPT, "skip-empty-pick", pick.snapshot], { cwd: root, on, timeout: 120000 });
 }
 
 // The working tree's counts, any stopped operation and the other worktrees, compared between polls as one value.
 export async function workState(root, on) {
-  const [counts, op, trees] = await Promise.all([workCounts(root, on).catch(() => null), pendingOp(root, on).catch(() => null), otherTrees(root, on).catch(() => [])]);
-  return counts ? { ...counts, op, trees } : null;
+  const [counts, pending, trees] = await Promise.all([workCounts(root, on).catch(() => null), pendingOp(root, on).catch(() => null), otherTrees(root, on).catch(() => [])]);
+  if (!counts) return null;
+  const op = pending?.op ?? null;
+  const emptyPick = op === "cherry-pick" && !counts.conflicts && !counts.staged && !counts.unstaged ? pending : null;
+  return { ...counts, op, emptyPick, trees };
 }

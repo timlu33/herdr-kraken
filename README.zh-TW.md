@@ -267,7 +267,10 @@ merge、rebase、cherry-pick 或 revert 停在衝突時，標題下方會出現�
 
 - **Open Changes**：開啟 staging popup 檢視衝突檔案；在編輯器解決後，可在這裡 Stage。
 - **Continue**：所有衝突都解決並 stage 後才能按；沿用 git 準備好的訊息，不會開編輯器。merge 用 `git commit --no-edit` 完成。
+- **Skip _SHA_**：cherry-pick 沒有衝突且追蹤檔沒有變更時，取代 Continue。確認解法符合預期後再按，只跳過這筆，Git 會繼續套用後續提交。不會暫存未追蹤檔。若只有未暫存的追蹤檔變更，請先用 **Open Changes** 檢查。
 - **Abort**：隨時可以放棄這次操作。
+
+![空的 cherry-pick 與要跳過的提交](screenshot/demo-empty-pick.png)
 
 ### 修改 commit 訊息
 
