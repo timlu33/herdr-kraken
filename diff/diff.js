@@ -11,7 +11,8 @@ import { fileTree } from "./diff-tree.js";
 import { parsePatch, applyPartial } from "../staging/partial.js";
 import { readChanges } from "../staging/work-git.js";
 
-const READ = ["--literal-pathspecs", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "color.ui=never"];
+import { LITERAL_READ, PLAIN, DIFF } from "../git/options.js";
+import { gitResult } from "../git/client.js";
 // A diff longer than this is cut: a window is for reading, not for a generated lockfile.
 const MAX_LINES = 5000, MAX_LINE = 2000;
 const SIGN_WIDTH = 24;
@@ -140,12 +141,12 @@ function loadDiff(v, cx, snapshot, file, args) {
       }
       // Against the first parent, as the file list counted it; a root commit shows the file as added.
       // Uncommitted: the worktree against HEAD; an untracked file against nothing (exit 1 means "differs").
-      args ??= !work ? ["show", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "--diff-merges=first-parent", "--format=", p.hash, "--", cur.path]
-        : cur.untracked ? ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-index", "--", "/dev/null", cur.path]
-        : ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames",
+      args ??= !work ? ["show", ...PLAIN, "--no-renames", "--diff-merges=first-parent", "--format=", p.hash, "--", cur.path]
+        : cur.untracked ? [...DIFF, "--no-index", "--", "/dev/null", cur.path]
+        : [...DIFF, "--no-renames",
           ...(cur.scope === "staged" ? ["--cached"] : cur.scope === "unstaged" ? [] : ["HEAD"]), "--", cur.path];
       const flags = displayFlags(v);
-      const r = await exec("git", [...READ, args[0], ...flags, ...args.slice(1)], { cwd: p.root, on: p.on, timeout: 30000 });
+      const r = await gitResult(exec, p, [args[0], ...flags, ...args.slice(1)], { prefix: LITERAL_READ, timeout: 30000 });
       if (v.loadId !== id) return;
       if (r.code !== 0) {
         const noIndex = args.indexOf("--no-index"), separator = args.indexOf("--");

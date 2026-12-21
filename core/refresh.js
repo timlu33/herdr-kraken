@@ -4,7 +4,8 @@ import { invalidateChangedRefs } from "../providers/cache.js";
 import { LIMIT, SEP, parse, parseStashes } from "../git/log.js";
 import { withStashes, layoutGraph, withWork, markWork } from "../graph/layout.js";
 import { location, key } from "./repository.js";
-import { READ, workState } from "../git/worktree.js";
+import { workState } from "../git/worktree.js";
+import { gitResult } from "../git/client.js";
 import { findHits } from "../graph/search.js";
 
 // How often `git status` reruns with no change seen: a watched local repo rarely needs it,
@@ -28,8 +29,8 @@ export function poll(v, cx) {
   cx.spawn(async cx => {
     try {
       const [r, head, work] = await Promise.all([
-        exec("git", [...READ, "for-each-ref", "--format=%(refname) %(objectname)"], { cwd: root, on }).catch(() => null),
-        exec("git", [...READ, "rev-parse", "HEAD"], { cwd: root, on }).catch(() => null),
+        gitResult(exec, { root, on }, ["for-each-ref", "--format=%(refname) %(objectname)"]).catch(() => null),
+        gitResult(exec, { root, on }, ["rev-parse", "HEAD"]).catch(() => null),
         status ? workState(root, on) : v.work,
       ]);
       if (v.root !== root) return;
@@ -75,10 +76,10 @@ export function refresh(v, cx) {
   v.loading = true;
   cx.spawn(async cx => {
     try {
-      const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
+      const top = await gitResult(exec, { root: cwd, on }, ["rev-parse", "--show-toplevel"], { prefix: [] });
       if (key() !== next) return;
       if (top.code !== 0) { v.root = null; v.rows = []; v.error = "Not a git repository"; return; }
-      const root = top.stdout.trim(), git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
+      const root = top.stdout.trim(), git = (args) => gitResult(exec, { root, on }, args);
       const only = branchFilter(v, root, on);
       const [refs, head, branch, log, upstream, counts, work, stash, hosting] = await Promise.all([
         git(["for-each-ref", "--format=%(refname) %(objectname)"]),

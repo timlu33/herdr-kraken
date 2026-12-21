@@ -1,12 +1,8 @@
-const READ = ["--literal-pathspecs", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "color.ui=never"];
-const DIFF = ["diff", "--no-ext-diff", "--no-textconv", "--no-color"];
+import { DIFF } from "../git/options.js";
+import { gitRead } from "../git/client.js";
 const NAMES = { heads: "Local", remotes: "Remote", tags: "Tag" };
 
-async function git(exec, { root, on }, args, message) {
-  const result = await exec("git", [...READ, ...args], { cwd: root, on, timeout: 60000 });
-  if (result.code !== 0) throw new Error(message || result.stderr.trim() || `git ${args[0]} failed (exit ${result.code})`);
-  return result.stdout;
-}
+const git = (exec, ctx, args, message) => gitRead(exec, ctx, args, { message });
 
 export async function listRevisions(exec, ctx) {
   const output = await git(exec, ctx, ["for-each-ref", "--format=%(refname) %(symref)", "refs/heads", "refs/remotes", "refs/tags"]);

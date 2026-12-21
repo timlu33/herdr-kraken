@@ -319,7 +319,7 @@ Git Tree 會放在 Herdr 預設 layout 右側的面板裡，tab bar 右上角、
 |---|---|
 | `main.js` | 主畫面、選取、提交操作與 Fetch/Pull/Push |
 | `core/` | Repo 定位、刷新、輪詢與浮層生命週期 |
-| `git/` | 解析提交紀錄與檔案統計、讀取工作樹狀態 |
+| `git/` | 共用 Git 讀取參數與執行層、提交紀錄與檔案統計解析、工作樹狀態與 Stash 操作 |
 | `graph/` | 分支線排列、標籤尺寸、繪圖、搜尋、鍵盤與拖曳 |
 | `views/` | 工具列、提交詳情與衝突提示 |
 | `menu.js` | 右鍵選單與拖曳後的選單；以同一個 mod 的 popup 開啟（`props.menu`） |

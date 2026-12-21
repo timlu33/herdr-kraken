@@ -1,14 +1,13 @@
 import { exec } from "herdr";
 import { changed } from "../graph/layout.js";
 
-// Reads write nothing under .git, so polling never wakes a watcher.
-export const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "color.ui=never"];
+import { gitResult } from "./client.js";
 
 // Uncommitted files by kind, from `git status --porcelain -z`: added (new or untracked), deleted,
 // modified, and unmerged (a conflict left by a merge, rebase, cherry-pick or revert).
 const UNMERGED = new Set(["DD", "AU", "UD", "UA", "DU", "AA", "UU"]);
 async function workCounts(root, on) {
-  const r = await exec("git", [...READ, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"], { cwd: root, on });
+  const r = await gitResult(exec, { root, on }, ["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"]);
   if (r.code !== 0) return null;
   const c = { added: 0, modified: 0, deleted: 0, conflicts: 0 };
   for (const e of r.stdout.split("\0")) {
@@ -25,7 +24,7 @@ async function workCounts(root, on) {
 // The repo's other worktrees (`git worktree list`) that have uncommitted changes: folder, HEAD, branch, counts.
 // They aren't watched: they're recounted with the current one's slow fallback.
 async function otherTrees(root, on) {
-  const r = await exec("git", [...READ, "worktree", "list", "--porcelain"], { cwd: root, on });
+  const r = await gitResult(exec, { root, on }, ["worktree", "list", "--porcelain"]);
   if (r.code !== 0) return [];
   const list = r.stdout.split("\n\n").map(block => {
     const t = {};
@@ -36,7 +35,7 @@ async function otherTrees(root, on) {
   // Compare actual roots, not HEADs: distinct worktrees can share a commit.
   const seen = new Set([root]);
   const trees = await Promise.all(list.map(async t => {
-    const top = await exec("git", [...READ, "rev-parse", "--show-toplevel"], { cwd: t.worktree, on }).catch(() => null);
+    const top = await gitResult(exec, { root: t.worktree, on }, ["rev-parse", "--show-toplevel"]).catch(() => null);
     if (top?.code !== 0) return null;
     const path = top.stdout.replace(/\n$/, "");
     if (!path || seen.has(path)) return null;

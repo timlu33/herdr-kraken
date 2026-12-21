@@ -1,19 +1,18 @@
 import { exec } from "herdr";
 import { displayFlags } from "../diff/diff-display.js";
 
-const READ = ["--literal-pathspecs", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "color.ui=never"];
-const PLAIN = ["--no-ext-diff", "--no-textconv", "--no-color"];
-const DIFF = ["diff", ...PLAIN];
+import { PLAIN, DIFF } from "../git/options.js";
+import { gitRead } from "../git/client.js";
 
-async function run({ root, on }, command, args, allowed) {
+async function run({ root, on }, command, args) {
   const result = await exec(command, args, { cwd: root, on, timeout: 60000 });
-  if (result.code !== 0 && result.code !== allowed) {
+  if (result.code !== 0) {
     throw new Error(result.stderr.trim() || `${command} failed (exit ${result.code})`);
   }
   return result.stdout;
 }
 
-const git = (c, args, allowed) => run(c, "git", [...READ, ...args], allowed);
+const git = (ctx, args, allowed) => gitRead(exec, ctx, args, { allowed, label: "git" });
 
 function checkPath(path) {
   if (!path || path.split("/").some(part => !part || part === "." || part === "..")) throw new Error("Invalid file path.");

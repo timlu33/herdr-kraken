@@ -319,7 +319,7 @@ Git Tree then sits in the right-hand panel of Herdr's default layout, with a **G
 |---|---|
 | `main.js` | Main view, selection, commit actions and Fetch/Pull/Push |
 | `core/` | Repository context, refresh, polling and overlay lifecycle |
-| `git/` | Log and file-stat parsers, worktree status reads |
+| `git/` | Shared Git read options and execution, log and file-stat parsers, worktree status and stash operations |
 | `graph/` | Lane layout, label geometry, drawing, search, keyboard and dragging |
 | `views/` | Toolbar, commit details and conflict banner |
 | `menu.js` | Context menu and drop menu; opened as a popup of the same mod (`props.menu`) |

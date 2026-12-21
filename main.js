@@ -12,7 +12,7 @@ import { menuTargets } from "./providers/remote.js";
 import { invalidateRequests } from "./providers/cache.js";
 import { LABEL_TEXT } from "./graph/geometry.js";
 import { LIMIT, parseNumstat } from "./git/log.js";
-import { READ } from "./git/worktree.js";
+import { gitResult } from "./git/client.js";
 import { drawRow } from "./graph/render.js";
 import { toolbar } from "./views/toolbar.js";
 import { details, splitMove } from "./views/details.js";
@@ -78,7 +78,7 @@ export default class GitTree extends View {
           args = ["pull", "--ff-only"]; done = `Pulled ${upstream} into ${branch}`;
         } else {
           // A branch that was never pushed gets an upstream on the first remote, as GitKraken offers.
-          const remotes = (await exec("git", ["remote"], { cwd: root, on })).stdout.split("\n").filter(Boolean);
+          const remotes = (await gitResult(exec, { root, on }, ["remote"], { prefix: [] })).stdout.split("\n").filter(Boolean);
           const target = remotes.includes("origin") ? "origin" : remotes[0];
           if (!upstream && !target) throw new Error("This repository has no remote to push to.");
           args = upstream ? ["push"] : ["push", "--set-upstream", target, branch];
@@ -134,11 +134,11 @@ export default class GitTree extends View {
     cx.spawn(async cx => {
       try {
         // HEAD may have moved since the edit began (a commit made in a terminal): don't amend another commit.
-        const head = await exec("git", [...READ, "rev-parse", "HEAD"], { cwd: root, on });
+        const head = await gitResult(exec, { root, on }, ["rev-parse", "HEAD"]);
         if (head.stdout.trim() !== hash) throw new Error("HEAD moved since you started editing. Select the new HEAD and try again.");
         const r = await exec("env", ["GIT_EDITOR=true", "git", "commit", "--amend", "--only", "--allow-empty", "-m", msg], { cwd: root, on, timeout: 60000 });
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n").slice(-6).join("\n"));
-        const now = (await exec("git", [...READ, "rev-parse", "HEAD"], { cwd: root, on })).stdout.trim();
+        const now = (await gitResult(exec, { root, on }, ["rev-parse", "HEAD"])).stdout.trim();
         notify({ title: "Commit message amended", body: pushed ? `It was already on ${this.upstream}: Push offers a force push (--force-with-lease) to replace it there.` : undefined, level: "success", timeout: pushed ? 8000 : 3000 });
         this.editing = null; this.amendText.blur(); this.focus.focus();
         if (this.selected === hash) { this.selected = null; this.pick(now, cx); }
@@ -170,9 +170,9 @@ export default class GitTree extends View {
     if (w) { this.loadWork(w, cx); cx.notify(); return; }
     const { root, on } = this;
     cx.spawn(async cx => {
-      const r = await exec("git", [...READ, "show", "--no-patch", "--format=%H%n%an <%ae>%n%ad%n%n%B", hash], { cwd: root, on }).catch(e => ({ code: 1, stderr: String(e) }));
+      const r = await gitResult(exec, { root, on }, ["show", "--no-patch", "--format=%H%n%an <%ae>%n%ad%n%n%B", hash]).catch(e => ({ code: 1, stderr: String(e) }));
       // Changed files against the first parent (a root commit against nothing), each opening its diff.
-      const files = await exec("git", [...READ, "show", "--raw", "--numstat", "-z", "--no-renames", "--diff-merges=first-parent", "--format=", hash], { cwd: root, on }).catch(() => null);
+      const files = await gitResult(exec, { root, on }, ["show", "--raw", "--numstat", "-z", "--no-renames", "--diff-merges=first-parent", "--format=", hash]).catch(() => null);
       if (this.selected !== hash) return;
       this.detail = r.code === 0 ? r.stdout.trimEnd() : r.stderr.trim();
       // The message alone, after the hash, author, date and blank line.
@@ -185,7 +185,7 @@ export default class GitTree extends View {
 
   // A WIP row: its changed files against HEAD, untracked ones included, read in that worktree.
   loadWork(r, cx) {
-    const { on } = this, hash = r.hash, git = (args) => exec("git", [...READ, ...args], { cwd: r.dir, on }).catch(() => null);
+    const { on } = this, hash = r.hash, git = (args) => gitResult(exec, { root: r.dir, on }, args).catch(() => null);
     cx.spawn(async cx => {
       const [st, num] = await Promise.all([
         git(["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"]),
