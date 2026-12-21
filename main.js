@@ -1,6 +1,6 @@
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, TextView, InputState, Input, TextareaState, Textarea } from "gpui-base";
-import { spaces, panes, focused, exec, notify, props, run, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared, home } from "herdr";
+import { spaces, panes, focused, exec, notify, props, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared, home } from "herdr";
 import { openCommitMenu, openDropMenu, openStashMenu, openWorkMenu, initMenu, renderMenu, showWorktreeTab } from "./menu.js";
 import { openDiff, initDiff, renderDiff, closeDiff, ADD, DEL } from "./diff.js";
 import { initRebase, renderRebase, closeRebase } from "./rebase.js";
@@ -23,21 +23,15 @@ import { initBranchActions, renderBranchActions, closeBranchActions } from "./re
 import { repoAgent } from "./ai-commit.js";
 import { PROVIDER_CONFIG, readProviders, menuTargets } from "./providers/remote.js";
 import { invalidateRequests, invalidateChangedRefs } from "./providers/cache.js";
+import { LANE_W, GAP, MONO, LABEL_TEXT, LABEL_PAD, columns, labelText, labelWidth } from "./graph/geometry.js";
+import { LIMIT, SEP, parse, parseStashes, parseNumstat } from "./git/log.js";
+import { withStashes, layoutGraph, changed, withWork, markWork } from "./graph/layout.js";
 
-// Row geometry, shared by drawing and by hit-testing a press (rows can't own handlers).
-const LANE_W = 14, GAP = 6, MONO = 0.6, LABEL_TEXT = 10, LABEL_PAD = 12;
 // Drag auto-scroll: the band at each edge of the list, and how often it scrolls.
 const EDGE = 28, EDGE_TICK = 70;
-const labelText = (ref) => ref.head && ref.kind === "local" ? `● ${ref.name}` : ref.name;
-// CJK and emoji take two monospace columns; counting them as one put every later label in the wrong place.
-const WIDE = /[\p{Ideographic}\p{Emoji_Presentation}\p{Extended_Pictographic}\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\ufe10-\ufe19\ufe30-\ufe6f\uff01-\uff60\uffe0-\uffe6]/u;
-const columns = (s) => { let n = 0; for (const ch of s) n += WIDE.test(ch) ? 2 : 1; return n; };
-const labelWidth = (ref) => LABEL_PAD + columns(labelText(ref)) * LABEL_TEXT * MONO;
 
 // Reads write nothing under .git, so polling never wakes a watcher.
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "color.ui=never"];
-// Commits loaded at first, and how many more each "Load more" adds.
-const LIMIT = 500, SEP = "\x1f";
 // How often `git status` reruns with no change seen: a watched local repo rarely needs it,
 // a remote one (no watch) still wants to notice edits made there.
 const STATUS_FALLBACK = 30000, STATUS_REMOTE = 6000;
@@ -57,56 +51,6 @@ function location() {
 
 const key = () => JSON.stringify(location());
 
-// A `--decorate=full` name, typed: a local "feature/x" and a remote "origin/x" look alike when short.
-function parseRef(s) {
-  const head = s.startsWith("HEAD -> "), n = s.replace(/^HEAD -> /, "");
-  if (n === "HEAD") return { kind: "head", name: "HEAD", head: true };
-  if (n.startsWith("tag: ")) return { kind: "tag", name: n.slice(5).replace(/^refs\/tags\//, "") };
-  if (n.startsWith("refs/heads/")) return { kind: "local", name: n.slice(11), head };
-  if (n.startsWith("refs/remotes/")) return { kind: "remote", name: n.slice(13) };
-  return { kind: "other", name: n.replace(/^refs\//, "") };
-}
-
-// One commit line: full hash, parents, refs, subject, author, relative date.
-function parse(line) {
-  const [hash, parents, refs, subject, author, when] = line.split(SEP);
-  const list = refs ? refs.split(", ").filter(Boolean).map(parseRef) : [];
-  return {
-    hash, short: hash.slice(0, 7), parents: parents ? parents.split(" ") : [], subject, author, when,
-    refs: list, head: list.some(r => r.head),
-  };
-}
-
-// `git stash list`: one line per stash, newest first: its reflog name, hash, base commit, message, age.
-function parseStashes(out) {
-  return out.split("\n").filter(Boolean).map((line) => {
-    const [ref, hash, parents, subject, when] = line.split(SEP);
-    return { stash: ref, hash, short: hash.slice(0, 7), base: parents.split(" ")[0], subject: subject.replace(/^(WIP on|On) [^:]+: /, ""),
-      logMessage: subject, author: "", when, parents: [], refs: [] };
-  });
-}
-
-// Stashes sit just above the commit they were made on, in one extra lane right of the graph, joined
-// to that commit like a side branch. They're placed after the lanes are laid out, so they never
-// reshape the graph. A stash whose base isn't loaded (older than the limit, or outside a branch
-// filter) isn't shown. Returns the rows and the graph's new width.
-function withStashes(rows, stashes, width) {
-  const loaded = new Set(rows.map(r => r.hash)), shown = stashes.filter(s => loaded.has(s.base));
-  if (!shown.length) return { rows, width };
-  const lane = width, byBase = new Map();
-  for (const s of shown) byBase.set(s.base, [...(byBase.get(s.base) ?? []), s]);
-  const out = [];
-  for (const r of rows) {
-    const mine = byBase.get(r.hash) ?? [];
-    // Every lane that reaches the base from above passes by its stashes.
-    const through = [...new Set([...r.graph.through, ...r.graph.into])].sort((a, b) => a - b);
-    mine.forEach((s, n) => out.push({ ...s, graph: { col: lane, into: n ? [lane] : [], through, out: [lane], dashed: r.graph.dashed } }));
-    // The base takes the stash lane in, as it would a merged branch.
-    out.push(mine.length ? { ...r, graph: { ...r.graph, into: [...r.graph.into, lane] } } : r);
-  }
-  return { rows: out, width: width + 1 };
-}
-
 // The branch a double-click switches to: a local one first, else a remote to track.
 function switchTarget(row) {
   const local = row.refs.find(r => r.kind === "local" && !r.head);
@@ -115,36 +59,6 @@ function switchTarget(row) {
   // `git switch x` creates a local x tracking <remote>/x when exactly one remote has it.
   if (remote) return { branch: remote.name.slice(remote.name.indexOf("/") + 1), label: remote.name };
   return null;
-}
-
-// Lays commits out in lanes as Git Graph does. Commits come children-first (--date-order);
-// each lane waits for the hash it continues to. Per row: `through` lanes pass straight by,
-// `into` lanes end in the commit's dot, `out` lanes leave the dot towards its parents.
-function layoutGraph(commits) {
-  const lanes = [];
-  let width = 1;
-  const freeLane = () => { const f = lanes.indexOf(null); return f < 0 ? lanes.length : f; };
-  for (const c of commits) {
-    const before = lanes.slice();
-    let col = lanes.indexOf(c.hash);
-    if (col < 0) col = freeLane(); // A branch tip: nothing above leads here.
-    const into = [], through = [];
-    before.forEach((h, k) => {
-      if (h == null) return;
-      if (h === c.hash) { into.push(k); lanes[k] = null; } else through.push(k);
-    });
-    lanes[col] = null;
-    const out = [];
-    c.parents.forEach((p, n) => {
-      let j = lanes.indexOf(p);
-      if (j < 0) { j = n === 0 ? col : freeLane(); lanes[j] = p; }
-      out.push(j);
-    });
-    while (lanes.length && lanes[lanes.length - 1] == null) lanes.pop();
-    width = Math.max(width, before.length, lanes.length, col + 1);
-    c.graph = { col, into, through, out };
-  }
-  return width;
 }
 
 // Uncommitted files by kind, from `git status --porcelain -z`: added (new or untracked), deleted,
@@ -164,7 +78,6 @@ async function workCounts(root, on) {
   }
   return c;
 }
-const changed = (c) => c.added + c.modified + c.deleted + c.conflicts > 0;
 
 // The repo's other worktrees (`git worktree list`) that have uncommitted changes: folder, HEAD, branch, counts.
 // They aren't watched: they're recounted with the current one's slow fallback.
@@ -210,52 +123,11 @@ async function workState(root, on) {
   return counts ? { ...counts, op, trees } : null;
 }
 
-// Uncommitted-changes nodes, one per worktree with changes, joined to its HEAD by a dashed line:
-// the current worktree's on top, every other one just above its HEAD commit.
-// Not drawn when that HEAD isn't loaded (a branch filter without it), since the line would lead nowhere.
-function withWork(commits, headHash, work, root) {
-  const loaded = new Set(commits.map(c => c.hash));
-  const wip = (dir, head, { added, modified, deleted, conflicts }, branch) => ({
-    work: true, hash: dir === root ? "WORKTREE" : `WORKTREE:${dir}`, short: "WIP", subject: "Uncommitted changes", parents: [head], refs: [],
-    counts: { added, modified, deleted, conflicts }, dir, branch });
-  const above = new Map();
-  for (const t of work?.trees ?? []) if (loaded.has(t.head)) above.set(t.head, [...(above.get(t.head) ?? []), wip(t.path, t.head, t.counts, t.branch)]);
-  const rows = work && headHash && loaded.has(headHash) && changed(work) ? [wip(root, headHash, work, null)] : [];
-  for (const c of commits) rows.push(...(above.get(c.hash) ?? []), c);
-  return rows;
-}
-
-// Rows each dashed work line runs down, from its work row to its HEAD. It stops early where
-// a real commit above HEAD joins the same lane: from there on the line is history. A work row
-// whose lane already carries history (another worktree on a commit with children) only curves into it.
-function markWork(rows) {
-  rows.forEach((w, at) => {
-    if (!w.work) return;
-    const lane = w.graph.out[0], head = w.parents[0];
-    if (w.graph.through.includes(lane)) return;
-    for (let i = at + 1; i < rows.length; i++) {
-      (rows[i].graph.dashed ??= []).push(lane);
-      if (rows[i].hash === head || rows[i].graph.out.includes(lane)) break;
-    }
-  });
-}
-
 // Whether a commit matches a search: its subject, author, hash or any of its labels.
 function matches(r, q) {
   if (r.work) return false;
   return r.hash.startsWith(q) || r.subject.toLowerCase().includes(q) || r.author.toLowerCase().includes(q)
     || r.refs.some(x => x.name.toLowerCase().includes(q));
-}
-
-// `git show --numstat -z`: "added\tdeleted\tpath\0" per file; "-" counts mean binary.
-function parseNumstat(out) {
-  const parts = out.split("\0");
-  let at = 0;
-  while (parts[at]?.startsWith(":")) at += 2;
-  return parts.slice(at).filter(Boolean).map((e,i) => {
-    const [add, del, ...rest] = e.split("\t");
-    return { path: rest.join("\t"), deleted: at > 0 && parts[i*2].endsWith(" D"), add: add === "-" ? null : Number(add), del: del === "-" ? null : Number(del) };
-  });
 }
 
 const MIN_PANE = 40;
