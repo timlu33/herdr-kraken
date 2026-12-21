@@ -1,25 +1,12 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, InputState, TextareaState } from "gpui-base";
 import { exec, notify, props, theme, settings, checking, nextCommand, shared } from "herdr";
-import { openCommitMenu, openStashMenu, openWorkMenu, initMenu, renderMenu, showWorktreeTab } from "./menu.js";
-import { openDiff, initDiff, renderDiff, closeDiff } from "./diff.js";
-import { initRebase, renderRebase, closeRebase } from "./rebase.js";
-import { openForcePush, initForce, renderForce } from "./force.js";
+import { openCommitMenu, openStashMenu, openWorkMenu, showWorktreeTab } from "./menu.js";
+import { openDiff } from "./diff.js";
+import { openForcePush } from "./force.js";
 import { changeStash } from "./stash.js";
-import { openWorkFiles, initWorkFiles, renderWorkFiles, closeWorkFiles } from "./work.js";
-import { initRequest, renderRequest, closeRequest } from "./request.js";
-import { initCompare, renderCompare, closeCompare, selectedBase, selectBase, compareSelected } from "./compare.js";
-import { initFileMenu, renderFileMenu, closeFileMenu } from "./file-menu.js";
-import { initHistory, renderHistory, closeHistory } from "./history.js";
-import { initRestore, renderRestore, closeRestore } from "./restore.js";
-import { initManager, renderManager, closeManager } from "./refs/manager.js";
-import { initTagForm, renderTagForm, closeTagForm } from "./refs/tag-form.js";
-import { initTagDetails, renderTagDetails } from "./refs/tag-details.js";
-import { initReleaseNotes, renderReleaseNotes, closeReleaseNotes } from "./refs/release.js";
-import { initRecovery, renderRecovery, closeRecovery } from "./recovery/center.js";
-import { initTrees, renderTrees, closeTrees } from "./trees/manager.js";
-import { initCreate, renderCreate, closeCreate } from "./trees/create.js";
-import { initBranchActions, renderBranchActions, closeBranchActions } from "./refs/actions.js";
+import { openWorkFiles } from "./work.js";
+import { selectedBase, selectBase, compareSelected } from "./compare.js";
 import { repoAgent } from "./ai-commit.js";
 import { menuTargets } from "./providers/remote.js";
 import { invalidateRequests } from "./providers/cache.js";
@@ -34,6 +21,7 @@ import { setQuery, nextHit, searchBar } from "./graph/search.js";
 import { onKey } from "./graph/keyboard.js";
 import { press, dragMove, dragEnd, dropTarget, labelAt } from "./graph/drag.js";
 import { poll, refresh, loadMore, syncChanges } from "./core/refresh.js";
+import { overlayFor } from "./core/overlays.js";
 
 // The branch a double-click switches to: a local one first, else a remote to track.
 function switchTarget(row) {
@@ -47,27 +35,10 @@ function switchTarget(row) {
 
 export default class GitTree extends View {
   init(_props, cx) {
-    // Opened as its own popup menu, diff window, rebase window or force push dialog, not the tree.
-    if (props()?.trees) { this.isTrees = true; return initTrees(this,cx); }
-    if (props()?.treeCreate) { this.isCreate = true; return initCreate(this,cx); }
-    if (props()?.branchActions) { this.isBranchActions = true; return initBranchActions(this, cx); }
-    if (props()?.tagForm) { this.isTagForm = true; return initTagForm(this, cx); }
-    if (props()?.tagDetails) { this.isTagDetails = true; return initTagDetails(this, cx); }
-    if (props()?.releaseNotes) { this.isReleaseNotes = true; return initReleaseNotes(this, cx); }
-    if (props()?.recovery) { this.isRecovery = true; return initRecovery(this, cx); }
+    this.route = overlayFor(props());
+    if (this.route) return this.route.init(this, cx);
     this.tagSeq = shared("git-tree.tagsChanged")?.seq;
-    if (props()?.refsManager) { this.isManager = true; return initManager(this, cx); }
     this.branchSeq = shared("git-tree.branchesChanged")?.seq;
-    if (props()?.menu) { this.isMenu = true; return initMenu(this, cx); }
-    if (props()?.diff) { this.isDiff = true; return initDiff(this, cx); }
-    if (props()?.rebase) { this.isRebase = true; return initRebase(this, cx); }
-    if (props()?.forcePush) { this.isForce = true; return initForce(this, cx); }
-    if (props()?.workFiles) { this.isWorkFiles = true; return initWorkFiles(this, cx); }
-    if (props()?.createRequest) { this.isRequest = true; return initRequest(this, cx); }
-    if (props()?.compare) { this.isCompare = true; return initCompare(this, cx); }
-    if (props()?.fileMenu) { this.isFileMenu = true; return initFileMenu(this,cx); }
-    if (props()?.history) { this.isHistory = true; return initHistory(this,cx); }
-    if (props()?.restore) { this.isRestore = true; return initRestore(this,cx); }
     this.jumpSeq = shared("git-tree.jump")?.seq;
     this.rows = []; this.selected = null; this.detail = null; this.error = null; this.drag = null; this.work = null;
     this.listScroll = VirtualListScrollHandle.new(); this.xScroll = ScrollHandle.new(); this.focus = cx.focus_handle();
@@ -87,21 +58,7 @@ export default class GitTree extends View {
   }
 
   async close() {
-    if (this.isTrees) return closeTrees(this);
-    if (this.isCreate) return closeCreate(this);
-    if (this.isBranchActions) return closeBranchActions(this);
-    if (this.isTagForm) return closeTagForm(this);
-    if (this.isReleaseNotes) return closeReleaseNotes(this);
-    if (this.isRecovery) return closeRecovery(this);
-    if (this.isManager) return closeManager(this);
-    if (this.isDiff) return closeDiff(this);
-    if (this.isRebase) return closeRebase(this);
-    if (this.isWorkFiles) return closeWorkFiles(this);
-    if (this.isRequest) return closeRequest(this);
-    if (this.isCompare) return closeCompare(this);
-    if (this.isFileMenu) return closeFileMenu(this);
-    if (this.isHistory) return closeHistory(this);
-    if (this.isRestore) return closeRestore(this);
+    if (this.route) return this.route.close?.(this);
     this.watching?.pending?.cancel(); this.watching = null;
   }
 
@@ -374,24 +331,7 @@ export default class GitTree extends View {
   }
 
   render(cx) {
-    if (this.isTrees) return renderTrees(this,cx);
-    if (this.isCreate) return renderCreate(this);
-    if (this.isBranchActions) return renderBranchActions(this, cx);
-    if (this.isTagForm) return renderTagForm(this, cx);
-    if (this.isTagDetails) return renderTagDetails(this);
-    if (this.isReleaseNotes) return renderReleaseNotes(this);
-    if (this.isRecovery) return renderRecovery(this);
-    if (this.isManager) return renderManager(this, cx);
-    if (this.isMenu) return renderMenu(this, cx);
-    if (this.isDiff) return renderDiff(this, cx);
-    if (this.isRebase) return renderRebase(this, cx);
-    if (this.isForce) return renderForce(this, cx);
-    if (this.isWorkFiles) return renderWorkFiles(this, cx);
-    if (this.isRequest) return renderRequest(this, cx);
-    if (this.isCompare) return renderCompare(this);
-    if (this.isFileMenu) return renderFileMenu(this);
-    if (this.isHistory) return renderHistory(this);
-    if (this.isRestore) return renderRestore(this);
+    if (this.route) return this.route.render(this, cx);
     syncChanges(this, cx);
     const t = theme(), size = settings().font_size ?? 13, rows = this.rows;
     const base = this.root && selectedBase(this.root, this.on);
