@@ -1,23 +1,23 @@
-import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, TextView, InputState, Input, TextareaState, Textarea } from "gpui-base";
+import { View, div } from "gpui-kit";
+import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, InputState, Input, TextareaState } from "gpui-base";
 import { exec, notify, props, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared } from "herdr";
 import { openCommitMenu, openDropMenu, openStashMenu, openWorkMenu, initMenu, renderMenu, showWorktreeTab } from "./menu.js";
-import { openDiff, initDiff, renderDiff, closeDiff, ADD, DEL } from "./diff.js";
+import { openDiff, initDiff, renderDiff, closeDiff } from "./diff.js";
 import { initRebase, renderRebase, closeRebase } from "./rebase.js";
 import { openForcePush, initForce, renderForce } from "./force.js";
 import { changeStash } from "./stash.js";
 import { openWorkFiles, initWorkFiles, renderWorkFiles, closeWorkFiles } from "./work.js";
 import { initRequest, renderRequest, closeRequest } from "./request.js";
 import { initCompare, renderCompare, closeCompare, selectedBase, selectBase, compareSelected } from "./compare.js";
-import { openFileMenu, initFileMenu, renderFileMenu, closeFileMenu } from "./file-menu.js";
+import { initFileMenu, renderFileMenu, closeFileMenu } from "./file-menu.js";
 import { initHistory, renderHistory, closeHistory } from "./history.js";
 import { initRestore, renderRestore, closeRestore } from "./restore.js";
-import { openManager, initManager, renderManager, closeManager } from "./refs/manager.js";
+import { initManager, renderManager, closeManager } from "./refs/manager.js";
 import { initTagForm, renderTagForm, closeTagForm } from "./refs/tag-form.js";
 import { initTagDetails, renderTagDetails } from "./refs/tag-details.js";
 import { initReleaseNotes, renderReleaseNotes, closeReleaseNotes } from "./refs/release.js";
-import { openRecovery, initRecovery, renderRecovery, closeRecovery } from "./recovery/center.js";
-import { openTrees, initTrees, renderTrees, closeTrees } from "./trees/manager.js";
+import { initRecovery, renderRecovery, closeRecovery } from "./recovery/center.js";
+import { initTrees, renderTrees, closeTrees } from "./trees/manager.js";
 import { initCreate, renderCreate, closeCreate } from "./trees/create.js";
 import { initBranchActions, renderBranchActions, closeBranchActions } from "./refs/actions.js";
 import { repoAgent } from "./ai-commit.js";
@@ -30,6 +30,9 @@ import { location, key } from "./core/repository.js";
 import { READ, workState } from "./git/worktree.js";
 import { matches } from "./graph/matches.js";
 import { drawRow } from "./graph/render.js";
+import { toolbar } from "./views/toolbar.js";
+import { details, splitMove } from "./views/details.js";
+import { opBanner } from "./views/conflict.js";
 
 // Drag auto-scroll: the band at each edge of the list, and how often it scrolls.
 const EDGE = 28, EDGE_TICK = 70;
@@ -37,8 +40,6 @@ const EDGE = 28, EDGE_TICK = 70;
 // How often `git status` reruns with no change seen: a watched local repo rarely needs it,
 // a remote one (no watch) still wants to notice edits made there.
 const STATUS_FALLBACK = 30000, STATUS_REMOTE = 6000;
-// Text as one Markdown code block, shown verbatim: the fence is longer than any backtick run inside.
-const fence = (s) => { const f = "`".repeat(Math.max(3, ...(s.match(/`+/g) ?? []).map(m => m.length + 1))); return `${f}\n${s}\n${f}`; };
 
 // The branch a double-click switches to: a local one first, else a remote to track.
 function switchTarget(row) {
@@ -49,8 +50,6 @@ function switchTarget(row) {
   if (remote) return { branch: remote.name.slice(remote.name.indexOf("/") + 1), label: remote.name };
   return null;
 }
-
-const MIN_PANE = 40;
 
 export default class GitTree extends View {
   init(_props, cx) {
@@ -317,16 +316,6 @@ export default class GitTree extends View {
         notify({ title: `${op[0].toUpperCase()}${op.slice(1)} failed`, body: String(e?.message ?? e), level: "error", timeout: 10000 });
       } finally { this.remoteOp = null; this.stamp = null; this.refresh(cx); }
     });
-  }
-
-  remoteButton(op, label, count, t) {
-    const busy = this.remoteOp === op, idle = !this.remoteOp && this.root;
-    return h_flex().id(`git-tree-${op}`).h(24).px(7).gap(4).flex_none().items_center().rounded(6).text_size(11)
-      .border_1().border_color(t.border).text_color(idle ? t.foreground : t.dim)
-      .when(Boolean(idle), e => e.cursor_pointer().hover(s => s.bg(t.hover)))
-      .on_click((_e, cx) => this.remote(op, cx))
-      .child(busy ? `${label}…` : label)
-      .when(count > 0 && !busy, e => e.child(div().px(4).rounded(4).bg(t.accent + "33").text_color(t.accent).text_size(10).child(String(count))));
   }
 
   selectedRow() { return this.rows.find(r => r.hash === this.selected) ?? null; }
@@ -705,44 +694,6 @@ export default class GitTree extends View {
     if (row) openDropMenu(this.root, this.on, d.src, this.dropTarget(row, d.src));
   }
 
-  // A merge, rebase, cherry-pick or revert stopped on conflicts: what's left, and buttons to go on or back out.
-  opBanner(t) {
-    const op = this.op, n = this.work?.conflicts ?? 0, busy = this.opBusy;
-    const name = { merge: "Merge", rebase: "Rebase", "cherry-pick": "Cherry-pick", revert: "Revert" }[op] ?? op;
-    const button = (id, label, color, enabled, onClick) => h_flex().id(id).h(24).px(9).flex_none().items_center().rounded(6).text_size(11)
-      .border_1().border_color(enabled ? color : t.border).text_color(enabled ? color : t.dim)
-      .when(enabled, e => e.cursor_pointer().hover(s => s.bg(color + "22")).on_click((_e, cx) => onClick(cx)))
-      .child(busy === id ? `${label}…` : label);
-    return h_flex().h(38).flex_none().px(12).gap(8).items_center().border_b(1).border_color(t.border).bg(t.blocked + "18").text_size(12)
-      .child(div().flex_none().font_semibold().text_color(t.blocked).child(`${name} in progress`))
-      .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.muted)
-        .child(n ? `${n} conflicted file${n === 1 ? "" : "s"}: resolve, then Continue` : "Conflicts resolved: Continue to finish"))
-      .child(button("op-changes", "Open Changes", t.muted, true, () => this.openChanges()))
-      // Continue needs every conflict resolved and staged; git says which aren't if any remain.
-      .child(button("op-continue", "Continue", ADD, !busy && n === 0, cx => this.runOp("continue", cx)))
-      .child(button("op-abort", "Abort", DEL, !busy, cx => this.runOp("abort", cx)));
-  }
-
-  runOp(action, cx) {
-    if (!this.op || this.opBusy) return;
-    const { root, on, op } = this;
-    this.opBusy = `op-${action}`; cx.notify();
-    cx.spawn(async cx => {
-      try {
-        // A merge has no --continue before git 2.12, and every --continue would open an editor for the
-        // message: GIT_EDITOR=true keeps the message git prepared.
-        const args = op === "merge" && action === "continue" ? ["commit", "--no-edit"] : [op, `--${action}`];
-        const r = await exec("env", ["GIT_EDITOR=true", "GIT_TERMINAL_PROMPT=0", "git", ...args], { cwd: root, on, timeout: 120000 });
-        const out = (r.stderr || r.stdout).trim().split("\n").slice(-6).join("\n");
-        if (r.code === 0) notify({ title: action === "abort" ? `${op} aborted` : `${op} continued`, level: "success", timeout: 3000 });
-        // A rebase continues into the next commit and may stop on its conflicts: the banner stays.
-        else notify({ title: `${op} --${action} failed`, body: out, level: /conflict/i.test(out) ? "warning" : "error", timeout: 15000 });
-      } catch (e) {
-        notify({ title: `${op} --${action} failed`, body: String(e?.message ?? e), level: "error" });
-      } finally { this.opBusy = null; this.stamp = null; this.dirty = true; this.refresh(cx); }
-    });
-  }
-
   // Under the header: the search field with its match count, and the branch filter if one is set.
   searchBar(t) {
     const at = this.rows.findIndex(r => r.hash === this.selected), n = this.hits.indexOf(at);
@@ -827,38 +778,13 @@ export default class GitTree extends View {
     }
     const t = theme(), size = settings().font_size ?? 13, rows = this.rows;
     const base = this.root && selectedBase(this.root, this.on);
-    const commits = rows.filter(r => !r.work).length;
-    // Narrow panels drop the commit count so the branch name keeps its room.
-    const wide = (this.width ?? 0) >= 510;
     return v_flex().id("git-tree").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
       .on_size_change((s, cx) => { const z = settings().zoom ?? 1; if (Math.round(s.width / z) !== this.width) { this.width = Math.round(s.width / z); cx.notify(); } })
       .when(Boolean(this.split), e => e
-        .on_window_mouse_move((ev, cx) => this.splitMove(ev, cx))
+        .on_window_mouse_move((ev, cx) => splitMove(this, ev, cx))
         .on_window_mouse_up("left", (_ev, cx) => { this.split = null; cx.notify(); }))
-      .child(h_flex().h(42).flex_none().px(14).gap(6).items_center().border_b(1).border_color(t.border)
-        .child(div().flex_none().font_semibold().child("Git Tree"))
-        .when(Boolean(this.root) && wide, e => e.child(div().flex_none().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(`${commits}${this.limited ? "+" : ""} commits`)))
-        .child(h_flex().flex_1().min_w(0).justify_end()
-          .when(Boolean(this.root), e => e.child(div().id("git-tree-branches").min_w(0).px(5).py(4).rounded(4).cursor_pointer().hover(s => s.bg(t.hover))
-            .tooltip("Manage branches").on_click(() => openManager(this.root, this.on)).text_size(11).text_color(this.switching ? t.dim : t.ansi2)
-            .truncate().child(this.switching ? `switching to ${this.switching}…` : `${this.branch || "Branches"} ⌄`))))
-        .when(Boolean(this.root), e => e
-          .child(div().id("git-tree-tags").flex_none().px(5).py(4).rounded(4).text_size(11).text_color(t.ansi3)
-            .cursor_pointer().hover(s => s.bg(t.hover)).tooltip("Manage tags").on_click(() => openManager(this.root, this.on, "tags")).child("Tags"))
-          .child(div().id("git-tree-trees").flex_none().px(4).py(4).rounded(4).text_size(11).cursor_pointer().hover(s => s.bg(t.hover))
-            .tooltip("Worktree Manager").on_click(() => openTrees(this.root,this.on)).child(this.width >= 720 ? "Worktrees" : "WT"))
-          .child(h_flex().id("git-tree-recovery").flex_none().items_center().gap(4).px(4).py(4).rounded(4).text_size(11).text_color(t.muted)
-            .cursor_pointer().hover(s => s.bg(t.hover)).tooltip("Recovery Center · View reflog").on_click(() => openRecovery(this.root, this.on))
-            .child(svg("mods/git-tree/recovery/history.svg").size(14)).when(this.width >= 620, el => el.child("Reflog")))
-          .child(this.remoteButton("fetch", "Fetch", 0, t))
-          .child(this.remoteButton("pull", "Pull ↓", this.behind, t))
-          .child(this.remoteButton("push", "Push ↑", this.ahead, t)))
-        .when(Boolean(this.root), e => e.child(div().id("git-tree-search").px(6).py(4).rounded(4).cursor_pointer().hover(s => s.bg(t.hover))
-          .on_click((_e, cx) => this.searching ? this.closeSearch(cx) : this.openSearch(cx))
-          .child(svg("mods/workspace-chrome/search.svg").size(13).text_color(this.searching ? t.accent : t.muted))))
-        .child(div().id("git-tree-reload").px(6).rounded(4).text_size(12).text_color(t.muted).cursor_pointer().hover(s => s.bg(t.hover))
-          .on_click((_e, cx) => { invalidateRequests(this.root, this.on); this.stamp = null; this.refresh(cx); }).child(this.loading ? "…" : "↻")))
-      .when(Boolean(this.op && this.root), e => e.child(this.opBanner(t)))
+      .child(toolbar(this, t, rows))
+      .when(Boolean(this.op && this.root), e => e.child(opBanner(this, t)))
       .when(Boolean(this.searching || this.shownOnly), e => e.child(this.searchBar(t)))
       .when(Boolean(base), e => e.child(h_flex().h(28).flex_none().px(12).gap(8).items_center().bg(t.surface).text_size(11)
         .child(div().flex_none().text_color(t.accent).child(`Compare from ${base.label}`))
@@ -892,95 +818,7 @@ export default class GitTree extends View {
         .on_click((_e, cx) => this.loadMore(cx))
         .child(div().flex_1().child(`Showing the latest ${this.limit ?? LIMIT} commits`))
         .child(div().text_color(this.loading ? t.dim : t.accent).child(this.loading ? "Loading…" : `Load ${LIMIT} more`))))
-      // Message and files each scroll within their own cap, so a long message never hides the files.
-      // A capped overflow_y_scrollbar() measures its content at the cap and never scrolls, so each area
-      // is overflow_y_scroll() with its bar placed over it.
-      .when(Boolean(this.selected), e => e.child(v_flex().id("git-tree-detail").flex_none()
-        .child(this.splitter("git-tree-split-msg", "msg", t))
-        .child(this.editing ? this.amendEditor(t) : div().relative().flex_none()
-          .child(this.scrollArea("git-tree-detail-msg", this.paneH("msg"),
-            div().p(10).font_family(settings().font_family ?? "JetBrains Mono").text_size(11).text_color(t.muted)
-              // A fenced block keeps the message verbatim; its fence outruns any backticks in it.
-              .child(TextView.markdown(`git-tree-detail-${this.selected}`, fence(this.detail ?? "Loading…")).selectable(true))))
-          .when(this.canAmend(), e => e.child(div().id("git-tree-amend").absolute().top(6).right(12).p(4).rounded(5)
-            .bg(t.background).border_1().border_color(t.border).cursor_pointer().hover(s => s.bg(t.hover))
-            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-            .on_click((_e, cx) => this.startAmend(cx))
-            .child(svg("mods/workspace-chrome/square-pen.svg").size(13).text_color(t.muted)))))
-        .when(Boolean(this.files?.length), e => e
-          .child(this.splitter("git-tree-split-files", "files", t))
-          .child(div().relative().flex_none().pt(4)
-            .track_focus(this.fileFocus)
-            .on_mouse_down("left", () => this.fileFocus.focus())
-            .on_key_down((e, cx) => this.onFileKey(e, cx))
-            .child(this.fileList(t))
-            .child(Scrollbar.vertical("git-tree-detail-files").absolute().inset_0())))));
-  }
-
-  // Saved max heights of the message and files areas; the graph takes the rest.
-  paneH(which) {
-    const saved = Number(localStorage.getItem(`git-tree.h.${which}`));
-    return saved > 0 ? saved : which === "msg" ? (this.files?.length ? 140 : 300) : 160;
-  }
-
-  // A 5px bar on the border; dragging it resizes the areas on either side.
-  splitter(id, which, t) {
-    const active = this.split?.which === which;
-    return div().id(id).h(5).flex_none().relative().cursor_row_resize().hover(s => s.bg(t.hover))
-      .on_mouse_down("left", (ev, cx) => {
-        cx.stop_propagation();
-        const z = settings().zoom ?? 1;
-        this.split = { which, y: ev.position.y / z, msg: this.paneH("msg"), files: this.paneH("files"),
-          room: Math.max(0, (this.listScroll.viewport_size().height || 0) - MIN_PANE) };
-        cx.notify();
-      })
-      .child(div().absolute().left(0).right(0).top(2).h(1).bg(active ? t.accent : t.border));
-  }
-
-  splitMove(ev, cx) {
-    const s = this.split;
-    if (ev.pressed_button !== "left") { this.split = null; cx.notify(); return; }
-    const dy = ev.position.y / (settings().zoom ?? 1) - s.y;
-    if (s.which === "msg") {
-      // Graph above grows/shrinks; keep it at least MIN_PANE tall.
-      const msg = Math.max(MIN_PANE, Math.min(s.msg - dy, s.msg + s.room));
-      localStorage.setItem("git-tree.h.msg", String(Math.round(msg)));
-    } else {
-      // Trade height between message and files.
-      const d = Math.max(MIN_PANE - s.msg, Math.min(dy, s.files - MIN_PANE));
-      localStorage.setItem("git-tree.h.msg", String(Math.round(s.msg + d)));
-      localStorage.setItem("git-tree.h.files", String(Math.round(s.files - d)));
-    }
-    cx.notify();
-  }
-
-  // HEAD's or a stash's message as an editable field; ⌘Enter saves, Esc cancels.
-  amendEditor(t) {
-    const r = this.selectedRow(), isStash = Boolean(r?.stash);
-    const button = (id, label, primary, action) => div().id(id).px(9).py(3).rounded(5).text_size(11).cursor_pointer()
-      .when(primary, e => e.bg(this.amending ? t.dim : t.solid).text_color(t.solid_foreground))
-      .when(!primary, e => e.border_1().border_color(t.border).text_color(t.foreground).hover(s => s.bg(t.hover)))
-      .on_click((_e, cx) => action(cx)).child(label);
-    return v_flex().id("git-tree-amend-edit").flex_none().p(10).gap(8)
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_key_down((e, cx) => {
-        if (e.key === "escape") { this.cancelAmend(cx); cx.stop_propagation(); }
-        else if (e.keystroke === "cmd-enter" || e.keystroke === "ctrl-enter") { this.saveAmend(cx); cx.stop_propagation(); }
-      })
-      .child(div().text_size(11).text_color(t.muted).child(isStash ? `Edit ${r.stash} (${this.editing.slice(0, 7)}): edit the message` : `Amend ${this.editing.slice(0, 7)}: edit the message`))
-      .child(div().rounded(6).border_1().border_color(t.accent).px(8).py(6)
-        .child(Textarea.new(this.amendText).w_full().font_family(settings().font_family ?? "JetBrains Mono").text_size(12).text_color(t.foreground)))
-      .child(h_flex().gap(6).justify_end()
-        .child(div().flex_1().text_size(10.5).text_color(t.dim).child(isStash ? "⌘Enter to save · Esc to cancel" : "⌘Enter to amend · Esc to cancel"))
-        .child(button("git-tree-amend-cancel", "Cancel", false, cx => this.cancelAmend(cx)))
-        .child(button("git-tree-amend-save", isStash ? (this.amending ? "Saving…" : "Save") : (this.amending ? "Amending…" : "Amend"), true, cx => this.saveAmend(cx))));
-  }
-
-  // A vertical scroll area exactly `h` px tall (the user drags it to size).
-  scrollArea(id, h, content) {
-    return div().relative().flex_none()
-      .child(div().id(id).h(h).overflow_y_scroll().child(content))
-      .child(Scrollbar.vertical(id).absolute().inset_0());
+      .when(Boolean(this.selected), e => e.child(details(this, t)));
   }
 
   matchesJump(jump) {
@@ -1007,29 +845,4 @@ export default class GitTree extends View {
     this.jumpSeq = null; this.refresh(cx);
   }
 
-  // The commit's (or worktree's) files: a click opens that file's diff in a window.
-  fileList(t) {
-    return v_flex().id("git-tree-detail-files").h(this.paneH("files")).px(6).pb(8).text_size(11.5)
-      .overflow_y_scroll().track_scroll(this.filesScroll)
-      .children(this.files.map((f, i) => {
-        const slash = f.path.lastIndexOf("/");
-        return h_flex().id(`gt-file-${i}`).h(24).flex_none().px(6).gap(8).items_center().rounded(6).cursor_pointer()
-          .when(i === this.selectedFile, e => e.bg(t.selected))
-          .hover(s => s.bg(t.hover))
-          .on_mouse_down("right", (_e, cx) => {
-            cx.stop_propagation();
-            const r = this.selectedRow();
-            openFileMenu({ root: r.work ? r.dir : this.root, on: this.on, path: f.path, hash: r.work ? "HEAD" : r.hash,
-              mayRename: f.added && this.files.some(file => file.deleted), conflict: f.conflict,
-              work: Boolean(r.work), added: f.added, untracked: Boolean(f.untracked), deleted: f.deleted, subject: r.subject });
-          })
-          .on_click((_e, cx) => { this.selectedFile = i; this.fileFocus.focus(); this.openDiff(f, i); cx.notify(); })
-          .child(h_flex().flex_1().min_w(0)
-            .child(div().min_w(0).truncate().text_color(t.dim).child(slash < 0 ? "" : f.path.slice(0, slash + 1)))
-            .child(div().flex_none().max_w(280).truncate().text_color(t.foreground).child(f.path.slice(slash + 1))))
-          .child(f.untracked ? div().flex_none().text_color(ADD).child("untracked")
-            : f.add == null ? div().flex_none().text_color(t.dim).child("binary")
-            : h_flex().flex_none().gap(6).child(div().text_color(ADD).child(`+${f.add}`)).child(div().text_color(DEL).child(`−${f.del}`)));
-      }));
-  }
 }
