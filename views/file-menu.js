@@ -7,7 +7,7 @@ import { applyResolve, previewResolve } from "../staging/resolve-git.js";
 
 const OPEN = "git-tree.fileMenuOpen";
 const RESOLVE_OPEN = "git-tree.resolveOpen";
-const absolute = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
+export const absolute = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
 function name(path) {
   const end = path.endsWith("/") ? path.length - 1 : path.length;
   return path.slice(path.lastIndexOf("/", end - 1) + 1, end);
@@ -99,20 +99,25 @@ export function closeFileMenu(v) {
   if (v.menuOverlay != null && shared(v.openKey)?.overlay === v.menuOverlay) setShared(v.openKey, null);
 }
 
+// Launch the macOS text editor, never execute a file via its default association.
+export async function openLocalFile(c, label, reveal = false) {
+  try {
+    const path = absolute(c.root, c.workPath ?? c.path);
+    const result = await exec("/usr/bin/open", [reveal ? "-R" : "-t", path], { on: null, timeout: 10000 });
+    if (result.code !== 0) throw new Error(result.stderr.trim() || `Cannot open ${path}`);
+  } catch (e) {
+    notify({ title: `${label} failed`, body: String(e?.message ?? e), level: "error" });
+  }
+}
+
 function choose(v, item, cx) {
   if (v.busy || !enabled(v, item)) return;
   const c = v.file, { action, label } = item;
   if (action === "edit" || action === "reveal") {
-    // Launch the macOS text editor, never execute a file via its default association.
     v.busy = item; cx.notify();
     cx.spawn(async () => {
-      try {
-        const path = absolute(c.root, c.workPath ?? c.path);
-        const result = await exec("/usr/bin/open", [action === "edit" ? "-t" : "-R", path], { on: c.on ?? null, timeout: 10000 });
-        if (result.code !== 0) throw new Error(result.stderr.trim() || `Cannot open ${path}`);
-      } catch (e) {
-        notify({ title: `${label} failed`, body: String(e?.message ?? e), level: "error" });
-      } finally { closeOverlay(v.menuOverlay); }
+      await openLocalFile(c, label, action === "reveal");
+      closeOverlay(v.menuOverlay);
     });
     return;
   }

@@ -56,16 +56,18 @@ function diffRows(lines) {
   });
 }
 
-/** Opens the diff of `file` ({ path, untracked? }) in commit `r` (or WIP row, diffed in `root` against HEAD) as a window; one window, each file replaces the last. */
-export function openDiff(root, on, r, file, files, index) {
+// A search result can have a different file order from the graph (renames),
+// and a stash's untracked files come from a separate root commit.
+export function openDiff(root, on, r, file, files, index, { tree = false, syncGraph = true } = {}) {
   if (!r || !file) return;
-  const list = (files?.length ? files : [file]).map(f => ({ path: f.path, untracked: Boolean(f.untracked), scope: f.scope ?? r.scope }));
+  const list = (files?.length ? files : [file]).map(f => ({ path: f.path, oldPath: f.oldPath, status: f.status,
+    sourceHash: f.sourceHash, untracked: Boolean(f.untracked), scope: f.scope ?? r.scope }));
   openOverlay({
     mod: "git-tree", kind: "window", key: "git-tree-diff", width: 820, height: 560,
     props: {
       diff: true, root, on, hash: r.hash, short: r.short, subject: r.subject,
       path: file.path, work: Boolean(r.work), untracked: Boolean(file.untracked),
-      files: list, index: index ?? 0,
+      files: list, index: index ?? 0, tree, syncGraph,
     },
   });
 }
@@ -77,6 +79,7 @@ export function initDiff(v, cx) {
   if (p.work) setShared("git-tree.diffOpen", { root: p.root, on: p.on ?? null, overlay: p.overlay });
   v.files = p.files?.length ? p.files : [{ path: p.path, untracked: Boolean(p.untracked) }];
   v.index = Math.max(0, Math.min(v.files.length - 1, p.index ?? 0));
+  v.showTree = p.tree && v.files.length > 1;
   v.diffTreeScroll = VirtualListScrollHandle.new();
   initDiffBody(v);
   v.handle = cx.focus_handle();
@@ -136,12 +139,14 @@ function loadDiff(v, cx, snapshot, file, args) {
         cur.conflict = state.files.some(f => f.path === cur.path && f.conflict);
       }
       if (image) {
-        await loadImages(v, p, cur, snapshot, id, path);
+        await loadImages(v, cur.sourceHash ? { ...p, hash: cur.sourceHash } : p, cur, snapshot, id, path);
         return;
       }
       // Against the first parent, as the file list counted it; a root commit shows the file as added.
       // Uncommitted: the worktree against HEAD; an untracked file against nothing (exit 1 means "differs").
-      args ??= !work ? ["show", ...PLAIN, "--no-renames", "--diff-merges=first-parent", "--format=", p.hash, "--", cur.path]
+      args ??= !work ? ["show", ...PLAIN, "--root", "--no-show-signature", "--no-notes", "--diff-merges=first-parent", "--format=",
+        ...(cur.oldPath ? ["--find-renames", "--find-copies-harder", "--diff-filter=RC"] : ["--no-renames"]),
+        cur.sourceHash ?? p.hash, "--", ...(cur.oldPath ? [cur.oldPath] : []), cur.path]
         : cur.untracked ? [...DIFF, "--no-index", "--", "/dev/null", cur.path]
         : [...DIFF, "--no-renames",
           ...(cur.scope === "staged" ? ["--cached"] : cur.scope === "unstaged" ? [] : ["HEAD"]), "--", cur.path];
@@ -154,7 +159,7 @@ function loadDiff(v, cx, snapshot, file, args) {
           v.note = (r.stderr || r.stdout).trim() || "Cannot read this diff"; return;
         }
       }
-      const cut = showPatch(v, r.stdout, cur.oldPath);
+      const cut = showPatch(v, r.stdout, cur.oldPath, cur.status);
       if (!v.rows.length) return;
       if (work && !cur.conflict && (cur.scope === "staged" || cur.scope === "unstaged" || cur.untracked)) {
         if (flags.length) v.partialReason = "Read only · Reset view to apply partial changes.";
@@ -169,10 +174,11 @@ function loadDiff(v, cx, snapshot, file, args) {
   });
 }
 
-export function showPatch(v, raw, oldPath) {
+export function showPatch(v, raw, oldPath, status) {
   const all = raw.replace(/\n$/, "").split("\n"), first = all.findIndex(l => l.startsWith("@@"));
   if (first < 0) {
-    v.note = /^Binary files/m.test(raw) ? "Binary file · no text diff" : oldPath ? `Renamed from ${oldPath} · no text changes` : "No text changes";
+    v.note = /^Binary files/m.test(raw) ? "Binary file · no text diff" : oldPath
+      ? `${status === "C" ? "Copied" : "Renamed"} from ${oldPath} · no text changes` : "No text changes";
     return;
   }
   const lines = all.slice(first, first + MAX_LINES).map(l => l.length > MAX_LINE ? l.slice(0, MAX_LINE) + "… (line cut)" : l);
@@ -194,7 +200,7 @@ function stepFile(v, delta, cx) {
   if (next === v.index) return;
   const p = props();
   v.index = next;
-  setShared("git-tree.diffFile", { root: p.root, hash: p.hash, index: next, seq: Date.now() });
+  if (p.syncGraph) setShared("git-tree.diffFile", { root: p.root, hash: p.hash, index: next, seq: Date.now() });
   loadDiff(v, cx);
   cx.notify();
 }

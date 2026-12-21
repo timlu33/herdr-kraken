@@ -7,6 +7,7 @@ import { location, key } from "./repository.js";
 import { workState } from "../git/worktree.js";
 import { gitResult } from "../git/client.js";
 import { findHits } from "../graph/search.js";
+import { visitResult, restoreGraph } from "../graph/visit.js";
 
 // How often `git status` reruns with no change seen: a watched local repo rarely needs it,
 // a remote one (no watch) still wants to notice edits made there.
@@ -69,6 +70,7 @@ export function refresh(v, cx) {
   const { cwd, on } = location(), next = key();
   if (next !== v.key) {
     v.key = next; v.root = null; v.branch = null; v.rows = []; v.selected = null; v.selectedFile = -1; v.detail = null; v.stamp = null; v.limit = LIMIT;
+    v.restoreGraph = null;
     v.watching?.pending?.cancel(); v.watching = null;
   }
   if (checking()) return;
@@ -142,6 +144,7 @@ export function refresh(v, cx) {
       else if (v.editing && !sel?.stash && v.editing !== v.headHash) v.editing = null;
       // A selected WIP row's files follow the worktree.
       if (sel?.work) v.loadWork(sel, cx);
+      restoreGraph(v, cx);
     } catch (e) { if (key() === next) v.error = String(e?.message ?? e); }
     finally {
       v.loading = false; cx.notify();
@@ -162,6 +165,11 @@ function jumpTo(v, jump, cx) {
   const i = v.rows.findIndex(r => r.hash === jump.hash);
   if (i >= 0) {
     v.pick(jump.hash, cx); v.listScroll.scroll_to_item(i, "center"); v.focus.focus(); return;
+  }
+  if (jump.searchTip) {
+    if (v.shownOnly === jump.searchTip) return notify({ title: "Search result unavailable", body: jump.hash, level: "warning" });
+    visitResult(v, jump.searchTip);
+    v.jumpSeq = null; refresh(v, cx); return;
   }
   // A reflog-only commit may never appear in --all. Show its history directly
   // instead of repeatedly doubling the graph limit looking for a lost tip.

@@ -45,7 +45,7 @@ export function diffArgs(snapshot, file) {
 
 // --raw and --numstat emit the same queue in order. Consume NUL-delimited paths
 // separately from headers: tabs and newlines are legal in either rename path.
-function readStats(output) {
+export function readStats(output) {
   const records = output.split("\0"), files = [];
   let i = 0, added = 0, deleted = 0;
   while (records[i].startsWith(":")) {

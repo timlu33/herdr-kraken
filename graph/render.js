@@ -8,7 +8,7 @@ import { matches } from "./matches.js";
 const LANES = ["ansi4", "ansi2", "ansi5", "ansi3", "ansi6", "ansi1"];
 
 // A local path under the home folder, written from ~.
-const tilde = (p) => { const h = home(); return h && p.startsWith(h + "/") ? "~" + p.slice(h.length) : p; };
+export const tilde = (p) => { const h = home(); return h && p.startsWith(h + "/") ? "~" + p.slice(h.length) : p; };
 
 // Dots and curves, one stroked path per lane colour. Rows join seamlessly at their edges.
 function drawGraph(v, g, head, t, h, work, stash) {

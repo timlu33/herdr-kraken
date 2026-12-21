@@ -75,6 +75,10 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 
 ### 搜尋與篩選
 
+按 `/` 或 `⌘F`，再選 **Advanced Search**（窄面板為 **Advanced**）。按 Enter 或 Search 才查詢完整可用歷史，不受圖上 500 筆限制，也不自動 Fetch。淺層複製只能搜尋本機已有的歷史。Cancel 停止後續批次，Load more 載入下一頁。
+
+可輸入 `author:me after:2026-01-01 file:*.kt -is:merge`，或用篩選按鈕設定後按 Apply，再按 Search。不同欄位取交集，同欄位多個選項取聯集。空白用引號包住（`message:"fix login"`），點條件標籤可移除。也可試 `branch:current is:unpublished`（需有上游）、`range:v1..v2 change:deleted` 或 `is:stash`。日期以本地時區的提交日期為準，包含起訖日。選取結果可查看詳情與差異。**Show in Graph** 必要時會切換至較舊的歷史，按 **Back to Previous Graph** 回到原圖。
+
 - 搜尋比對訊息、作者、hash 開頭與標籤名稱；不符合的 commit 會變淡，打字時自動跳到第一筆。Enter/↓ 下一筆，Shift-Enter/↑ 上一筆，Esc 關閉。
 - 右鍵選單的「Show only \<branch\>」會只顯示那個分支的歷史；標題下方的 chip 可以取消。
 
@@ -321,6 +325,7 @@ Git Tree 會放在 Herdr 預設 layout 右側的面板裡，tab bar 右上角、
 | `core/` | Repo 定位、刷新、輪詢與浮層生命週期 |
 | `git/` | 共用 Git 讀取參數與執行層、提交紀錄與檔案統計解析、工作樹狀態與 Stash 操作 |
 | `graph/` | 分支線排列、標籤尺寸、繪圖、搜尋、鍵盤與拖曳 |
+| `search/` | 完整歷史搜尋、查詢語法、篩選與結果詳情 |
 | `views/` | 工具列、提交詳情與衝突提示 |
 | `menu.js` | 右鍵選單與拖曳後的選單；以同一個 mod 的 popup 開啟（`props.menu`） |
 | `providers/provider-menu.js`、`providers/` | 遠端與分支判斷、CLI 查詢、分支檢查、推送與建立 MR / PR |

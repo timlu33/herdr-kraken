@@ -75,6 +75,10 @@ After clicking the list (or reaching it with `pane.go`):
 
 ### Search and filter
 
+Press `/` or `⌘F`, then **Advanced Search** ( **Advanced** in narrow panels). Enter or Search scans available history beyond the graph's 500 commits, without fetching. Shallow clones only include local history. Cancel stops further batches; Load more continues the result list.
+
+Type `author:me after:2026-01-01 file:*.kt -is:merge` or use the filter buttons and Apply, then Search. Different fields combine with AND, repeated alternatives with OR. Quote spaces (`message:"fix login"`); remove a condition with its chip. Try `branch:current is:unpublished` (requires an upstream), `range:v1..v2 change:deleted`, or `is:stash`. Dates include both endpoints, using local committer dates. Select a result for details and diffs. **Show in Graph** opens older history when necessary; **Back to Previous Graph** restores the original view.
+
 - Search matches messages, authors, hash prefixes and label names. Non-matching commits are dimmed, and typing jumps to the first match. Enter/↓ goes to the next match, Shift-Enter/↑ to the previous, Esc closes.
 - "Show only \<branch\>" in the context menu shows only that branch's history; the chip under the title removes the filter.
 
@@ -321,6 +325,7 @@ Git Tree then sits in the right-hand panel of Herdr's default layout, with a **G
 | `core/` | Repository context, refresh, polling and overlay lifecycle |
 | `git/` | Shared Git read options and execution, log and file-stat parsers, worktree status and stash operations |
 | `graph/` | Lane layout, label geometry, drawing, search, keyboard and dragging |
+| `search/` | Full-history search, query syntax, filters and result details |
 | `views/` | Toolbar, commit details and conflict banner |
 | `menu.js` | Context menu and drop menu; opened as a popup of the same mod (`props.menu`) |
 | `providers/provider-menu.js`, `providers/` | Remote and branch resolution, CLI lookups, branch checks, push and MR / PR creation |

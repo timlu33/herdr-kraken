@@ -16,8 +16,10 @@ import { initRecovery, renderRecovery, closeRecovery } from "../recovery/center.
 import { initTrees, renderTrees, closeTrees } from "../trees/manager.js";
 import { initCreate, renderCreate, closeCreate } from "../trees/create.js";
 import { initBranchActions, renderBranchActions, closeBranchActions } from "../refs/actions.js";
+import { initAdvanced, renderAdvanced, closeAdvanced } from "../search/manager.js";
 
 const routes = [
+  ["advancedSearch", { init: initAdvanced, render: renderAdvanced, close: closeAdvanced }],
   ["trees", { init: initTrees, render: renderTrees, close: closeTrees }],
   ["treeCreate", { init: initCreate, render: renderCreate, close: closeCreate }],
   ["branchActions", { init: initBranchActions, render: renderBranchActions, close: closeBranchActions }],

@@ -5,7 +5,7 @@ import { gitResult } from "./client.js";
 
 // Uncommitted files by kind, from `git status --porcelain -z`: added (new or untracked), deleted,
 // modified, and unmerged (a conflict left by a merge, rebase, cherry-pick or revert).
-const UNMERGED = new Set(["DD", "AU", "UD", "UA", "DU", "AA", "UU"]);
+export const UNMERGED = new Set(["DD", "AU", "UD", "UA", "DU", "AA", "UU"]);
 async function workCounts(root, on) {
   const r = await gitResult(exec, { root, on }, ["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"]);
   if (r.code !== 0) return null;
