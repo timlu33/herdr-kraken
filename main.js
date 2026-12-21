@@ -1,6 +1,6 @@
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, TextView, InputState, Input, TextareaState, Textarea } from "gpui-base";
-import { spaces, panes, focused, exec, notify, props, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared, home } from "herdr";
+import { exec, notify, props, theme, settings, window, checking, watchFolder, nextCommand, shared, setShared, home } from "herdr";
 import { openCommitMenu, openDropMenu, openStashMenu, openWorkMenu, initMenu, renderMenu, showWorktreeTab } from "./menu.js";
 import { openDiff, initDiff, renderDiff, closeDiff, ADD, DEL } from "./diff.js";
 import { initRebase, renderRebase, closeRebase } from "./rebase.js";
@@ -25,13 +25,13 @@ import { PROVIDER_CONFIG, readProviders, menuTargets } from "./providers/remote.
 import { invalidateRequests, invalidateChangedRefs } from "./providers/cache.js";
 import { LANE_W, GAP, MONO, LABEL_TEXT, LABEL_PAD, columns, labelText, labelWidth } from "./graph/geometry.js";
 import { LIMIT, SEP, parse, parseStashes, parseNumstat } from "./git/log.js";
-import { withStashes, layoutGraph, changed, withWork, markWork } from "./graph/layout.js";
+import { withStashes, layoutGraph, withWork, markWork } from "./graph/layout.js";
+import { location, key } from "./core/repository.js";
+import { READ, workState } from "./git/worktree.js";
 
 // Drag auto-scroll: the band at each edge of the list, and how often it scrolls.
 const EDGE = 28, EDGE_TICK = 70;
 
-// Reads write nothing under .git, so polling never wakes a watcher.
-const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "color.ui=never"];
 // How often `git status` reruns with no change seen: a watched local repo rarely needs it,
 // a remote one (no watch) still wants to notice edits made there.
 const STATUS_FALLBACK = 30000, STATUS_REMOTE = 6000;
@@ -41,16 +41,6 @@ const fence = (s) => { const f = "`".repeat(Math.max(3, ...(s.match(/`+/g) ?? []
 // A local path under the home folder, written from ~.
 const tilde = (p) => { const h = home(); return h && p.startsWith(h + "/") ? "~" + p.slice(h.length) : p; };
 
-// The repo of the focused pane, as the Changes panel finds it.
-function location() {
-  const space = spaces().find((s) => s.active), f = focused();
-  const pane = f?.pane ? panes().find(p => p.pane === f.pane) : null;
-  const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
-  return { cwd: pane?.cwd || f?.cwd || space?.folder, on };
-}
-
-const key = () => JSON.stringify(location());
-
 // The branch a double-click switches to: a local one first, else a remote to track.
 function switchTarget(row) {
   const local = row.refs.find(r => r.kind === "local" && !r.head);
@@ -59,68 +49,6 @@ function switchTarget(row) {
   // `git switch x` creates a local x tracking <remote>/x when exactly one remote has it.
   if (remote) return { branch: remote.name.slice(remote.name.indexOf("/") + 1), label: remote.name };
   return null;
-}
-
-// Uncommitted files by kind, from `git status --porcelain -z`: added (new or untracked), deleted,
-// modified, and unmerged (a conflict left by a merge, rebase, cherry-pick or revert).
-const UNMERGED = new Set(["DD", "AU", "UD", "UA", "DU", "AA", "UU"]);
-async function workCounts(root, on) {
-  const r = await exec("git", [...READ, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"], { cwd: root, on });
-  if (r.code !== 0) return null;
-  const c = { added: 0, modified: 0, deleted: 0, conflicts: 0 };
-  for (const e of r.stdout.split("\0")) {
-    if (!e) continue;
-    const xy = e.slice(0, 2);
-    if (UNMERGED.has(xy)) c.conflicts++;
-    else if (xy === "??" || xy.includes("A")) c.added++;
-    else if (xy.includes("D")) c.deleted++;
-    else c.modified++;
-  }
-  return c;
-}
-
-// The repo's other worktrees (`git worktree list`) that have uncommitted changes: folder, HEAD, branch, counts.
-// They aren't watched: they're recounted with the current one's slow fallback.
-async function otherTrees(root, on) {
-  const r = await exec("git", [...READ, "worktree", "list", "--porcelain"], { cwd: root, on });
-  if (r.code !== 0) return [];
-  const list = r.stdout.split("\n\n").map(block => {
-    const t = {};
-    for (const l of block.split("\n")) { const i = l.indexOf(" "); t[i < 0 ? l : l.slice(0, i)] = i < 0 ? "" : l.slice(i + 1); }
-    return t;
-  }).filter(t => t.worktree && t.worktree !== root && t.HEAD && !("bare" in t) && !("prunable" in t));
-  // Git may list a submodule's administrative directory instead of its checkout.
-  // Compare actual roots, not HEADs: distinct worktrees can share a commit.
-  const seen = new Set([root]);
-  const trees = await Promise.all(list.map(async t => {
-    const top = await exec("git", [...READ, "rev-parse", "--show-toplevel"], { cwd: t.worktree, on }).catch(() => null);
-    if (top?.code !== 0) return null;
-    const path = top.stdout.replace(/\n$/, "");
-    if (!path || seen.has(path)) return null;
-    seen.add(path);
-    const counts = await workCounts(path, on).catch(() => null);
-    if (!counts || !changed(counts)) return null;
-    return { path, head: t.HEAD, branch: t.branch?.replace(/^refs\/heads\//, "") ?? null, counts };
-  }));
-  return trees.filter(Boolean);
-}
-
-// The operation a conflict stopped, from the marker files git leaves in the git dir; null when none.
-// One shell call, so a remote repo costs one round trip.
-const OP_SCRIPT = `g=$(git rev-parse --absolute-git-dir) || exit 0
-if [ -d "$g/rebase-merge" ] || [ -d "$g/rebase-apply" ]; then echo rebase
-elif [ -f "$g/MERGE_HEAD" ]; then echo merge
-elif [ -f "$g/CHERRY_PICK_HEAD" ]; then echo cherry-pick
-elif [ -f "$g/REVERT_HEAD" ]; then echo revert; fi`;
-async function pendingOp(root, on) {
-  const r = await exec("sh", ["-c", OP_SCRIPT], { cwd: root, on });
-  return r.code === 0 ? r.stdout.trim() || null : null;
-}
-
-// The working tree's counts, any stopped operation and the other worktrees, compared between polls as one value.
-async function workState(root, on) {
-  const [counts, op, trees] = await Promise.all([workCounts(root, on).catch(() => null), pendingOp(root, on).catch(() => null), otherTrees(root, on).catch(() => [])]);
-  return counts ? { ...counts, op, trees } : null;
 }
 
 // Whether a commit matches a search: its subject, author, hash or any of its labels.
