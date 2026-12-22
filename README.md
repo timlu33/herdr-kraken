@@ -168,8 +168,8 @@ Click **Tags** in the graph header or switch from **Branches**. Search all tags 
 
 ![Release holds for pending UAT](screenshot/demo-holds.png)
 
-- Right-click the **two-parent merge into trunk** → **Hold for Release…**, or open **Tags → Holds → + New Hold**. Check the merge SHA, Jira ID and reason. Enter the ID manually if needed. `feature/JXDC-3801_login_fix` becomes `hold/1222_JXDC-3801` on December 22. The date marks the first hold, not an expiry.
-- **Push tag to origin** starts checked. This can trigger tag pipelines. An existing name is never replaced. When origin is configured, creation checks it for duplicates even for local-only holds. A failed push keeps the annotated local tag; use **Retry Push**.
+- Right-click the **two-parent merge into trunk** → **Hold for Release…**, or open **Tags → Holds → + New Hold**. Check the merge SHA, label and reason. The label defaults to the source branch's Jira IDs, or to the branch name without one; edit it if needed. `feature/JXDC-3801_login_fix` becomes `hold/1222_JXDC-3801` on December 22. The date marks the first hold, not an expiry.
+- **Push tag to origin** starts checked. This can trigger tag pipelines. An existing name is never replaced; the form offers a numbered name for you to review. A merge can have only one hold. When origin is configured, creation checks it for duplicates even for local-only holds. A failed push keeps the annotated local tag; use **Retry Push**.
 - Local `hold/` labels are orange. Right-click one for details, **View Changes** against the first parent, or **Open Hold Manager**. Search by date prefix, Jira ID, SHA or local annotation. **Refresh origin** checks the shared tags; fetch a remote-only tag to read its reason. Previous release selection ignores holds.
 - After UAT passes, choose **Unhold** and confirm the deletion scope. Matching tags are removed from origin first, then locally. A tag on just one side is removed only there. Conflicting objects or a changed preview stop deletion. Other clones keep their own local tags. No release branch is created, reverted or restored.
 

@@ -18,7 +18,7 @@ const hook = registerHooks({
 });
 const { readTags, readTagDetail, createTag, remoteTags, invalidateTags, changeTag } = await import("../refs/tag-git.js");
 const { previewUnhold, unhold } = await import("../refs/unhold.js");
-const { holdId, holdName } = await import("../refs/hold.js");
+const { holdLabel, holdName } = await import("../refs/hold.js");
 hook.deregister();
 
 const remote = "team/origin";
@@ -49,14 +49,16 @@ function fixture(t) {
   return { dir, ctx, bare, git, server, init, list, change };
 }
 
-test("Hold names use one normalized Jira ID and the local first-hold date", () => {
+test("Hold names use normalized Jira IDs, or the branch name without one, and the local first-hold date", () => {
   for (const branch of ["feature/JXDC-3801_login_fix", "bugfix/jxdc-3801", "feature/JXDC-3801"]) {
-    const id = holdId(`Merge branch '${branch}' into 'trunk'`);
-    assert.equal(holdName(id, new Date(2026, 11, 22)), "hold/1222_JXDC-3801");
+    assert.equal(holdName(holdLabel(branch), new Date(2026, 11, 22)), "hold/1222_JXDC-3801");
   }
   assert.equal(holdName("APP-7", new Date(2027, 0, 5)), "hold/0105_APP-7");
-  assert.equal(holdId("Merge JXDC-3801 and JXDC-3802"), "");
-  assert.equal(holdId("Merge feature/login"), "");
+  assert.equal(holdName("jxdc-3801_login", new Date(2027, 0, 5)), "hold/0105_JXDC-3801_login");
+  for (const [branch, label] of [["JXDC-3801_jxdc-3802_refactor", "JXDC-3801_JXDC-3802"], ["JXDC-3801_JXDC-3801", "JXDC-3801"],
+    ["refactor/core_sharedViewModel", "core_sharedViewModel"], ["baseline-profile/2.1.85", "baseline-profile-2.1.85"], ["feature/登入", ""]]) {
+    assert.equal(holdLabel(branch), label);
+  }
 });
 
 test("Unhold removes only the reviewed annotation on both sides without changing the release", async t => {

@@ -168,8 +168,8 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 
 ![待 UAT 的上版管制清單](screenshot/demo-holds.png)
 
-- 右鍵點選**合入 trunk 的雙親 Merge Commit** → **Hold for Release…**，或從 **Tags → Holds → + New Hold** 開啟。確認合併 SHA、Jira ID 和原因；無法辨識時手動輸入 ID。例：12 月 22 日將 `feature/JXDC-3801_login_fix` 標為 `hold/1222_JXDC-3801`。日期代表首次 Hold，不會自動到期。
-- **Push tag to origin** 預設勾選，可能觸發 Tag Pipeline。已有同名標籤不會覆寫。若已設定 origin，取消推送仍會先連線查重。推送失敗保留本機附註標籤，可按 **Retry Push**。
+- 右鍵點選**合入 trunk 的雙親 Merge Commit** → **Hold for Release…**，或從 **Tags → Holds → + New Hold** 開啟。確認合併 SHA、標籤名稱和原因。名稱預設用來源分支的 Jira ID，沒有 ID 時用分支名，也可自行修改。例：12 月 22 日將 `feature/JXDC-3801_login_fix` 標為 `hold/1222_JXDC-3801`。日期代表首次 Hold，不會自動到期。
+- **Push tag to origin** 預設勾選，可能觸發 Tag Pipeline。已有同名標籤不會覆寫，會改用加上序號的名稱供你確認。同一筆 merge 只能有一個 Hold。若已設定 origin，取消推送仍會先連線查重。推送失敗保留本機附註標籤，可按 **Retry Push**。
 - 圖上本機 `hold/` 標籤以橘色顯示。右鍵可看詳情、用 **View Changes** 與第一親比較，或開啟 **Open Hold Manager**。可搜尋日期前綴、Jira ID、SHA 或本機附註。**Refresh origin** 查詢共享標籤；只有遠端有的標籤須先 Fetch 才能看原因。自動選擇上一版時略過 Hold。
 - UAT 通過後選 **Unhold**，核對範圍再按一次確認。兩側一致時先刪 origin 再刪本機；只有單側時只刪該側。物件衝突或預覽過期會停止。其他人的本機標籤不會同步刪除。不建立、Revert 或還原任何 Release Branch。
 
