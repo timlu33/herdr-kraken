@@ -2,7 +2,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex, Input, Scrollbar, v_virtual_list } from "gpui-base";
 import { theme } from "herdr";
 import { HOLD_COLOR } from "../refs/hold.js";
-import { describe } from "./report.js";
+import { describe, planText } from "./report.js";
 
 const ROW = 32;
 const names = { trunk: "Trunk", line: "Line", base: "Compare with" };
@@ -86,8 +86,14 @@ function footer(v, t) {
       data.holds.outside.length > 0 && `${data.holds.outside.length} Holds outside the listed merges`].filter(Boolean).join(" · "), t.dim).text_size(11));
 }
 
+function plan(v) {
+  const { data } = v;
+  if (v.plan) return planText(v.plan, data.base);
+  return data.cut === data.line.hash && !data.base ? "Not cut yet · Choose the previous version under Compare with to plan the next one" : null;
+}
+
 export function renderReleaseLine(v) {
-  const t = theme(), p = v.picker;
+  const t = theme(), p = v.picker, next = v.data && !p ? plan(v) : null;
   return v_flex().id("release-line").size_full().min_h(0).bg(t.background).text_color(t.foreground).text_size(12)
     .track_focus(v.handle).on_key_down((e, cx) => keyDown(v, e, cx))
     .child(line().px(14).h(44).gap(8).bg(t.chrome)
@@ -100,6 +106,7 @@ export function renderReleaseLine(v) {
     .when(Boolean(p), el => el.child(line().px(14).h(51).child(div().flex_1().min_w(0).px(9).py(5).border_1().border_color(t.input).rounded(6).bg(t.raised)
       .child(Input.new(v.search).w_full().h(22).text_color(t.foreground)))))
     .when(Boolean(v.error) && !p, el => el.child(text(v.error, t.ansi1).px(14).py(5).flex_none()))
+    .when(Boolean(next), el => el.child(text(next, t.ansi6).px(14).pb(10).flex_none()))
     .child(p ? picker(v, t) : merges(v, t))
     .when(Boolean(v.data) && !p, el => el.child(footer(v, t)));
 }

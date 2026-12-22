@@ -1,10 +1,10 @@
 import { exec } from "herdr";
-import { gitRead } from "../git/client.js";
+import { gitRead, gitResult } from "../git/client.js";
 import { sourceLabel } from "../refs/hold-create.js";
 import { holdIds } from "../refs/hold.js";
 import { readTags, remoteTags } from "../refs/tag-git.js";
 import { mergeTags } from "../refs/tag-list.js";
-import { indexHistory, netState } from "./net-state.js";
+import { indexHistory, leftBehind, netState } from "./net-state.js";
 
 const LIMIT = 500, FIELDS = 6;
 const LOG = ["log", "--no-show-signature", "--no-notes", "-z", "--format=%H%x00%P%x00%an <%ae>%x00%at%x00%s%x00%B"];
@@ -34,6 +34,33 @@ async function readHolds(ctx) {
   return { rows: mergeTags(rows, snapshot, false, true), origin, checkedAt: snapshot?.checkedAt ?? null };
 }
 
+/**
+ * Apply changes to a tree one after another and list the ones that conflict. Refs, the
+ * index and files stay as they are; Git only stores temporary objects. Null when it cannot tell.
+ */
+async function conflicts(ctx, start, changes) {
+  const found = [];
+  let tree = `${start}^{tree}`;
+  for (const { m, undo } of changes) {
+    const [from, to] = undo ? [m.hash, m.parent] : [m.parent, m.hash];
+    const { code, stdout } = await gitResult(exec, ctx, ["--no-replace-objects", "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", `--merge-base=${from}`, tree, to]);
+    if (code !== 0 && code !== 1) return null; // Needs Git 2.45 or later.
+    const [next, ...files] = stdout.split("\0").filter(Boolean);
+    if (code) found.push({ m, files });
+    tree = next;
+  }
+  return found;
+}
+
+/** Estimate the conflicts of both ways to start, then prefer the one with fewer. */
+export async function tryPlan(ctx, plan, base) {
+  const step = undo => m => ({ m, undo });
+  const [cut, onward] = await Promise.all([conflicts(ctx, plan.start, plan.exclude.map(step(true))),
+    conflicts(ctx, base.hash, [...plan.restore.map(step(false)), ...plan.remove.map(step(true))])]);
+  if (!cut || !onward) return plan;
+  return { ...plan, conflicts: { cut, onward }, recut: cut.length === onward.length ? plan.recut : cut.length < onward.length };
+}
+
 /** The current branch, and a key for preferences shared by the repo's worktrees. */
 export async function readPlace(ctx) {
   const [head, common] = await Promise.all([
@@ -56,15 +83,15 @@ export async function readLine(ctx, refs, limit = LIMIT) {
 
   const byMerge = new Map();
   for (const row of holds.rows) byMerge.set(row.hash, [...(byMerge.get(row.hash) ?? []), row]);
-  const merges = listed.map(({ hash, subject, authorTime }) => ({ hash, subject, time: authorTime, ...now.states.get(hash),
+  const merges = listed.map(({ hash, parents, subject, authorTime }) => ({ hash, parent: parents[0], subject, time: authorTime, ...now.states.get(hash),
     was: was?.states.get(hash).state ?? null, holds: byMerge.get(hash) ?? [], ids: holdIds(sourceLabel(subject)).split("_").filter(Boolean) }));
   const ships = m => m.state === "included" || m.state === "restored";
   // A held issue may have more merges that nobody marked.
   for (const m of merges) if (m.holds.length) {
     m.related = merges.filter(o => o !== m && !o.holds.length && ships(o) && o.ids.some(id => m.ids.includes(id))).length;
   }
-  const known = new Set(listed.map(m => m.hash));
+  const known = new Set(listed.map(m => m.hash)), brief = commits => commits.map(({ hash, subject }) => ({ hash, subject })).reverse();
   return { trunk, line, base, cut: now.cut, truncated: found.length > limit, merges,
-    others: now.others.map(({ hash, subject }) => ({ hash, subject })).reverse(),
+    others: brief(now.others), left: brief(was ? leftBehind(index, was.others, line.hash) : []),
     holds: { origin: holds.origin, checkedAt: holds.checkedAt, outside: holds.rows.filter(row => !known.has(row.hash)).map(row => row.name) } };
 }

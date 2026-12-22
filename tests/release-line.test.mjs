@@ -16,8 +16,8 @@ const hook = registerHooks({
     return name === "herdr" ? { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(host)}` } : next(name, context);
   },
 });
-const { readLine } = await import("../release/line-git.js");
-const { groupLine, lineReport } = await import("../release/report.js");
+const { readLine, tryPlan } = await import("../release/line-git.js");
+const { groupLine, lineReport, planCut } = await import("../release/report.js");
 hook.deregister();
 
 // Each feature adds one file, so the files on a branch show what it really ships.
@@ -49,7 +49,9 @@ function fixture(t) {
       return [name, m.state];
     }));
   };
-  return { root, git, write, merge, revert, cut, read, states };
+  // Run the commands of a report as a person would paste them.
+  const run = report => execFileSync("sh", ["-ec", /```sh\n([^]*?)```/.exec(report)[1]], { cwd: root, env: env(), stdio: "pipe" });
+  return { root, git, write, merge, revert, cut, read, states, run };
 }
 
 test("follow excludes, restores and later picks on a release line", async t => {
@@ -150,6 +152,64 @@ test("compare with the previous version and sort out Holds", async t => {
   assert.deepEqual(group(back, "others"), ["Bump version"]);
   assert.match(lineReport(back), /## No longer shipped since v2 · 3\n/);
   assert.match(lineReport(await read("v2")), /No comparison selected/);
+});
+
+test("preview the next version before cutting, and run the suggested commands", async t => {
+  const { git, write, merge, revert, cut, read, states, run } = fixture(t);
+  const hold = (name, hash) => git("tag", "-am", `Waiting for ${name}`, `hold/1222_${name}`, hash);
+  const names = rows => rows.map(m => /feature\/([^']+)/.exec(m.subject)[1]);
+  const rows = (data, key) => (groupLine(data).find(g => g.key === key)?.rows ?? []).map(r => r.subject);
+  const A = merge("APP-1"), B = merge("APP-2"), old = merge("APP-3"); hold("APP-3", old);
+  cut("v1"); revert("-m", "1", B, A);
+  write("hotfix"); git("commit", "-qm", "Fix only here"); write("copied"); git("commit", "-qm", "Fix copied back"); const copied = git("rev-parse", "HEAD");
+  git("switch", "-q", "trunk"); git("cherry-pick", copied);
+  const C = merge("APP-4"); merge("APP-5"); const D = merge("APP-6");
+  hold("APP-1", A); hold("APP-4", C); hold("APP-6", D);
+
+  const data = await read("refs/heads/trunk", "v1"), plan = planCut(data);
+  assert.deepEqual(rows(data, "again"), ["Merge branch 'feature/APP-2' into 'trunk'"]); // Nobody marked it, so ask.
+  assert.deepEqual(rows(data, "left"), ["Fix only here"]);
+  assert.equal(plan.start, git("rev-parse", "trunk~1")); // The held merge at the end is not cut at all.
+  assert.deepEqual([names(plan.exclude), names(plan.restore), plan.recut], [["APP-4", "APP-1"], ["APP-2", "APP-5"], false]);
+  const report = lineReport(data);
+  assert.match(report, /Suggested: continue v1 and restore 2 · Or start at [0-9a-f]{9} and exclude 2\./);
+  assert.match(report, /### Only on v1, not in this line · 1\n\n- Fix only here/);
+
+  // Both ways ship the same features.
+  const wanted = { "APP-1": "excluded", "APP-2": "restored", "APP-3": "included", "APP-4": "absent", "APP-5": "restored", "APP-6": "absent" };
+  run(report); assert.deepEqual(await states("release/NEXT"), wanted);
+  git("switch", "-q", "trunk"); git("branch", "-D", "release/NEXT");
+  merge("APP-7"); merge("APP-8");
+  const more = lineReport(await read("refs/heads/trunk", "v1"));
+  assert.match(more, /Suggested: start at [0-9a-f]{9} and exclude 3 · Or continue v1 and restore 4\./); // APP-6 is no longer last.
+  run(more);
+  assert.deepEqual(await states("release/NEXT"), { ...wanted, "APP-2": "included", "APP-4": "excluded", "APP-5": "included", "APP-6": "excluded", "APP-7": "included", "APP-8": "included" });
+
+  assert.equal(planCut(await read("release/NEXT", "v1")), null); // Already cut and changed.
+  assert.equal(planCut(await read("refs/heads/trunk", "refs/heads/trunk")), null); // Nothing new.
+  assert.equal(planCut(await read("refs/heads/trunk")), null); // Shipped Holds are unknown without a previous version.
+  git("switch", "-q", "trunk"); revert("-m", "1", old);
+  assert.deepEqual(names(planCut(await read("refs/heads/trunk", "v1")).remove), ["APP-3"]);
+});
+
+test("prefer the way with fewer conflicts, without touching the repository", async t => {
+  const { git, write, merge, cut, read } = fixture(t);
+  const edit = (name, text) => () => { write("shared", text); git("commit", "-qm", `Edit for ${name}`); };
+  merge("APP-0"); cut("v1"); git("switch", "-q", "trunk");
+  const A = merge("APP-1", edit("APP-1", "one")); merge("APP-2", edit("APP-2", "two")); merge("APP-3"); merge("APP-4"); merge("APP-5");
+  git("tag", "-am", "Waiting", "hold/1222_APP-1", A);
+  const before = [git("status", "--porcelain"), git("for-each-ref"), git("rev-parse", "HEAD")];
+  const data = await read("refs/heads/trunk", "v1"), plan = planCut(data);
+  assert.deepEqual([plan.exclude.length, plan.restore.length, plan.recut], [1, 4, true]); // Fewer changes alone.
+  const tried = await tryPlan({ root: git("rev-parse", "--show-toplevel"), on: { PATH: process.env.PATH } }, plan, data.base);
+  assert.deepEqual([tried.conflicts.cut.map(c => c.files), tried.conflicts.onward.length], [[["shared"]], 1]); // APP-2 builds on APP-1 either way.
+  assert.deepEqual([git("status", "--porcelain"), git("for-each-ref"), git("rev-parse", "HEAD")], before);
+  const report = lineReport(data, new Date(), tried);
+  assert.match(report, /start at [0-9a-f]{9} and exclude 1 \(1 conflict\) · Or continue v1 and restore 4 \(1 conflict\)/);
+  assert.match(report, /Expected conflicts · Starting from the trunk:\n\n- .*APP-1.*: shared\n/);
+  assert.equal((await tryPlan({ root: git("rev-parse", "--show-toplevel"), on: { PATH: process.env.PATH } }, { ...plan, start: "missing" }, data.base)).conflicts, undefined); // Nothing is claimed when Git cannot tell.
+  assert.throws(() => git("revert", "--no-edit", "-m", "1", A)); // The estimate matches what Git does.
+  git("revert", "--abort");
 });
 
 test("limit the listed trunk merges and reject unusable refs", async t => {

@@ -30,6 +30,12 @@ export function indexHistory(merges, history) {
   return { merges, history, byHash, byOrigin, bySubject, parents: new Map(history.map(c => [c.hash, c.parents])) };
 }
 
+/** Commits of an earlier version that `tip` has neither as they are nor as a copy. */
+export function leftBehind({ history, parents }, commits, tip) {
+  const line = reach(parents, tip), copies = new Set(history.filter(c => line.has(c.hash)).map(origin));
+  return commits.filter(c => !copies.has(origin(c)));
+}
+
 /** Each trunk merge's state on `tip`, and the line's own commits that explain none of them. */
 export function netState({ merges, history, byHash, byOrigin, bySubject, parents }, tip, trunk) {
   const line = reach(parents, tip), onTrunk = reach(parents, trunk);

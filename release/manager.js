@@ -2,8 +2,8 @@ import { InputState, VirtualListScrollHandle } from "gpui-base";
 import { checking, closeOverlay, notify, openOverlay, props, setShared, shared } from "herdr";
 import { isHold } from "../refs/hold.js";
 import { creationRefs } from "../trees/create-git.js";
-import { readLine, readPlace } from "./line-git.js";
-import { groupLine, lineReport } from "./report.js";
+import { readLine, readPlace, tryPlan } from "./line-git.js";
+import { groupLine, lineReport, planCut } from "./report.js";
 export { renderReleaseLine } from "./view.js";
 
 export function openReleaseLine({ root, on }, line = null) {
@@ -42,13 +42,15 @@ function load(v, cx) {
       v.key = place.key;
       const saved = shared(v.key)?.trunk, { refs } = v;
       if (!refs.trunk && v.items.some(it => it.ref === saved)) refs.trunk = saved;
-      if (!refs.line && place.head !== refs.trunk) refs.line = place.head;
-      const missing = !refs.trunk ? "trunk" : !refs.line ? "line" : null;
-      if (missing) return pick(v, missing, cx);
-      if (refs.trunk === refs.line) throw new Error("The release line and the trunk are the same. Choose another one.");
+      if (!refs.trunk) return pick(v, "trunk", cx);
+      refs.line ??= place.head ?? refs.trunk;
       const data = await readLine(v.ctx, refs);
       if (run !== v.generation) return;
-      v.data = data; v.groups = groupLine(data); layout(v);
+      v.data = data; v.plan = planCut(data); v.groups = groupLine(data); layout(v);
+      if (!v.plan) return;
+      v.loading = false; cx.notify(); // The list is ready before the estimate.
+      const plan = await tryPlan(v.ctx, v.plan, data.base);
+      if (run === v.generation) v.plan = plan;
     } catch (e) {
       if (run === v.generation) v.error = String(e?.message ?? e);
     } finally {
@@ -76,7 +78,8 @@ function filter(v, cx) {
   if (!p) return;
   const q = v.search.value().trim().toLowerCase();
   const items = v.items.filter(it => (p.side !== "trunk" || !it.ref.startsWith("refs/tags/")) && it.label.toLowerCase().includes(q));
-  p.visible = p.side === "base" && !q ? [{ ref: null, label: "No comparison" }, ...items] : items;
+  const first = { base: { ref: null, label: "No comparison" }, line: { ref: v.refs.trunk, label: "Not cut yet · Preview the trunk" } }[p.side];
+  p.visible = first && !q ? [first, ...items] : items;
   v.scroll.scroll_to_item(0, "top"); cx.notify();
 }
 
@@ -106,7 +109,7 @@ function act(v, action, cx, value) {
       if (row?.item) setShared("git-tree.jump", { ...v.ctx, hash: row.item.hash, seq: Date.now() });
       return;
     case "copy":
-      cx.write_to_clipboard(lineReport(v.data));
+      cx.write_to_clipboard(lineReport(v.data, new Date(), v.plan));
       notify({ title: "Release report copied", body: v.data.line.name, level: "success", timeout: 2500 });
   }
 }

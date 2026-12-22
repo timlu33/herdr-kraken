@@ -1,6 +1,6 @@
 # Release Line：決定這一版包含哪些 merge
 
-**已交付：唯讀的淨狀態、比較與上版報告（H）。F、G、I 仍是提案，工具目前不會修改 Release Branch。** 接續 [Release Hold A～D](tag-manager.zh-TW.md#release-hold)，涵蓋 E～H，並新增階段 I「補回」。取捨見 [ADR-0012](../adr/0012-release-line-net-state.md)，Git 行為見[研究與實測](../research/git-release-line.zh-TW.md)，所有寫入適用[安全原則](../safety/git-operation-safety.zh-TW.md)。
+**已交付：淨狀態、比較、上版報告（H）與切版前預覽。F、G、I 仍是提案，工具目前不會修改 Release Branch。** 接續 [Release Hold A～D](tag-manager.zh-TW.md#release-hold)，涵蓋 E～H，並新增階段 I「補回」。取捨見 [ADR-0012](../adr/0012-release-line-net-state.md)，Git 行為見[研究與實測](../research/git-release-line.zh-TW.md)，所有寫入適用[安全原則](../safety/git-operation-safety.zh-TW.md)。
 
 ## 情境與範圍
 
@@ -11,7 +11,7 @@
 | 重切 | trunk 上的提交 | 排除尚未通過的 merge，包括前一版已排除、這次又被帶進來的項目 |
 | 接續 | 前一版的 release tip | 補回後來通過 UAT 的 merge，或加入前一版切點之後的 merge |
 
-工具要回答三個問題：**這一版現在包含什麼、還該排除或補回什麼、和上一版差在哪裡。**
+工具要回答四個問題：**這一版現在包含什麼、還該排除或補回什麼、和上一版差在哪裡、下一版該從哪裡開始。**
 
 不處理：自動推送、自動 Unhold、解衝突、建置與測試、判斷功能之間的相依、修改版本號，以及把 Release Branch 合回 trunk。
 
@@ -43,9 +43,32 @@ cherry-pick 會保留原作者與作者時間，所以沒有 `-x` 的提交仍�
 
 **已出貨**表示該 merge 在比較對象上是 Included 或 Restored。Hold 仍在但已出貨時，提示使用者確認是否忘了解除，不建議排除。
 
+## 切版前預覽
+
+Line 仍停在 trunk 上、沒有自己的提交時（切點就是 tip），視窗視為**尚未切版**。Line 選擇器的第一項 **Not cut yet · Preview the trunk** 直接選 trunk；目前就在 trunk 上時，開窗即為預覽。
+
+選好比較對象後，畫面列出兩種起點。兩者出貨的 merge 相同，差別在要改幾筆、會衝突幾次：
+
+| 起點 | 要做的事 |
+|---|---|
+| trunk | 排除有 Hold 且上一版沒有出貨的 merge |
+| 上一版 | 由舊到新補回這版新增的 merge，並排除 trunk 已撤回的 merge |
+
+- trunk 最末端若剛好是有 Hold 的 merge，起點往前移到它之前，不必 revert。
+- **預估衝突較少的列為 Suggested**，相同時選改動較少的。只比筆數會誤導：擺得越久的 merge，後續修改越可能疊在上面，排除三筆也可能比補回二十筆難。
+- 衝突以 `git merge-tree` 逐筆套用在 tree 上預估，不動 ref、index 和檔案，但 Git 會在物件庫留下未被引用的物件，日後由 GC 清除。第一筆衝突之後的結果是近似值，也無法預知編譯錯誤。Git 不支援此用法時（早於 2.45）不顯示衝突數，只比筆數。
+- 沒有比較對象時無法分辨 Hold 是否已出貨，因此不提供起點建議。
+
+這兩組資料用來避免每版重新整理，切版後也會顯示：
+
+- **Excluded in 上一版, included now**：上一版排除、這次沒有 Hold 卻會出貨的 merge。可能已通過 UAT，也可能是漏標，須確認。
+- **Only on 上一版, not in this line**：只存在上一版的提交，例如直接改在 Release Branch 上的修正。以 cherry-pick 帶回 trunk 後會自動消失。
+
+**Copy Report** 另外附上建議起點的指令和預估衝突的檔案。指令使用完整 OID、`-x` 與固定的 revert 訊息，執行後可由工具正確讀回。工具本身不執行這些指令。
+
 ## 畫面
 
-目前交付的視窗依序分為：On Hold but included、Needs review、Already shipped 但仍有 Hold、New、No longer shipped、Excluded，以及預設收合的其餘 merge 與 Other commits。每筆 merge 只出現在一組。實際畫面見[操作手冊](../../README.zh-TW.md#release-line-上版內容核對)。下圖是加入批次操作後的提案，其中的核取方塊、**Select Suggested**、**Restore** 和 **Exclude** 尚未實作。
+目前交付的視窗依序分為：On Hold but included、Needs review、Already shipped 但仍有 Hold、上述 Excluded in、New、No longer shipped、上述 Only on、Excluded，以及預設收合的其餘 merge 與 Other commits。每筆 merge 只出現在一組。實際畫面見[操作手冊](../../README.zh-TW.md#release-line-上版內容核對)。下圖是加入批次操作後的提案，其中的核取方塊、**Select Suggested**、**Restore** 和 **Exclude** 尚未實作。
 
 ![Release Line 線框圖：上方是三個端點，中間依建議排除、已排除、已出貨但仍有 Hold 分組，下方是複製報告、補回與排除按鈕](../assets/release-line/release-line-wireframe.svg)
 
@@ -126,7 +149,9 @@ G 必須和 F 一起交付。目前的[狀態偵測](../../git/worktree.js)只�
 2. **New since**：這版出貨、比較對象沒有的 merge。未選比較對象時改列全部 **Included**。
 3. **No longer shipped since**：比較對象有、這版沒有的 merge。
 4. **Excluded**：附 Hold 名稱與原因。
-5. **Warnings**：有 Hold 卻仍會出貨、已出貨但 Hold 未解除、Needs review，以及指向清單外 merge 的 Hold。
+5. **Warnings**：有 Hold 卻仍會出貨、已出貨但 Hold 未解除、Needs review、只存在上一版的提交，以及指向清單外 merge 的 Hold。
+
+尚未切版時，開頭另有 **Start the next version**，見[切版前預覽](#切版前預覽)。
 
 以 **Copy Report** 複製 Markdown。Release Branch 可能被刪除，需要留存時請貼到版本標籤訊息或工單。工具不自動寫檔或上傳。
 
@@ -134,9 +159,9 @@ G 必須和 F 一起交付。目前的[狀態偵測](../../git/worktree.js)只�
 
 `release/` 已在 [core/overlays.js](../../core/overlays.js) 註冊視窗：
 
-- [line-git.js](../../release/line-git.js)：解析端點，讀取候選、歷史與 Hold，唯讀。
+- [line-git.js](../../release/line-git.js)：解析端點，讀取候選、歷史與 Hold，並預估衝突。不修改 ref、index 或檔案。
 - [net-state.js](../../release/net-state.js)：由紀錄推導淨狀態，不執行 Git。
-- [report.js](../../release/report.js)：分組與 Markdown，不執行 Git。
+- [report.js](../../release/report.js)：分組、起點比較與 Markdown，不執行 Git。
 - [manager.js](../../release/manager.js)、[view.js](../../release/view.js)：端點、請求版本、折疊與畫面。
 - `batch.js`（提案）：預覽核對與批次命令。
 
@@ -151,7 +176,7 @@ G 必須和 F 一起交付。目前的[狀態偵測](../../git/worktree.js)只�
 
 ## 交付順序
 
-1. **H 與淨狀態（已交付）**：唯讀。
+1. **H、淨狀態與切版前預覽（已交付）**：不修改分支。
 2. **F 與 G**：同時交付。
 3. **I**：重用相同的核對與中斷處理。
 
@@ -159,7 +184,7 @@ E 沿用現有的 New Worktree，沒有另做建立流程。
 
 ## 驗收
 
-淨狀態與 H 由[隔離 repo 測試](../../tests/release-line.test.mjs)涵蓋，已確定的狀態會與分支上的實際檔案比對。其餘待實作後執行，寫入案例逐步核對 HEAD、index 和工作樹。
+淨狀態、H 與預覽由[隔離 repo 測試](../../tests/release-line.test.mjs)涵蓋，已確定的狀態會與分支上的實際檔案比對。其餘待實作後執行，寫入案例逐步核對 HEAD、index 和工作樹。
 
 ```sh
 node --test tests/release-line.test.mjs
@@ -169,6 +194,8 @@ node --test tests/release-line.test.mjs
 |---|---|---|
 | 淨狀態 | 切版前後分別在 trunk revert；排除後補回；revert 補回的提交；revert 一筆 revert | 狀態與實際檔案一致 |
 | 淨狀態 | 沒有 `-x` 的補回；作者已改變；縮寫 OID；巢狀紀錄；訊息已改寫 | 第一項為 Restored 並註明比對得出，中間三項為 Needs review，最後一項列入 Other commits |
+| 預覽 | 執行報告中兩種起點的指令；末端是有 Hold 的 merge；上一版的修正已帶回 trunk | 兩種起點出貨內容相同；不 revert 末端那筆；已帶回的修正不再列出 |
+| 預覽 | 後續 merge 改到同一檔案；無法預估 | 預估與實際 `git revert` 一致，且 HEAD、ref、index、檔案不變；不顯示衝突數 |
 | E | 從 trunk 與前一版 tip 建立；分支已存在 | 起點正確，不覆寫既有分支 |
 | F、I | 預覽後 HEAD 移動、切換分支、修改檔案、已有其他操作 | 寫入前停止，HEAD 不變 |
 | F、I | 批次全部成功；含中文分支名 | 順序與淨狀態正確 |

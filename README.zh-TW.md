@@ -175,13 +175,18 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 
 ### Release Line 上版內容核對
 
+![切版前預覽下一版](screenshot/demo-release-preview.png)
+
 ![這一版包含與排除的 merge](screenshot/demo-release-line.png)
 
 - 從 **Tags → Holds → Release Line…** 開啟，或使用 **Branches** 的分支選單。每個 repo 首次使用時選擇 trunk，再選 Release Branch 或標籤。**Compare with** 可不選，通常選上一版。
 - 每筆合入 trunk 的雙親 merge 會依歷史中的 revert 和 cherry-pick，顯示為 **Included**、**Excluded**、**Restored** 或 **Not in line**。沒有 `-x` 的 cherry-pick 會用作者、作者時間和標題對回原 merge。線索不足時列入 **Needs review**。
+- **切版前**：Line 選 **Not cut yet · Preview the trunk**，**Compare with** 選上一版。視窗依預估衝突數，建議從 trunk 切並排除有 Hold 的 merge，或續接上一版並補回新增的 merge。**Copy Report** 會附上要執行的指令和會衝突的檔案，Git Tree 不會代為執行。
+- **切版後**：以相同的比較對象開啟新分支，核對內容後再送測。
+- 確認 **Excluded in …, included now**：上一版排除，這次卻沒有 Hold。**Only on …, not in this line** 是直接改在上一版的修正，仍需要的話請帶回 trunk。
 - 先看 **On Hold but included**。**Already shipped, still on Hold** 是可能忘了 Unhold 的項目。也要看 **Other commits**：訊息已改寫的補回只會出現在這裡。
 - **Copy Report** 複製 Markdown。若 Release Branch 之後會刪除，請貼到能長期保存的地方。
-- 此視窗只讀取本機 Git 資料，涵蓋 trunk 最近 500 筆 merge，不支援以 squash 合併的 trunk。顯示為 Included 不代表建置一定成功。
+- 此視窗讀取本機 Git 資料，不修改分支或檔案。衝突預估需要 Git 2.45 以上。涵蓋 trunk 最近 500 筆 merge，不支援以 squash 合併的 trunk。顯示為 Included 不代表建置一定成功。
 
 ### AI Release Notes 版本說明
 

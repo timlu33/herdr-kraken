@@ -175,13 +175,18 @@ Click **Tags** in the graph header or switch from **Branches**. Search all tags 
 
 ### Release Line
 
+![Preview the next version before cutting it](screenshot/demo-release-preview.png)
+
 ![What a release line includes and excludes](screenshot/demo-release-line.png)
 
 - Open **Tags → Holds → Release Line…**, or use a branch's menu in **Branches**. Choose the trunk once per repository, then the release branch or tag. **Compare with** is optional; choose the previous version.
 - Each two-parent trunk merge is shown as **Included**, **Excluded**, **Restored** or **Not in line**, following reverts and cherry-picks in the commit history. A cherry-pick without `-x` is matched by author, author time and title. Anything less certain is listed under **Needs review**.
+- **Before cutting**, choose **Not cut yet · Preview the trunk** as the line and the previous version under **Compare with**. The window suggests whether to start from the trunk and exclude held merges, or continue the previous version and restore the new ones, by expected conflicts. **Copy Report** adds the commands to run and the files that will conflict; Git Tree does not run them.
+- **After cutting**, open the new branch here with the same comparison and check the result before testing.
+- Confirm **Excluded in …, included now**: these were left out last time and have no hold now. **Only on …, not in this line** lists fixes made directly on the previous release; bring them back to the trunk if they are still needed.
 - Check **On Hold but included** first. **Already shipped, still on Hold** lists holds that may need Unhold. Also read **Other commits**: a restored change with a rewritten message appears only there.
 - **Copy Report** copies Markdown. Paste it somewhere lasting if the release branch will be deleted.
-- This window only reads local Git data. It covers the latest 500 trunk merges and does not support squash-merged trunks. An included merge is not proof that the build works.
+- This window reads local Git data and changes no branch or file. The conflict estimate needs Git 2.45 or later. It covers the latest 500 trunk merges and does not support squash-merged trunks. An included merge is not proof that the build works.
 
 ### AI Release Notes
 

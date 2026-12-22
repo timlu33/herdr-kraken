@@ -14,7 +14,7 @@
 | 分支與版本管理 | `ac22dc3`、`f95fe9c`、`2d5d036`、`442ba57` | Branch A～D、Tag F～I、已合併分支清理 E、AI 版本說明 J |
 | UAT 上版管制 | `87ef2ef` | [Release Hold A～D](features/tag-manager.zh-TW.md#release-hold)：Merge 標記、Graph 選單、Holds 清單與 origin 同步、解除；不建立或修改 Release Branch |
 | 讓長選單能捲到最後一項 | `fdd6956` | 提交選單與分支操作選單共用捲動區，捲軸和方向鍵都能到末項 |
-| 核對這一版包含什麼 | [Release Line](features/release-line.zh-TW.md) | 唯讀的淨狀態、版本比較與 Markdown 報告；只列 trunk 最近 500 筆雙親 merge |
+| 核對這一版包含什麼、下一版從哪裡開始 | [Release Line](features/release-line.zh-TW.md) | 淨狀態、版本比較、切版前預覽與 Markdown 報告，不修改分支；只列 trunk 最近 500 筆雙親 merge |
 | 找回提交 | `a79b872` | Recovery Center A～D，依賴尚可存取的 Git 物件，不保證救回未提交內容 |
 | 檢視變更與平行工作 | `5585264`、`9ed8078`、`505621d` | 忽略產生檔、Diff Viewer 2.0、Worktree Manager A～F 與 Space 整合 |
 | 拆開主視圖 | `d82b8e2`、`79df81c`、`774ecc9`、`5562c15`、`cdb8085`、`405200b`、`eb7ef18` | A～G：演算法、工作區、繪圖、視圖、互動、刷新、浮層；見[架構](architecture/overview.zh-TW.md) |
