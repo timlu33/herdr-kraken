@@ -52,6 +52,15 @@ test("Name is ascending and Date sorts newest first, leaving undated remote tags
   assert.deepEqual(names(sortTags(rows, "Date")), ["nightly", "v11", "v2", "beta"]);
 });
 
+test("release notes never use a Hold as the previous release", async t => {
+  const { ctx, git, commit } = fixture(t);
+  commit("baseline"); git("tag", "stable");
+  commit("waiting for UAT"); git("tag", "hold/1222_JXDC-3801");
+  commit("release"); git("tag", "production");
+  const { rows } = await readTags(ctx);
+  assert.equal((await previousTag(ctx, rows.find(r => r.name === "production"), rows)).name, "stable");
+});
+
 test("previous tag prefers the highest lower reachable version in the same series, independent of HEAD and list order", async t => {
   const { ctx, git, commit } = fixture(t);
   commit("first");

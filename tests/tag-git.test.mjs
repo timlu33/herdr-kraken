@@ -17,6 +17,8 @@ const hook = registerHooks({
   },
 });
 const { readTags, readTagDetail, createTag, remoteTags, invalidateTags, changeTag } = await import("../refs/tag-git.js");
+const { previewUnhold, unhold } = await import("../refs/unhold.js");
+const { holdId, holdName } = await import("../refs/hold.js");
 hook.deregister();
 
 const remote = "team/origin";
@@ -46,6 +48,70 @@ function fixture(t) {
   const change = (op, row) => changeTag(ctx, op, row, remote);
   return { dir, ctx, bare, git, server, init, list, change };
 }
+
+test("Hold names use one normalized Jira ID and the local first-hold date", () => {
+  for (const branch of ["feature/JXDC-3801_login_fix", "bugfix/jxdc-3801", "feature/JXDC-3801"]) {
+    const id = holdId(`Merge branch '${branch}' into 'trunk'`);
+    assert.equal(holdName(id, new Date(2026, 11, 22)), "hold/1222_JXDC-3801");
+  }
+  assert.equal(holdName("APP-7", new Date(2027, 0, 5)), "hold/0105_APP-7");
+  assert.equal(holdId("Merge JXDC-3801 and JXDC-3802"), "");
+  assert.equal(holdId("Merge feature/login"), "");
+});
+
+test("Unhold removes only the reviewed annotation on both sides without changing the release", async t => {
+  const { ctx, git, server, init } = fixture(t);
+  const { base, head } = init();
+  git("remote", "rename", remote, "origin");
+  git("switch", "-qc", "release/1222");
+  const name = "hold/1222_JXDC-3801";
+  const row = await createTag(ctx, { name, hash: base, message: "Waiting for UAT", annotated: true });
+  git("push", "origin", `refs/tags/${name}`);
+  git("tag", "v1");
+  const plan = await previewUnhold(ctx, row);
+  assert.equal(plan.oid, row.oid);
+  assert.equal(plan.remoteOid, row.oid);
+  assert.equal(server("rev-parse", `refs/tags/${name}`), row.oid);
+  await unhold(ctx, plan);
+  assert.equal(git("tag"), "v1");
+  assert.equal(server("tag"), "");
+  assert.equal(git("branch", "--show-current"), "release/1222");
+  assert.equal(git("rev-parse", "HEAD"), head);
+  assert.equal(git("status", "--porcelain"), "");
+});
+
+test("Unhold cannot expand a local-only preview or delete a replacement annotation", async t => {
+  const { ctx, git, server, init } = fixture(t);
+  const { head } = init();
+  git("remote", "rename", remote, "origin");
+  const name = "hold/1222_JXDC-3802";
+  const row = await createTag(ctx, { name, hash: head, message: "Pending", annotated: true });
+  const local = await previewUnhold(ctx, row);
+  git("push", "origin", `refs/tags/${name}`);
+  await assert.rejects(unhold(ctx, local), /changed/);
+  const both = await previewUnhold(ctx, row);
+  server("tag", "-fam", "New reason", name, head);
+  const newer = server("rev-parse", `refs/tags/${name}`);
+  await assert.rejects(unhold(ctx, both), /changed/);
+  await assert.rejects(previewUnhold(ctx, row), /differs/);
+  assert.equal(server("rev-parse", `refs/tags/${name}`), newer);
+  assert.equal(git("rev-parse", `refs/tags/${name}`), row.oid);
+});
+
+test("Unhold respects one-sided scope, including a repo without origin", async t => {
+  const { ctx, git, server, init } = fixture(t);
+  const { head } = init();
+  const name = "hold/0105_APP-7";
+  const row = await createTag(ctx, { name, hash: head, message: "Pending", annotated: true });
+  git("push", remote, `refs/tags/${name}`);
+  await unhold(ctx, await previewUnhold(ctx, row));
+  assert.equal(git("tag"), "");
+  assert.equal(server("tag"), name);
+  git("remote", "rename", remote, "origin");
+  const peer = tag(await remoteTags(ctx, "origin", true), name);
+  await unhold(ctx, await previewUnhold(ctx, peer));
+  assert.equal(server("tag"), "");
+});
 
 test("unborn checkout, tag chains, commit dates and non-commit targets stay distinct", async t => {
   const { ctx, git, init } = fixture(t);

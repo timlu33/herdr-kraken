@@ -164,6 +164,15 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 - 右鍵或 **⋯** 可推送、抓取遠端獨有標籤、確認後刪除。刪除遠端標籤需核對已查詢的版本。兩端物件相同才提供合併刪除，先刪遠端再刪本地。不強制覆寫標籤。推送與遠端刪除要求唯一且相同的 fetch／push URL。遠端操作後快取失效，需再次查詢。
 - **Compare with Previous Tag** 從歷史可達的較早版本中優先找同前綴標籤，排除相同 commit。也可在第一個標籤選 **Select for Compare**，再從另一個標籤比較。另支援與 HEAD 比較、定位圖表、建立分支、切換至 detached HEAD、複製名稱與 SHA，以及開啟已辨識的 GitHub／GitLab 標籤頁。僅存在遠端的標籤需先 Fetch 才能操作本地歷史。
 
+### Release Hold 上版管制
+
+![待 UAT 的上版管制清單](screenshot/demo-holds.png)
+
+- 右鍵點選**合入 trunk 的雙親 Merge Commit** → **Hold for Release…**，或從 **Tags → Holds → + New Hold** 開啟。確認合併 SHA、Jira ID 和原因；無法辨識時手動輸入 ID。例：12 月 22 日將 `feature/JXDC-3801_login_fix` 標為 `hold/1222_JXDC-3801`。日期代表首次 Hold，不會自動到期。
+- **Push tag to origin** 預設勾選，可能觸發 Tag Pipeline。已有同名標籤不會覆寫。若已設定 origin，取消推送仍會先連線查重。推送失敗保留本機附註標籤，可按 **Retry Push**。
+- 圖上本機 `hold/` 標籤以橘色顯示。右鍵可看詳情、用 **View Changes** 與第一親比較，或開啟 **Open Hold Manager**。可搜尋日期前綴、Jira ID、SHA 或本機附註。**Refresh origin** 查詢共享標籤；只有遠端有的標籤須先 Fetch 才能看原因。自動選擇上一版時略過 Hold。
+- UAT 通過後選 **Unhold**，核對範圍再按一次確認。兩側一致時先刪 origin 再刪本機；只有單側時只刪該側。物件衝突或預覽過期會停止。其他人的本機標籤不會同步刪除。不建立、Revert 或還原任何 Release Branch。
+
 ### AI Release Notes 版本說明
 
 ![版本說明編輯器與手寫範例](screenshot/demo-release.png)

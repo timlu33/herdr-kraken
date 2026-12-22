@@ -18,3 +18,26 @@ test('different objects sharing a commit conflict; unchecked and failed lookups 
   assert.equal(mergeTags(local,null,true)[0].status,'unavailable');
   assert.equal(mergeTags(local,{rows:[]})[0].status,'local');
 });
+
+test('Holds scopes both sides before counting statuses and filters MMDD independently of Jira and SHA digits', () => {
+  const local = [
+    {name:'v1',oid:'release'},
+    {name:'hold/0320_APP-123',oid:'a',hash:'abc123',message:'UAT\n\n待驗收'},
+    {name:'hold/0401_APP-0320',oid:'b',hash:'0320abcd'},
+    {name:'hold/legacy-branch',oid:'c'},
+  ];
+  const snapshot = {rows:[
+    {name:'other/hold/0320',remoteOid:'release'},
+    {name:'hold/0320_APP-123',remoteOid:'d'},
+    {name:'hold/0320_APP-456',remoteOid:'e'},
+  ]};
+  const rows = mergeTags(local,snapshot,false,true);
+  const search = q => filterTags(rows,q,'all',true);
+  assert.deepEqual(search('').counts,{all:4,conflict:1,local:2,remote:1});
+  assert.deepEqual(search('0320').counts,{all:2,conflict:1,remote:1});
+  assert.equal(search('app-456').visible[0].remoteOid,'e');
+  assert.equal(search('ABC123').visible[0].name,'hold/0320_APP-123');
+  assert.equal(search('待驗收').visible[0].status,'conflict');
+  assert.equal(search('legacy').visible[0].status,'local');
+  assert.equal(filterTags(mergeTags(local,snapshot),'0320','all').counts.all,4);
+});

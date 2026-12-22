@@ -5,6 +5,9 @@ import { openTagDetails } from "./tag-details.js";
 import { previousTag } from "./tag-versions.js";
 import { openReleaseNotes } from "./release.js";
 import { changeTag, readTags, remoteTags } from "./tag-git.js";
+import { isHold } from "./hold.js";
+import { previewUnhold, unhold } from "./unhold.js";
+import { gitRead } from "../git/client.js";
 
 const item = (action, label, extra) => ({ op: "tag", action, label, ...extra });
 const remove = (action, label, confirm) => item(action, label, { danger: true, confirm });
@@ -12,6 +15,12 @@ const revision = r => ({ ref: r.hash, label: `tag: ${r.name}` });
 
 export function graphTagItems(row, remote) {
   if (!row.oid) return [];
+  if (isHold(row.name)) return [
+    item("holdDetails", `View Hold Details · ${row.name}`, { row, separator: true }),
+    item("changes", `View Changes · ${row.name}`, { row }),
+    { op: "holds", label: `Open Hold Manager · ${row.name}`, name: row.name },
+    item("unhold", `Unhold ${row.name}…`, { row, danger: true }),
+  ];
   const list = [];
   if (remote) list.push(item("push", `Push tag ${row.name} to ${remote}`));
   list.push(remove("delete-local", `Delete tag ${row.name}`, `Confirm local deletion: ${row.name}`));
@@ -19,9 +28,12 @@ export function graphTagItems(row, remote) {
   return list.map((it,i) => ({ ...it, row, separator: i === 0 }));
 }
 
-export function tagItems({ row:r, remote, provider, compareBase }) {
-  const list = [item("details", "View Tag Details")];
-  if (r.oid && r.hash) {
+export function tagItems({ row:r, remote, provider, compareBase, holds }) {
+  const hold = isHold(r.name);
+  const list = [item("details", hold ? "View Hold Details" : "View Tag Details")];
+  if (hold && r.oid && r.hash) list.push(item("changes", "View Changes"));
+  if (holds && r.oid && r.hash) list.push(item("jump", "Show in Graph"));
+  if (!holds && r.oid && r.hash) {
     const pinned = compareBase?.ref === r.hash && compareBase.label === revision(r).label;
     list.push(item("jump", "Show in Graph"), item("head", "Compare with HEAD", {separator:true}),
       item("previous", "Compare with Previous Tag"), item("select", pinned ? "Clear Compare Selection" : "Select for Compare"));
@@ -37,6 +49,8 @@ export function tagItems({ row:r, remote, provider, compareBase }) {
   if (provider && r.status !== "local") list.push(item("web",`Open Tag on ${provider.provider === "gitlab" ? "GitLab" : "GitHub"}`));
   if (remote && r.oid && !r.remoteOid) list.push(item("push",`Push Tag to ${remote}`,{separator:true}));
   if (!r.oid && r.remoteOid) list.push(item("fetch",`Fetch Tag from ${remote}`,{separator:true}));
+  if (hold && (!remote || remote === "origin")) list.push(item("unhold", `Unhold ${r.name}…`, { separator:true, danger:true }));
+  if (holds) return list;
   if (r.oid) list.push(remove("delete-local","Delete Local Tag…",`Confirm local deletion: ${r.name}`));
   if (r.remoteOid) list.push(remove("delete-remote",`Delete Remote Tag on ${remote}…`,`Delete ${r.remoteOid.slice(0,10)} on ${remote} for everyone`));
   if (r.status === "synced") list.push(remove("delete-both",`Delete Here and on ${remote}…`,`Delete ${r.name} here and on ${remote}`));
@@ -61,13 +75,31 @@ export function chooseTag(v,p,it,i,cx) {
     case "head": openComparison(root,on,revision(r),{ref:"HEAD",label:"HEAD"}); return done();
   }
   const arm = () => { v.confirming = i; v.at = i; };
-  const preflight = it.row && action === "delete-both" && v.confirming !== i;
+  const preflight = (action === "unhold" || (it.row && action === "delete-both")) && v.confirming !== i;
   if (it.confirm && v.confirming !== i && !preflight) { arm(); cx.notify(); return; }
   v.busy = it.label; cx.notify();
   cx.spawn(async cx => {
     let keep = false;
     try {
-      if (preflight) {
+      if (action === "unhold") {
+        if (preflight) {
+          it.preview = await previewUnhold(p, r);
+          it.confirm = `Delete ${it.preview.scope}: ${r.name}`;
+          arm(); keep = true;
+        } else {
+          try { await unhold(p, it.preview); }
+          finally { setShared("git-tree.tagsChanged", { root, on, seq:Date.now() }); }
+          notify({ title:`Hold removed (${it.preview.scope})`, body:r.name, level:"success" });
+        }
+      } else if (action === "holdDetails") {
+        const local = (await readTags(p)).rows.find(t => t.name === r.name && t.oid === r.oid);
+        if (!local) throw new Error("Hold changed. Refresh the graph.");
+        openTagDetails(p, { ...local, status:"unknown" }, "origin");
+      } else if (action === "changes") {
+        const parent = (await gitRead(exec, p, ["rev-parse", "--verify", "--end-of-options", `${r.hash}^1`],
+          { message:"Cannot read the first parent of this Hold." })).trim();
+        openComparison(root, on, { ref:parent, label:`First parent · ${parent.slice(0,7)}` }, revision(r));
+      } else if (preflight) {
         // The graph doesn't have a remote snapshot. Never delete a different
         // remote annotation just because it points at the same commit.
         const snapshot = await remoteTags(p,remote,true);

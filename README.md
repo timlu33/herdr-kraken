@@ -164,6 +164,15 @@ Click **Tags** in the graph header or switch from **Branches**. Search all tags 
 - Right-click or use **⋯** to push, fetch a remote-only tag or confirm deletion. Remote deletion requires a checked version. Combined deletion is available only for identical objects and removes the remote first. Nothing force-overwrites a tag. Push and remote deletion require one matching fetch/push URL. Remote changes invalidate the cached list; check again to refresh it.
 - **Compare with Previous Tag** looks for a reachable earlier release, preferring the same prefix and excluding the same commit. Use **Select for Compare** on one tag and compare from another to override the choice. Also available: compare with HEAD, show in graph, create a branch, detached checkout, copy names and SHAs, and open GitHub/GitLab tag pages on recognized remotes. Fetch a remote-only tag before using local history actions.
 
+### Release Hold
+
+![Release holds for pending UAT](screenshot/demo-holds.png)
+
+- Right-click the **two-parent merge into trunk** → **Hold for Release…**, or open **Tags → Holds → + New Hold**. Check the merge SHA, Jira ID and reason. Enter the ID manually if needed. `feature/JXDC-3801_login_fix` becomes `hold/1222_JXDC-3801` on December 22. The date marks the first hold, not an expiry.
+- **Push tag to origin** starts checked. This can trigger tag pipelines. An existing name is never replaced. When origin is configured, creation checks it for duplicates even for local-only holds. A failed push keeps the annotated local tag; use **Retry Push**.
+- Local `hold/` labels are orange. Right-click one for details, **View Changes** against the first parent, or **Open Hold Manager**. Search by date prefix, Jira ID, SHA or local annotation. **Refresh origin** checks the shared tags; fetch a remote-only tag to read its reason. Previous release selection ignores holds.
+- After UAT passes, choose **Unhold** and confirm the deletion scope. Matching tags are removed from origin first, then locally. A tag on just one side is removed only there. Conflicting objects or a changed preview stop deletion. Other clones keep their own local tags. No release branch is created, reverted or restored.
+
 ### AI Release Notes
 
 ![Release notes editor with a handwritten sample](screenshot/demo-release.png)

@@ -1,4 +1,5 @@
 import { exec } from "herdr";
+import { isHold } from "./hold.js";
 
 // Accept release prefixes and abbreviated numeric versions as well as SemVer.
 // Build metadata is not part of precedence, even when finding a predecessor.
@@ -50,6 +51,7 @@ export async function previousTag({ root, on }, row, rows) {
   const namespace = row.name.slice(0, row.name.lastIndexOf("/") + 1);
   let best = null, bestVersion = null, bestRank = -1;
   for (const tag of rows) {
+    if (isHold(tag.name)) continue;
     if (!tag.oid || !tag.hash || tag.hash === row.hash || !merged.has(`${tag.oid} ${tag.name}`)) continue;
     const v = current && version(tag.name);
     if (v && compareVersion(v, current) >= 0) continue;

@@ -12,6 +12,7 @@
 | 控制提交邊界 | `2ed60cc`、`d217829`、`4c35e09` | 跨 hunk 局部操作、批次暫存、草稿、Amend、Force Push／Stash／衝突保護 |
 | 處理空的 cherry-pick | [提示列與驗收](features/git-graph.zh-TW.md#cherry-pick-沒有可提交的差異) | 提供經核對的單筆 Skip，不自動跳過 |
 | 分支與版本管理 | `ac22dc3`、`f95fe9c`、`2d5d036`、`442ba57` | Branch A～D、Tag F～I、已合併分支清理 E、AI 版本說明 J |
+| UAT 上版管制 | [Release Hold A～D](features/tag-manager.zh-TW.md#release-hold) | Merge 標記、Graph 選單、Holds 清單與 origin 同步、解除；不建立或修改 Release Branch |
 | 找回提交 | `a79b872` | Recovery Center A～D，依賴尚可存取的 Git 物件，不保證救回未提交內容 |
 | 檢視變更與平行工作 | `5585264`、`9ed8078`、`505621d` | 忽略產生檔、Diff Viewer 2.0、Worktree Manager A～F 與 Space 整合 |
 | 拆開主視圖 | `d82b8e2`、`79df81c`、`774ecc9`、`5562c15`、`cdb8085`、`405200b`、`eb7ef18` | A～G：演算法、工作區、繪圖、視圖、互動、刷新、浮層；見[架構](architecture/overview.zh-TW.md) |

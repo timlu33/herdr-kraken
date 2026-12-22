@@ -4,6 +4,7 @@ import { home } from "herdr";
 import { ADD, DEL } from "../diff/diff.js";
 import { LANE_W, GAP, LABEL_TEXT, labelText } from "./geometry.js";
 import { matches } from "./matches.js";
+import { HOLD_COLOR, isHold } from "../refs/hold.js";
 
 const LANES = ["ansi4", "ansi2", "ansi5", "ansi3", "ansi6", "ansi1"];
 
@@ -56,8 +57,10 @@ function drawGraph(v, g, head, t, h, work, stash) {
 }
 
 function drawRef(v, ref, t, dragging) {
-  const color = ref.kind === "tag" ? t.ansi3 : ref.kind === "remote" ? t.ansi6 : ref.kind === "local" ? t.ansi2 : t.muted;
+  const hold = ref.kind === "tag" && isHold(ref.name);
+  const color = hold ? HOLD_COLOR : ref.kind === "tag" ? t.ansi3 : ref.kind === "remote" ? t.ansi6 : ref.kind === "local" ? t.ansi2 : t.muted;
   return div().flex_none().px(5).rounded(4).border_1().border_color(color).text_color(color).text_size(LABEL_TEXT)
+    .when(hold, e => e.bg(color + "20"))
     .when(Boolean(ref.head), e => e.bg(color + "26").font_semibold())
     .when(dragging, e => e.opacity(0.4)).child(labelText(ref));
 }

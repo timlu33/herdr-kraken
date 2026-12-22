@@ -13,7 +13,9 @@ import { providerItems, chooseProvider, checkBranch, trackCreation } from "./pro
 import { invalidateRequests } from "./providers/cache.js";
 import { chooseCompare } from "./compare/compare.js";
 import { tagItems, chooseTag, graphTagItems } from "./refs/tag-menu.js";
-import { openTagForm } from "./refs/tag-form.js";
+import { openHoldForm, openTagForm } from "./refs/tag-form.js";
+import { openHoldManager } from "./refs/manager.js";
+import { isHold } from "./refs/hold.js";
 import { openCreate } from "./trees/create.js";
 
 // `git switch` refused because another worktree has the branch checked out: show the tab whose
@@ -92,6 +94,8 @@ function items(p) {
     // A merge commit needs a mainline: its first parent, as GitKraken does.
     const mainline = p.merge ? ["-m", "1"] : [];
     const list = [{ label: "Copy commit SHA", op: "copy", copy: p.hash }];
+    const holdLabel = p.compareLabel?.kind === "tag" && isHold(p.compareLabel.name);
+    if (holdLabel) for (const row of p.tags ?? []) list.push(...graphTagItems(row, p.remote));
     // Show only one branch's history (git log <branch>), or every branch again.
     for (const b of p.filterable ?? []) if (b !== p.only) list.push({ label: `Show only ${b}`, op: "filter", filter: b });
     if (p.only) list.push({ label: "Show all branches", op: "filter", filter: null });
@@ -116,6 +120,7 @@ function items(p) {
     list.push({ label: "Create branch here", op: "branch", prompt: "branch", separator: !p.head });
     list.push({ label: "New Worktree…", op: "tree" });
     list.push({ label: "Create tag here…", op: "newTag" });
+    if (p.holdTarget) list.push({ label: "Hold for Release…", op: "newHold" });
     // Rewrite the current branch's commits after this one: pick, reword, squash or drop each, in a window.
     if (p.rebase) list.push({ label: `Interactive rebase ${on} onto ${p.short}…`, op: "rebase-i", separator: true });
     // Leaves every branch where it is; a later commit here belongs to no branch until one is made.
@@ -150,7 +155,7 @@ function items(p) {
       list.push({ label: `Delete ${b.ref} on ${b.remote}`, op: "delete", done: `Deleted ${b.ref}`,
         steps: [["push", b.remote, "--delete", b.name]], danger: true, confirm: `Click again: delete ${b.ref} for everyone` });
     });
-    for (const row of p.tags ?? []) list.push(...graphTagItems(row, p.remote));
+    if (!holdLabel) for (const row of p.tags ?? []) list.push(...graphTagItems(row, p.remote));
     return list.filter(it => !it.hidden);
   }
   return [];
@@ -169,7 +174,7 @@ export function openTagMenu(ctx, row, remote, provider, compareBase) {
 /** The right-click menu for a commit row. */
 export function openCommitMenu(root, on, r, options) {
   open({ menu: "commit", root, on, ...options,
-    hash: r.hash, short: r.short, subject: r.subject, head: r.head, merge: r.parents.length > 1 });
+    hash: r.hash, short: r.short, subject: r.subject, head: r.head, merge: r.parents.length > 1, holdTarget: r.parents.length === 2 });
 }
 
 /** The menu after dropping branch `src` on `target` ({ ref, label }). */
@@ -210,6 +215,11 @@ function choose(v, i, cx) {
     const label = p.compareLabel;
     const ref = label?.kind === "local" ? `refs/heads/${label.name}` : label?.kind === "remote" ? `refs/remotes/${label.name}` : undefined;
     openCreate({root:p.root,on:p.on},{ref,hash:p.hash});
+    return closeOverlay(p.overlay);
+  }
+  if (it.op === "newHold" || it.op === "holds") {
+    if (it.op === "newHold") openHoldForm(p, p.hash);
+    else openHoldManager(p, it.name);
     return closeOverlay(p.overlay);
   }
   if (it.op === "newTag") {

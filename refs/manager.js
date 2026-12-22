@@ -8,19 +8,24 @@ import { initTags, renderTags } from "./tags.js";
 import { startCleanup, endCleanup, cleanupView } from "./cleanup.js";
 
 const CHANGED = "git-tree.branchesChanged";
-export function openManager(root, on, section = "branches") {
+export function openHoldManager({ root, on }, name = "") {
+  openManager(root, on, "holds", name);
+}
+
+export function openManager(root, on, section = "branches", name = "") {
   openOverlay({ mod: "git-tree", kind: "window", key: "git-tree-refs", width: 1000, height: 660,
-    props: { refsManager: true, root, on, section } });
+    props: { refsManager: true, root, on, section, name } });
 }
 
 export function initManager(v, cx) {
-  const { root, on, overlay } = props();
+  const { root, on, overlay, section, name } = props();
   v.ctx = { root, on, manager: overlay };
   v.handle = cx.focus_handle(); v.handle.focus();
   v.scroll = VirtualListScrollHandle.new();
   v.switchSection = section => openManager(root, on, section);
-  if (props().section === "tags") return initTags(v, cx);
-  v.openCleanup = props().section === "cleanup";
+  v.holds = section === "holds";
+  if (section === "tags" || v.holds) return initTags(v, cx, name);
+  v.openCleanup = section === "cleanup";
   v.search = InputState.new({ placeholder: "Search branch, upstream, SHA, author or message" });
   v.search.on("change", (_, cx) => update(v, cx));
   v.search.on("submit", (_, cx) => act(v, "enter", cx));
@@ -31,6 +36,7 @@ export function initManager(v, cx) {
 }
 
 export function closeManager(v) {
+  v.closed = true;
   if (v.cleanup) endCleanup(v);
   v.expiry?.cancel(); v.search.release(); v.scroll.release();
 }
@@ -88,6 +94,7 @@ function picker(v, cx, open) {
 
 function act(v, action, cx, value) {
   if (action === "close") return closeOverlay(v.ctx.manager);
+  if (action === "tags" || action === "holds") return v.switchSection(action);
   if (action === "refresh") return load(v, cx);
   if (v.loading || !v.state) return;
   const r = v.visible[v.index];
@@ -111,7 +118,7 @@ function act(v, action, cx, value) {
 }
 
 export function renderManager(v, cx) {
-  if (props().section === "tags") return renderTags(v, cx);
+  if (props().section === "tags" || v.holds) return renderTags(v, cx);
   if (v.cleanup) return cleanupView(v);
   const change = shared(CHANGED);
   if (change && change.seq !== v.seq && !v.loading && change.root === v.ctx.root && (change.on ?? null) === (v.ctx.on ?? null)) {

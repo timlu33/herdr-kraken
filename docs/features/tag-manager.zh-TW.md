@@ -31,6 +31,31 @@ flowchart TD
 
 選 **Refresh remote** 會替換該鍵下的查詢，不是等候舊查詢。先發出的查詢即使較晚才完成，也只能回覆原呼叫者，不能把失效項目放回快取。查詢失敗不沿用舊的 Synced；畫面失去快照後，遠端專有列會消失、狀態篩選回到 All。這跟[PR／MR 快取](git-providers.zh-TW.md)的並行共用不同，兩者不互相刷新。
 
+## Release Hold
+
+UAT 尚未通過時，從圖上選擇合入 trunk 的雙親 Merge Commit，不選來源分支 tip。以本機日期和 Jira ID 建立 `hold/MMDD_JXDC-3801` 形式的附註標籤，訊息記錄原因；日期是第一次管制的日期，不會自動到期。請自行確認第一親是預期的 trunk。無法辨識單一 Jira ID 時手動輸入。同日同名或隔年撞名都不可覆蓋。這不會改變程式碼、建立 Release Branch 或執行 Revert。
+
+Graph 以橘色顯示本機 `hold/` 標籤；Holds 分頁也可查詢 origin、搜尋及取回標籤。Graph 受載入頁面限制，Holds 不受此限制。舊式分支名稱標籤保留可見。建立時預設勾選推送到 origin；取消勾選只建本機。推送可能觸發 CI。一般版本的 Previous Tag 不會自動選用 Hold。
+
+```mermaid
+flowchart TD
+    Pick["選擇 Hold，按 Unhold"] --> Read["重讀本機及已設定的 origin"]
+    Read -->|查詢失敗、版本不符或兩側衝突| Stop["停止，重新檢視"]
+    Read -->|可辨識| Confirm["顯示名稱和刪除範圍，等待再次確認"]
+    Confirm -->|取消| End["不寫入"]
+    Confirm -->|確認| Check{"端點、物件與範圍仍相符？"}
+    Check -->|否| Stop
+    Check -->|有遠端| Push["指定原始 OID 租約刪除遠端"]
+    Push -->|失敗或不明| Stop
+    Push -->|僅遠端成功| Done["刷新標籤，分支不變"]
+    Push -->|雙側已刪遠端| Local["指定預期 OID 刪除本機"]
+    Check -->|僅本機| Local
+    Local -->|成功| Done
+    Local -->|失敗| Partial["檢查兩側，保留新版"]
+```
+
+驗收：建立後核對附註物件及解開的 Merge SHA。預覽後換掉遠端同名附註，舊確認不得刪除任何一側。解除同步標籤後兩側都應消失，既有 Release Branch 的 ref、index 及工作檔不變。其他人的本機標籤不會自動消失；同步狀態不是 UAT 判定。重驗及兩側刪除不是單一交易，結果不明時重新查詢。
+
 ## 建立與同步的寫入邊界
 
 - [建立表單](../../refs/tag-form.js) 在檢視前將所選 ref 或唯一的提交 SHA 前綴解析為完整提交 ID，不讓同名十六進位分支改變目標。預設建立附註標籤，需填訊息；也可選輕量標籤。`mktag` 建立的附註**不簽章**，再由 `update-ref --no-deref` 限定只能新增。推送預設關閉；若選擇推送但失敗，本機標籤仍存在。
