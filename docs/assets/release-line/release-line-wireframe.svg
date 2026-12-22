@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 520" role="img" aria-labelledby="title desc">
+<title id="title">Release Line</title><desc id="desc">Choose which held merges to exclude from a release branch, with excluded and already shipped merges listed separately</desc>
+<style>text{font:15px system-ui,sans-serif;fill:#202e43}.title{font-weight:700;font-size:21px}.meta{fill:#54657b;font-size:14px}.label{fill:#1e548f;font-weight:600}.warning{fill:#933a21;font-weight:600}.code{font:14px monospace}.primary{fill:#fff;font-weight:600}</style>
+<rect x="1" y="1" width="878" height="518" rx="6" fill="#f6f8fb" stroke="#cad4df"/>
+<text x="22" y="34" class="title">Release Line</text>
+<text x="687" y="32" class="meta">DESIGN  /  PROPOSAL</text>
+<text x="22" y="62" class="meta">Local   /   ~/worktrees/acme/release-1.4   /   release/1.4   ·   HEAD 9c1e0aa</text>
+<rect x="20" y="78" width="840" height="44" rx="6" fill="#ffffff" stroke="#cad4df"/>
+<text x="36" y="105">Trunk: develop ▾</text>
+<text x="230" y="105">Line: release/1.4 ▾</text>
+<text x="440" y="105">Compare with: v1.3 ▾</text>
+<text x="690" y="105" class="meta">Cut at 41d07be</text>
+<rect x="20" y="134" width="840" height="308" rx="6" fill="#ffffff" stroke="#cad4df"/>
+<text x="36" y="161" class="label">Suggested to exclude  ·  2</text>
+<text x="712" y="161" class="label">Select Suggested</text>
+<rect x="27" y="173" width="826" height="30" rx="6" fill="#e6f0ff"/>
+<text x="36" y="193" class="label">☑  ABC-214  New checkout</text>
+<text x="330" y="193" class="code">b20c7f1</text>
+<text x="430" y="193">Included</text>
+<text x="550" y="193">Payment UAT failed</text>
+<rect x="27" y="207" width="826" height="30" rx="6" fill="#e6f0ff"/>
+<text x="36" y="227" class="label">☑  ABC-198  Seat map</text>
+<text x="330" y="227" class="code">77e51d3</text>
+<text x="430" y="227">Included</text>
+<text x="550" y="227" class="warning">1 more merge without a Hold</text>
+<line x1="28" y1="250" x2="852" y2="250" stroke="#cad4df"/>
+<text x="36" y="277" class="label">Excluded on this line  ·  1</text>
+<text x="36" y="309">☐  ABC-176  Push topics</text>
+<text x="330" y="309" class="code">0f9a3c4</text>
+<text x="430" y="309">Excluded</text>
+<text x="550" y="309" class="meta">Reverted in 5d2b118</text>
+<line x1="28" y1="328" x2="852" y2="328" stroke="#cad4df"/>
+<text x="36" y="355" class="label">Already shipped, still on Hold  ·  1</text>
+<text x="36" y="387">☐  ABC-151  Coupons</text>
+<text x="330" y="387" class="code">c83e6b0</text>
+<text x="430" y="387">Included</text>
+<text x="550" y="387" class="meta">Shipped in v1.3. Unhold?</text>
+<text x="36" y="425" class="meta">▸  Other included merges  ·  34</text>
+<text x="330" y="425" class="meta">▸  Needs review  ·  0</text>
+<text x="550" y="425" class="meta">▸  Other commits  ·  2</text>
+<text x="22" y="479" class="meta">Newest first. Nothing is pushed.</text>
+<rect x="410" y="459" width="124" height="35" rx="6" fill="#fff" stroke="#cad4df"/>
+<text x="426" y="482">Copy Report</text>
+<rect x="546" y="459" width="124" height="35" rx="6" fill="#e6eaf0" stroke="#cad4df"/>
+<text x="574" y="482" class="meta">Restore…</text>
+<rect x="682" y="459" width="178" height="35" rx="6" fill="#1e548f"/>
+<text x="700" y="482" class="primary">Exclude 2 merges…</text>
+</svg>

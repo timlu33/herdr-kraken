@@ -2,7 +2,7 @@
 
 [使用手冊](../README.zh-TW.md) · [現況與暫緩項目](roadmap.zh-TW.md) · [歷史評估](git-tree-assessment.zh-TW.md)
 
-首次接手先讀[架構總覽](architecture/overview.zh-TW.md)與[開發起步](development/getting-started.zh-TW.md)。修改寫入流程前先讀安全規則。ADR-0001～0010 是回溯整理；ADR-0011 和 Stash Manager 線框圖是提案。驗證步驟除非明載執行結果，均非測試報告。
+首次接手先讀[架構總覽](architecture/overview.zh-TW.md)與[開發起步](development/getting-started.zh-TW.md)。修改寫入流程前先讀安全規則。ADR-0001～0010 是回溯整理；ADR-0011、ADR-0012，以及 Stash Manager、Release Line 的設計與線框圖是提案。驗證步驟除非明載執行結果，均非測試報告。
 
 ## 依問題閱讀
 
@@ -17,6 +17,7 @@
 - [Git 物件、Stash、reflog 與 linked worktree](research/git-objects.zh-TW.md)
 - [局部 Patch、Blame 與 Pickaxe](research/git-diff.zh-TW.md)
 - [平台 CLI 與 Herdr GPUI 執行環境](research/runtime.zh-TW.md)
+- [Release Line：批次 revert、補回與淨狀態](research/git-release-line.zh-TW.md)
 
 ## 架構
 
@@ -41,6 +42,7 @@
 - [ADR-0009：不自動保存程式碼條件](adr/0009-search-privacy.md)
 - [ADR-0010：暫緩 I-5 與 I-6](adr/0010-defer-git-client-mutations.md)
 - [ADR-0011：Stash Manager 的快照與操作邊界（提案）](adr/0011-stash-manager.md)
+- [ADR-0012：以 commit 紀錄推導 Release Line 的淨狀態（提案）](adr/0012-release-line-net-state.md)
 
 ## 安全
 
@@ -63,6 +65,7 @@
 - [標籤管理與版本比較](features/tag-manager.zh-TW.md)
 - [工作樹管理](features/worktree-manager.zh-TW.md)
 - [Stash Manager：快照、互動與 A～H 驗收（提案）](features/stash-manager.zh-TW.md)
+- [Release Line：排除、補回與上版報告（提案）](features/release-line.zh-TW.md)
 
 ## 開發
 
