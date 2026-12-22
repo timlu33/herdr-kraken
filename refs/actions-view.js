@@ -2,6 +2,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex, Input, Scrollbar, v_virtual_list } from "gpui-base";
 import { closeOverlay, theme } from "herdr";
 import { DEL } from "../diff/diff.js";
+import { menuScroll } from "../views/menu-scroll.js";
 
 const text = (value, color) => div().min_w(0).truncate().text_color(color).child(value);
 const ROW = 30;
@@ -70,8 +71,7 @@ export function renderBranchActions(v, _cx) {
   const title = v.checkingHost ? `Checking ${v.checkingHost}…` : v.page?.title ?? v.p.row?.name ?? "HEAD";
   return root.p(5)
     .child(text(v.busy ? `${v.busy}…` : title, t.muted).flex_none().px(8).pt(3).pb(5).text_size(11.5))
-    .child(v_flex().id("branch-action-items").max_h(510).overflow_y_scrollbar().track_scroll(v.scroll)
-      .children(list.map((it, i) => {
+    .child(menuScroll("branch-action-items", v.scroll, 510, list.map((it, i) => {
         const armed = v.confirming === i;
         const label = it.op === "back" ? "Back to branch menu" : armed ? it.confirm : it.label;
         return v_flex().flex_none().when(Boolean(it.separator), el => el.child(div().mx(7).my(4).h(1).bg(t.border)))

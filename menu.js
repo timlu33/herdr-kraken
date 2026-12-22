@@ -5,6 +5,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { props, closeOverlay, openOverlay, exec, notify, theme, setShared, run, spaces, panes } from "herdr";
+import { menuScroll } from "./views/menu-scroll.js";
 import { openRebase } from "./rebase/rebase.js";
 import { changeStash } from "./git/stash.js";
 import { DEL } from "./diff/diff.js";
@@ -389,8 +390,7 @@ export function renderMenu(v, _cx) {
     })
     .child(div().flex_none().px(8).pt(3).pb(5).text_size(11).text_color(t.dim).truncate()
       .child(v.checkingHost ? `Checking ${v.checkingHost}…` : v.page?.title ?? title))
-    // A long menu (many branches on one commit) scrolls; ↑/↓ keep the highlighted item shown.
-    .child(v_flex().id("git-tree-menu-items").max_h(MENU_MAX - 34).overflow_y_scrollbar().track_scroll(v.scroll).children(list.map((it, i) => v_flex()
+    .child(menuScroll("git-tree-menu-items", v.scroll, MENU_MAX - 34, list.map((it, i) => v_flex().flex_none()
       .when(Boolean(it.separator), el => el.child(div().mx(7).my(4).h(1).bg(t.border)))
       .child(h_flex().id(`gm-${i}-${it.op}-${it.action ?? ""}`).h(it.detail ? 48 : 31).flex_none().px(8).gap(9).rounded(7).items_center()
         .text_color(v.busy ? t.dim : it.danger ? DEL : t.foreground)
