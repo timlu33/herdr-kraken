@@ -34,6 +34,7 @@
 ## 候選工作（非承諾）
 
 - **Stash Manager（提案）**：[ADR-0011](adr/0011-stash-manager.md) 與[設計圖及驗收條件](features/stash-manager.zh-TW.md)。A～D 規劃清單、詳情、操作與建立，E～H 規劃選檔還原、建分支、比較與清理。現行 Graph 右鍵操作不代表這些階段已交付。
+- **Release Hold E～H**：Release Branch 管理、批次 Revert、衝突與中斷恢復、排除報告，見[階段與狀態](features/tag-manager.zh-TW.md#階段與狀態)。已確認的情境：Release Branch 不合回 trunk；下一版可從 trunk 重切，也可接續前一版，並以 cherry-pick 補回通過 UAT 的 merge。現有階段沒有涵蓋補回，須先補上設計。批次 Revert 由使用者勾選，不能直接套用所有 Hold，因為已出貨的 Hold 可能尚未解除。
 - **Agent Selector**：現有自動選擇不是管理器；先界定跨工作樹、代理離線與多選時的目標。
 - **多選提交、Rebase Fixup／Edit、Conflict Resolver**：先定義順序、遇衝突時的中止及繼續方式。現有 Mark as Resolved 不是三方編輯器。
 - **大型 repo**：分開量測 history 深頁、工作樹掃描與遠端往返，才能決定是否做增量載入；目前的 Load more 不代表所有資料都增量更新。

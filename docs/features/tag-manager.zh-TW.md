@@ -87,6 +87,27 @@ flowchart TD
 
 驗收：建立後核對附註物件及解開的 Merge SHA。預覽後換掉遠端同名附註，舊確認不得刪除任何一側。解除同步標籤後兩側都應消失，既有 Release Branch 的 ref、index 及工作檔不變。其他人的本機標籤不會自動消失；同步狀態不是 UAT 判定。重驗及兩側刪除不是單一交易，結果不明時重新查詢。
 
+使用時另有三項限制：
+
+- **重複管制**：[建立流程](../../refs/hold-create.js)只拒絕同名標籤。同一筆 merge 或同一 Jira ID 隔天再標，會多出一個 Hold。建立前先在 Holds 按 **Refresh origin**，再搜尋 Jira ID。
+- **他人解除後的殘留**：其他工作區留下的本機 Hold 會顯示 `Local only`，與從未推送的 Hold 無法區分。此時選 **Push Tag to origin** 會讓已解除的 Hold 重新出現。先向團隊確認；已解除就用 **Unhold** 清除本機標籤。
+- **兩側衝突**：[Unhold](../../refs/unhold.js) 會停止，Holds 也沒有單側刪除。改到 **Tags**，將 remote 設為 `origin` 並按 **Check remote**，核對兩個原始 ID 後刪除不要保留的一側。若另一側也要解除，再使用 Unhold。
+
+### 階段與狀態
+
+| 階段 | 功能 | 狀態 |
+| --- | --- | --- |
+| A | 自訂 Hold Tag 建立 | 已交付：[表單](../../refs/tag-form.js)、[目標核對與查重](../../refs/hold-create.js) |
+| B | Graph 視覺標記與右鍵操作 | 已交付：[標籤繪製](../../graph/render.js)、[右鍵項目](../../refs/tag-menu.js) |
+| C | Hold Manager 管理中心 | 已交付：[Holds 分頁](../../refs/tags.js) |
+| D | Unhold 解除管制 | 已交付：[預覽與刪除](../../refs/unhold.js) |
+| E | Release Branch 管理 | 未實作 |
+| F | 批次 Revert Hold Commits | 未實作。圖上的 [Revert commit](../../menu.js) 一次只處理一筆，不讀取 Hold 清單。 |
+| G | 衝突處理與中斷恢復 | 未整合。通用[提示列](../../views/conflict.js)可對進行中的 revert 執行 Continue 或 Abort，但不記錄 Hold 或批次進度。 |
+| H | 上版排除報告 | 未實作 |
+
+本節其他段落只描述 A～D。E、F 涉及建立或修改 Release Branch，超出目前邊界，動工前須另寫設計與失敗路徑。待決問題見[路線圖](../roadmap.zh-TW.md#候選工作非承諾)。
+
 ## 建立與同步的寫入邊界
 
 - [建立表單](../../refs/tag-form.js) 在檢視前將所選 ref 或唯一的提交 SHA 前綴解析為完整提交 ID，不讓同名十六進位分支改變目標。預設建立附註標籤，需填訊息；也可選輕量標籤。`mktag` 建立的附註**不簽章**，再由 `update-ref --no-deref` 限定只能新增。推送預設關閉；若選擇推送但失敗，本機標籤仍存在。
