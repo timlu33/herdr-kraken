@@ -241,6 +241,10 @@ export default class GitTree extends View {
     openWorkFiles(root, this.on);
   }
 
+  opDone(cx) {
+    this.stamp = null; this.dirty = true; refresh(this, cx);
+  }
+
   switchTo(r, cx) {
     if (r.work) return this.openChanges(r.dir);
     const target = switchTarget(r);

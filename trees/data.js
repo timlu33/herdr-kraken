@@ -90,7 +90,11 @@ op=
 if [[ -d $g/rebase-merge || -d $g/rebase-apply ]]; then op=rebase
 elif [[ -f $g/MERGE_HEAD ]]; then op=merge
 elif [[ -f $g/CHERRY_PICK_HEAD ]]; then op=cherry-pick
-elif [[ -f $g/REVERT_HEAD ]]; then op=revert; fi
+elif [[ -f $g/REVERT_HEAD ]]; then op=revert
+elif [[ -f $g/sequencer/todo ]]; then
+  read -r verb rest < "$g/sequencer/todo"
+  if [[ $verb = pick ]]; then op=cherry-pick; elif [[ $verb = revert ]]; then op=revert; fi
+fi
 printf '%s\\0' "$op"
 git --no-optional-locks -c core.fsmonitor=false status --porcelain=v2 -z --no-renames --untracked-files=all --ignore-submodules=none`;
 

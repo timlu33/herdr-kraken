@@ -177,16 +177,23 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 
 ![切版前預覽下一版](screenshot/demo-release-preview.png)
 
-![這一版包含與排除的 merge](screenshot/demo-release-line.png)
+![勾選要補回的 merge](screenshot/demo-release-line.png)
+
+![補回前確認目標、順序與預估衝突](screenshot/demo-release-restore.png)
+
+![批次停在衝突](screenshot/demo-release-stopped.png)
 
 - 從 **Tags → Holds → Release Line…** 開啟，或使用 **Branches** 的分支選單。每個 repo 首次使用時選擇 trunk，再選 Release Branch 或標籤。**Compare with** 可不選，通常選上一版。
 - 每筆合入 trunk 的雙親 merge 會依歷史中的 revert 和 cherry-pick，顯示為 **Included**、**Excluded**、**Restored** 或 **Not in line**。沒有 `-x` 的 cherry-pick 會用作者、作者時間和標題對回原 merge。線索不足時列入 **Needs review**。
-- **切版前**：Line 選 **Not cut yet · Preview the trunk**，**Compare with** 選上一版。視窗依預估衝突數，建議從 trunk 切並排除有 Hold 的 merge，或續接上一版並補回新增的 merge。**Copy Report** 會附上要執行的指令和會衝突的檔案，Git Tree 不會代為執行。
-- **切版後**：以相同的比較對象開啟新分支，核對內容後再送測。
+- **切版前**：Line 選 **Not cut yet · Preview the trunk**，**Compare with** 選上一版。視窗依預估衝突數，建議從 trunk 切並排除有 Hold 的 merge，或續接上一版並補回新增的 merge。**Copy Report** 會附上要執行的指令和會衝突的檔案。**New Worktree…** 從建議的起點建立分支。
+- **補回**：續接上一版時，Line 選已 checkout 的 Release Branch。**Select Suggested** 勾選 trunk 上沒有 Hold、這條線還沒有的 merge；點選該列或按空白鍵可增減。按 **Restore…** 檢視目標、順序與預估衝突，再確認一次才會執行 `git cherry-pick -x -m 1`，由舊到新，不推送。
+- **停在衝突**：上方出現與主畫面相同的[提示列](#衝突)，解決後按 Continue 做完剩餘項目。可以關閉視窗，重開後仍能接續。
+- **排除**：尚未提供按鈕，請執行報告中的指令。
+- **完成後**：以相同的比較對象核對內容，再建置與送測。
 - 確認 **Excluded in …, included now**：上一版排除，這次卻沒有 Hold。**Only on …, not in this line** 是直接改在上一版的修正，仍需要的話請帶回 trunk。
 - 先看 **On Hold but included**。**Already shipped, still on Hold** 是可能忘了 Unhold 的項目。也要看 **Other commits**：訊息已改寫的補回只會出現在這裡。
 - **Copy Report** 複製 Markdown。若 Release Branch 之後會刪除，請貼到能長期保存的地方。
-- 此視窗讀取本機 Git 資料，不修改分支或檔案。衝突預估需要 Git 2.45 以上。涵蓋 trunk 最近 500 筆 merge，不支援以 squash 合併的 trunk。顯示為 Included 不代表建置一定成功。
+- 除了確認後的 **Restore** 與提示列，此視窗只讀取本機 Git 資料。補回需要乾淨的工作樹。衝突預估需要 Git 2.45 以上。涵蓋 trunk 最近 500 筆 merge，不支援以 squash 合併的 trunk。顯示為 Included 不代表建置一定成功。
 
 ### AI Release Notes 版本說明
 
@@ -293,7 +300,9 @@ merge、rebase、cherry-pick 或 revert 停在衝突時，標題下方會出現�
 - **Open Changes**：開啟 staging popup 檢視衝突檔案；在編輯器解決後，可在這裡 Stage。
 - **Continue**：所有衝突都解決並 stage 後才能按；沿用 git 準備好的訊息，不會開編輯器。merge 用 `git commit --no-edit` 完成。
 - **Skip _SHA_**：cherry-pick 沒有衝突且追蹤檔沒有變更時，取代 Continue。確認解法符合預期後再按，只跳過這筆，Git 會繼續套用後續提交。不會暫存未追蹤檔。若只有未暫存的追蹤檔變更，請先用 **Open Changes** 檢查。
-- **Abort**：隨時可以放棄這次操作。
+- **Abort**：放棄這次操作。批次若已完成一部分，會先顯示要移除幾筆提交，再按一次才執行。
+- **批次進度**：一次 cherry-pick 或 revert 多筆時，提示列會顯示已完成與剩餘筆數，從終端機開始的也適用。
+- **Stop Here**：保留已完成的提交，結束批次。出現在兩種情況：你已自行提交這一筆，此時 Git 無法再退回，Abort 會停用；或這一筆被本機檔案擋住，此時沒有 Continue，因為 Git 會不提示就略過它。移開檔案後，再執行剩下的項目。
 
 ![空的 cherry-pick 與要跳過的提交](screenshot/demo-empty-pick.png)
 

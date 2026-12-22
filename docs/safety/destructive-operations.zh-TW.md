@@ -33,6 +33,7 @@ git clean -nd
 - **Amend**：[HEAD 訊息編輯](../../main.js) 重查 HEAD OID，使用 `--amend --only`，已暫存內容不併入；[Amend previous commit](../../staging/work.js) 會併入全部暫存內容，選擇保留舊訊息也一樣。兩者都可能改寫已發布歷史；追蹤 ref 的提示不是伺服器即時狀態。
 - **Rebase／Merge**：[Branch Manager](../../refs/action-git.js) 核對目前分支、HEAD 和所選 tip，用 OID 操作並停用 autostash；圖上拖曳則依選單中的 ref 執行，Merge 會先切到來源分支。[Interactive rebase](../../rebase/rebase.js) 對線性歷史使用 `-i --autostash`，有 Drop 時需再確認。不要在編排期間從別處切分支或提交；Start 沒有重查整份待重放清單。要在共享歷史抵銷一筆變更，可考慮 Revert，合併提交以第一個 parent 為主線。
 - **衝突**：[提示列](../../views/conflict.js) 的 Abort 放棄當次 merge、rebase、cherry-pick 或 revert，可能捨棄解衝突時的手動修改。要保留這些修改先另存。Abort 不是一般復原鍵，也不適用於 stash apply。cherry-pick 停下且追蹤檔沒有任何變更時，Continue 會換成 **Skip**：不套用這一筆，後面還有提交就接著套用；拒絕條件見[衝突狀態圖](git-operation-safety.zh-TW.md#衝突標記解決與繼續是兩個動作)。
+- **批次中斷**：Abort 會一併移除已完成的提交，因此先顯示筆數，再按一次才執行；要保留就用 **Stop Here**（若有提供）或在終端機執行 `--quit`。
 
 ## Stash：套用與移除不是同一步
 

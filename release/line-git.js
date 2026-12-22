@@ -52,9 +52,13 @@ async function conflicts(ctx, start, changes) {
   return found;
 }
 
+const step = undo => m => ({ m, undo });
+
+/** The conflicts to expect when restoring merges on a line, in order. */
+export const tryRestore = (ctx, line, merges) => conflicts(ctx, line.hash, merges.map(step(false)));
+
 /** Estimate the conflicts of both ways to start, then prefer the one with fewer. */
 export async function tryPlan(ctx, plan, base) {
-  const step = undo => m => ({ m, undo });
   const [cut, onward] = await Promise.all([conflicts(ctx, plan.start, plan.exclude.map(step(true))),
     conflicts(ctx, base.hash, [...plan.restore.map(step(false)), ...plan.remove.map(step(true))])]);
   if (!cut || !onward) return plan;
@@ -79,13 +83,13 @@ export async function readLine(ctx, refs, limit = LIMIT) {
   if (!listed.length) throw new Error(`${trunk.name} has no two-parent merges. Choose another trunk.`);
   const tips = [trunk, line, base].filter(Boolean).map(tip => tip.hash);
   const index = indexHistory(listed, await log(ctx, ["--topo-order", "--reverse", ...tips, "--not", listed.at(-1).parents[0]]));
-  const now = netState(index, line.hash, trunk.hash), was = base && netState(index, base.hash, trunk.hash);
+  const [now, was, landed] = [line, base, trunk].map(tip => tip && netState(index, tip.hash, trunk.hash));
+  const ships = m => m.state === "included" || m.state === "restored";
 
   const byMerge = new Map();
   for (const row of holds.rows) byMerge.set(row.hash, [...(byMerge.get(row.hash) ?? []), row]);
   const merges = listed.map(({ hash, parents, subject, authorTime }) => ({ hash, parent: parents[0], subject, time: authorTime, ...now.states.get(hash),
-    was: was?.states.get(hash).state ?? null, holds: byMerge.get(hash) ?? [], ids: holdIds(sourceLabel(subject)).split("_").filter(Boolean) }));
-  const ships = m => m.state === "included" || m.state === "restored";
+    was: was?.states.get(hash).state ?? null, landed: ships(landed.states.get(hash)), holds: byMerge.get(hash) ?? [], ids: holdIds(sourceLabel(subject)).split("_").filter(Boolean) }));
   // A held issue may have more merges that nobody marked.
   for (const m of merges) if (m.holds.length) {
     m.related = merges.filter(o => o !== m && !o.holds.length && ships(o) && o.ids.some(id => m.ids.includes(id))).length;

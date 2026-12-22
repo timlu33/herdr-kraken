@@ -6,7 +6,7 @@
 
 ## Cherry-pick 沒有可提交的差異
 
-解完衝突後保留目前分支的內容，或套用已存在的變更，都可能留下 `CHERRY_PICK_HEAD` 但沒有暫存差異。[工作樹摘要](../../git/worktree.js) 依目前工作樹的 porcelain 狀態區分衝突、已暫存、僅有未暫存的追蹤檔和空結果。[提示列](../../views/conflict.js) 只在最後一種情況將 Continue 換成 **Skip 加上短 SHA**。這不是判斷兩筆提交語意相同，不自動跳過或建立空提交。
+解完衝突後保留目前分支的內容，或套用已存在的變更，都可能留下 `CHERRY_PICK_HEAD` 但沒有暫存差異。[工作樹摘要](../../git/worktree.js) 依目前工作樹的 porcelain 狀態區分衝突、已暫存、僅有未暫存的追蹤檔和空結果。[提示列](../../views/conflict.js) 只在最後一種情況將 Continue 換成 **Skip 加上短 SHA**。這不是判斷兩筆提交語意相同，不自動跳過或建立空提交。批次停在其他位置時的按鈕，見 [Release Line 的中斷與恢復](release-line.zh-TW.md#g中斷與恢復)。
 
 驗收：保留我方內容並標記解決後，跳過單筆不移動 HEAD；若還有下一筆，Git 會接著套用。改成保留對方變更並暫存則可 Continue。預覽後修改追蹤檔或換掉待套用提交，舊的 Skip 必須拒絕，保留新內容並刷新。四種狀態如何轉移、Skip 何時拒絕，見[操作安全的狀態圖](../safety/git-operation-safety.zh-TW.md#衝突標記解決與繼續是兩個動作)。
 

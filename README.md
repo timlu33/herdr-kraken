@@ -177,16 +177,23 @@ Click **Tags** in the graph header or switch from **Branches**. Search all tags 
 
 ![Preview the next version before cutting it](screenshot/demo-release-preview.png)
 
-![What a release line includes and excludes](screenshot/demo-release-line.png)
+![Select merges to restore](screenshot/demo-release-line.png)
+
+![Review the target, order and expected conflicts](screenshot/demo-release-restore.png)
+
+![A batch stopped on a conflict](screenshot/demo-release-stopped.png)
 
 - Open **Tags → Holds → Release Line…**, or use a branch's menu in **Branches**. Choose the trunk once per repository, then the release branch or tag. **Compare with** is optional; choose the previous version.
 - Each two-parent trunk merge is shown as **Included**, **Excluded**, **Restored** or **Not in line**, following reverts and cherry-picks in the commit history. A cherry-pick without `-x` is matched by author, author time and title. Anything less certain is listed under **Needs review**.
-- **Before cutting**, choose **Not cut yet · Preview the trunk** as the line and the previous version under **Compare with**. The window suggests whether to start from the trunk and exclude held merges, or continue the previous version and restore the new ones, by expected conflicts. **Copy Report** adds the commands to run and the files that will conflict; Git Tree does not run them.
-- **After cutting**, open the new branch here with the same comparison and check the result before testing.
+- **Before cutting**, choose **Not cut yet · Preview the trunk** as the line and the previous version under **Compare with**. The window suggests whether to start from the trunk and exclude held merges, or continue the previous version and restore the new ones, by expected conflicts. **Copy Report** adds the commands to run and the files that will conflict. **New Worktree…** creates a branch from the suggested start.
+- **To restore**, continue the previous version and choose the checked-out release branch as the line. **Select Suggested** picks trunk merges that this line lacks and nobody holds; click a row or press Space to change it. **Restore…** shows the target, order and expected conflicts. Confirm once more to run `git cherry-pick -x -m 1`, oldest first. Nothing is pushed.
+- **When it stops on a conflict**, the same [bar](#conflicts) as in the main view appears. Resolve, then Continue with the rest. You can close the window and go on later.
+- **To exclude**, run the commands in the report; there is no button yet.
+- **Afterwards**, check the result with the same comparison, then build and test.
 - Confirm **Excluded in …, included now**: these were left out last time and have no hold now. **Only on …, not in this line** lists fixes made directly on the previous release; bring them back to the trunk if they are still needed.
 - Check **On Hold but included** first. **Already shipped, still on Hold** lists holds that may need Unhold. Also read **Other commits**: a restored change with a rewritten message appears only there.
 - **Copy Report** copies Markdown. Paste it somewhere lasting if the release branch will be deleted.
-- This window reads local Git data and changes no branch or file. The conflict estimate needs Git 2.45 or later. It covers the latest 500 trunk merges and does not support squash-merged trunks. An included merge is not proof that the build works.
+- Apart from a confirmed **Restore** and the bar, this window only reads local Git data. Restoring needs a clean worktree. The conflict estimate needs Git 2.45 or later. It covers the latest 500 trunk merges and does not support squash-merged trunks. An included merge is not proof that the build works.
 
 ### AI Release Notes
 
@@ -293,7 +300,9 @@ When a merge, rebase, cherry-pick or revert stops on conflicts, a bar under the 
 - **Open Changes**: opens the staging popup to review conflicted files and stage them after resolving them in your editor.
 - **Continue**: enabled once all conflicts are resolved and staged; uses the message git prepared, without an editor. Merges finish with `git commit --no-edit`.
 - **Skip _SHA_** replaces Continue when a cherry-pick has no conflicts or tracked changes. Check that the resolution is what you want. Skip omits this commit and resumes any remaining picks. Untracked files are not staged. If tracked edits are unstaged and nothing is staged, use **Open Changes** to review them first.
-- **Abort**: abandons the operation at any time.
+- **Abort**: abandons the operation. If a batch already made commits, it first shows how many will be removed; press again to confirm.
+- **Batch progress**: when several commits are picked or reverted at once, the bar shows how many are done and left, including batches started in a terminal.
+- **Stop Here** keeps the finished commits and ends the batch. It appears when you committed this one yourself, since Git can no longer rewind and Abort is disabled; or when a local file blocks this one. In that case there is no Continue, because Git would skip it without a warning. Move the file, then run the rest again.
 
 ![Empty cherry-pick with the commit to skip](screenshot/demo-empty-pick.png)
 

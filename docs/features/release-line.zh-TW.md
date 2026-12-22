@@ -1,6 +1,6 @@
 # Release Line：決定這一版包含哪些 merge
 
-**已交付：淨狀態、比較、上版報告（H）與切版前預覽。F、G、I 仍是提案，工具目前不會修改 Release Branch。** 接續 [Release Hold A～D](tag-manager.zh-TW.md#release-hold)，涵蓋 E～H，並新增階段 I「補回」。取捨見 [ADR-0012](../adr/0012-release-line-net-state.md)，Git 行為見[研究與實測](../research/git-release-line.zh-TW.md)，所有寫入適用[安全原則](../safety/git-operation-safety.zh-TW.md)。
+**已交付：淨狀態、比較、上版報告（H）、切版前預覽、補回（I）與中斷恢復（G）。批次排除（F）仍是提案。** 接續 [Release Hold A～D](tag-manager.zh-TW.md#release-hold)，涵蓋 E～H，並新增階段 I「補回」。取捨見 [ADR-0012](../adr/0012-release-line-net-state.md)，Git 行為見[研究與實測](../research/git-release-line.zh-TW.md)，所有寫入適用[安全原則](../safety/git-operation-safety.zh-TW.md)。
 
 ## 情境與範圍
 
@@ -64,27 +64,32 @@ Line 仍停在 trunk 上、沒有自己的提交時（切點就是 tip），視�
 - **Excluded in 上一版, included now**：上一版排除、這次沒有 Hold 卻會出貨的 merge。可能已通過 UAT，也可能是漏標，須確認。
 - **Only on 上一版, not in this line**：只存在上一版的提交，例如直接改在 Release Branch 上的修正。以 cherry-pick 帶回 trunk 後會自動消失。
 
-**Copy Report** 另外附上建議起點的指令和預估衝突的檔案。指令使用完整 OID、`-x` 與固定的 revert 訊息，執行後可由工具正確讀回。工具本身不執行這些指令。
+**Copy Report** 另外附上建議起點的指令和預估衝突的檔案。指令使用完整 OID、`-x` 與固定的 revert 訊息，執行後可由工具正確讀回。
+
+**New Worktree…** 以建議的起點開啟[建立工作樹](worktree-manager.zh-TW.md)視窗，由使用者決定分支名稱與位置。續接上一版時，之後可直接在本視窗補回；從 trunk 重切時，排除仍要執行報告中的指令。
 
 ## 畫面
 
-目前交付的視窗依序分為：On Hold but included、Needs review、Already shipped 但仍有 Hold、上述 Excluded in、New、No longer shipped、上述 Only on、Excluded，以及預設收合的其餘 merge 與 Other commits。每筆 merge 只出現在一組。實際畫面見[操作手冊](../../README.zh-TW.md#release-line-上版內容核對)。下圖是加入批次操作後的提案，其中的核取方塊、**Select Suggested**、**Restore** 和 **Exclude** 尚未實作。
+目前交付的視窗依序分為：On Hold but included、Needs review、Already shipped 但仍有 Hold、上述 Excluded in、New、No longer shipped、上述 Only on、Excluded，以及預設收合的其餘 merge 與 Other commits。每筆 merge 只出現在一組。實際畫面見[操作手冊](../../README.zh-TW.md#release-line-上版內容核對)。下圖是當初的線框圖，其中 **Exclude** 尚未實作，補回的按鈕文字與位置以實際畫面為準。
 
 ![Release Line 線框圖：上方是三個端點，中間依建議排除、已排除、已出貨但仍有 Hold 分組，下方是複製報告、補回與排除按鈕](../assets/release-line/release-line-wireframe.svg)
 
-入口是 **Holds** 分頁的 **Release Line…**，以及 Branches 清單的分支選單。開窗時固定機器與 repo，切換 Herdr 焦點不會改變目標。加入寫入功能時，還要固定 release line 所在的工作樹。
+入口是 **Holds** 分頁的 **Release Line…**，以及 Branches 清單的分支選單。開窗時固定機器與 repo，切換 Herdr 焦點不會改變目標。補回的目標是已 checkout 這條 line 的工作樹，與目前焦點無關。
 
-- **預設不勾選**。**Select Suggested** 勾選「有 Hold、Included、未出貨」的項目。未選比較對象時無法判斷是否出貨，所以停用此按鈕。
+- **預設不勾選**。點選該列或按空白鍵切換。**Select Suggested** 勾選 trunk 目前會出貨、這條線沒有、也沒有 Hold 的項目。有 Hold 的項目仍可手動勾選，確認畫面會註明筆數。
+- 無法補回時不顯示核取方塊，並在下方說明原因：Line 就是 trunk、不是本機分支、沒有 checkout、有進行中的操作，或有未提交的追蹤檔變更。沒有 checkout 時提供 **New Worktree…**。
 - 同一個 Jira ID 若還有其他沒有 Hold 的 merge，在該列提示筆數。無 ID 的分支不推測關聯。
-- 排除與補回不可同批執行。勾選不同方向時，兩個按鈕都停用並說明原因。
+- 加入排除時，不可與補回同批執行。
 
 ## 階段
 
 ### E：建立與開啟 Release Branch
 
-沿用[建立工作樹](worktree-manager.zh-TW.md)：從 trunk 提交或前一版 tip 建立新分支和獨立工作樹，不新增另一套建立流程。Release line 沒有 checkout 時仍可檢視和產生報告，但要先建立工作樹才能寫入。
+沿用[建立工作樹](worktree-manager.zh-TW.md)：從 trunk 提交或前一版 tip 建立新分支和獨立工作樹，不新增另一套建立流程。Release line 沒有 checkout 時仍可檢視和產生報告，但要先建立工作樹才能補回。工作樹可以是主工作樹；工具只在已 checkout 該分支的地方操作，不替使用者切換分支。
 
 ### F、I：批次排除與補回
+
+**I 已交付，F 仍是提案。** 兩者共用下列規則，[batch.js](../../release/batch.js) 目前只實作補回。
 
 | | F 排除 | I 補回 |
 |---|---|---|
@@ -94,11 +99,12 @@ Line 仍停在 trunk 上、沒有自己的提交時（切點就是 tip），視�
 
 再次排除 Restored 的項目時，仍以原 merge 為目標。若補回時改過內容，可能發生衝突，由使用者解決。
 
-確認畫面列出目標工作樹、分支、HEAD、方向和依序執行的完整清單。確認後在該機器上重查，任何一項不符就停止並要求重新預覽：
+確認畫面列出目標工作樹、分支、HEAD、依序執行的完整清單與預估衝突的檔案，並提醒兩種項目：仍有 Hold 的，以及曾在這條線排除、現在沒有 Hold 的。確認後，同一段 shell 先在該機器上重查再執行，任何一項不符就停止並要求重新預覽：
 
-1. 沒有進行中的 merge、rebase、cherry-pick、revert，也沒有殘留的 `sequencer/`。
-2. HEAD 仍指向同一分支與同一 OID，追蹤檔與 index 沒有變更。Git 本身不會擋下所有髒檔案，須自行檢查。
-3. 每個 OID 都是雙親 merge。`-m 1` 的批次混入單親提交時 Git 不會報錯。
+1. 沒有進行中的 merge、rebase、cherry-pick、revert、bisect，也沒有殘留的 `sequencer/`。
+2. HEAD 仍指向同一分支與同一 OID，追蹤檔與 index 沒有變更。Git 本身不會擋下所有髒檔案，須自行檢查。未追蹤檔不阻擋，擋到某一筆時由 G 處理。
+
+清單只含讀取時確認過的雙親 merge，並以完整 OID 執行，因此不需重查親代數。`-m 1` 的批次混入單親提交時 Git 不會報錯，F 也必須沿用同一份清單。重查與執行之間仍有極短的空檔，不是原子操作。
 
 ```mermaid
 sequenceDiagram
@@ -124,22 +130,26 @@ sequenceDiagram
     W-->>U: 已完成、待處理與下一步
 ```
 
-完成後核對每筆目標的淨狀態，不以退出碼代替。補回若缺少來源紀錄，列為 Needs review。不自動推送，因為推送可能觸發 CI 或部署。
+完成後核對每筆目標的淨狀態，不以退出碼代替。未確認為 Restored 的項目會列在通知中，例如被 Skip，或提交訊息已改寫。不自動推送，因為推送可能觸發 CI 或部署。
 
 ### G：中斷與恢復
 
-G 必須和 F 一起交付。目前的[狀態偵測](../../git/worktree.js)只看 `REVERT_HEAD`，下表除了衝突，其他 revert 中斷都不會顯示提示列。需同時檢查 `sequencer/`，並以 HEAD 是否等於 `abort-safety`、追蹤檔是否乾淨來分辨。
+**已交付**，涵蓋 cherry-pick 與 revert 批次，從終端機啟動的也適用。提示列同時出現在 Graph 與 Release Line 視窗。[狀態偵測](../../git/worktree.js)除了 `CHERRY_PICK_HEAD` 和 `REVERT_HEAD`，也讀 `sequencer/`，並以 HEAD 是否等於 `abort-safety` 分辨：
 
-| 停下的原因 | 提示列提供 | 說明 |
+| 停下的原因 | Git 留下的狀態 | 提示列提供 |
 |---|---|---|
-| 衝突 | Open Changes、Continue、Abort | Continue 在衝突數歸零後啟用 |
-| 這筆已無內容可處理 | Continue、Abort | revert 不留下空提交；空 cherry-pick 沿用現有 Skip |
-| 使用者已自行提交這一筆 | Continue、Stop Here | Git 不會退回，Abort 停用。Stop Here 執行 `--quit`，保留現有提交，只結束批次 |
-| 提交失敗，例如 hook 拒絕 | Open Changes、Abort | 顯示 Git 的錯誤。此時 Continue 會因 index 有變更而失敗 |
+| 衝突 | 有標記，有未合併的檔案 | Open Changes、Continue、Abort。Continue 在衝突數歸零後啟用 |
+| cherry-pick 已無內容 | 有標記，追蹤檔乾淨 | Skip、Abort |
+| cherry-pick 的提交被 hook 拒絕 | 有標記，已暫存 | Continue、Abort。修正 hook 後可接續 |
+| 使用者已自行提交這一筆 | 無標記，HEAD 已移動 | Continue、Stop Here。Git 不會退回，所以停用 Abort |
+| 被本機檔案擋住，或 revert 已無內容 | 無標記，HEAD 未動 | Stop Here、Abort |
+| revert 的提交被 hook 拒絕 | 無標記，HEAD 未動，已暫存 | Open Changes、Abort。也可在終端機 `git commit` 後接續 |
 
-- **衝突時不提供 Skip**。跳過後 Git 回報成功，但該 merge 會留在這一版。要放棄這筆就 Abort，取消勾選後重來。
-- Abort 前說明會一併移除的提交數，包括已解過的衝突。執行後比對 HEAD 是否回到 `sequencer/head`，因為 Git 沒有退回時退出碼也是 0。
-- 進度從 `sequencer/todo` 和起點之後的提交讀取，不另存佇列。關閉視窗或改用終端機都能接續。
+- **無標記且 HEAD 未動時不提供 Continue**。此時 `--continue` 會直接略過這一筆，退出碼仍是 0，該 merge 就漏掉了。**Stop Here** 執行 `--quit`，保留已完成的提交；移開檔案後再補回剩下的項目，淨狀態會指出還缺哪些。
+- **衝突時不提供 Skip**。跳過後 Git 回報成功，但該 merge 沒有依預期補回或排除。要放棄這筆就 Abort，取消勾選後重來。
+- Abort 會移除已完成的提交，包括已解過的衝突，因此先顯示筆數，再按一次才執行。執行後比對 HEAD 是否回到 `sequencer/head`，因為 Git 沒有退回時退出碼也是 0。
+- 接續、停止或放棄批次前重讀進度，與畫面不同就停止。
+- 進度從 `sequencer/todo` 和起點之後的提交讀取，不另存佇列。關閉視窗或改用終端機都能接續。視窗開著時每 3 秒重讀一次停住的工作樹，沒有停住的操作時不輪詢。
 
 ### H：上版報告
 
@@ -162,32 +172,35 @@ G 必須和 F 一起交付。目前的[狀態偵測](../../git/worktree.js)只�
 - [line-git.js](../../release/line-git.js)：解析端點，讀取候選、歷史與 Hold，並預估衝突。不修改 ref、index 或檔案。
 - [net-state.js](../../release/net-state.js)：由紀錄推導淨狀態，不執行 Git。
 - [report.js](../../release/report.js)：分組、起點比較與 Markdown，不執行 Git。
-- [manager.js](../../release/manager.js)、[view.js](../../release/view.js)：端點、請求版本、折疊與畫面。
-- `batch.js`（提案）：預覽核對與批次命令。
+- [batch.js](../../release/batch.js)：可否補回、建議項目、執行前核對與批次命令。唯一寫入分支的檔案。
+- [manager.js](../../release/manager.js)、[view.js](../../release/view.js)：端點、請求版本、勾選、確認與畫面。
 
-中斷處理留在 `git/worktree.js` 與 `views/conflict.js`，讓從終端機啟動的批次也能使用。Hold 清單與 Jira ID 解析沿用 `refs/`。
+中斷處理留在 [git/worktree.js](../../git/worktree.js) 與 [views/conflict.js](../../views/conflict.js)，讓從終端機啟動的批次也能使用。Hold 清單與 Jira ID 解析沿用 `refs/`。
 
 ## 成本與限制
 
 - 只列 trunk 最近 500 筆雙親 merge，紀錄讀到最舊一筆的第一親為止。超過時畫面和報告都會註明；更舊的 merge 不顯示，也不宣稱已出貨。
-- 只在開窗、變更端點和手動重新整理時讀取，不加入 Graph 輪詢。Hold 沿用本機與上次檢查 origin 的結果，並顯示檢查時間。
+- 只在開窗、變更端點、批次前後和手動重新整理時讀取，不加入 Graph 輪詢。Hold 沿用本機與上次檢查 origin 的結果，並顯示檢查時間。
 - trunk 使用 squash 或快轉合併時沒有雙親 merge，不支援。
-- 排除成功只代表文字可套用。後續 merge 若依賴被排除的程式，仍可能無法編譯，推送前須建置並測試。無衝突的 revert 也不會執行 `pre-commit` 和 `commit-msg`。
+- 補回或排除成功只代表文字可套用。merge 若依賴沒有一起出貨的程式，仍可能無法編譯，推送前須建置並測試。沒有衝突的項目也不會執行 `pre-commit` 和 `commit-msg`。
+- 一次批次或接續最多執行 10 分鐘，這是 Herdr 的上限。逾時或失聯時不重送，先確認該工作樹的狀態。
 
 ## 交付順序
 
 1. **H、淨狀態與切版前預覽（已交付）**：不修改分支。
-2. **F 與 G**：同時交付。
-3. **I**：重用相同的核對與中斷處理。
+2. **I 與 G（已交付）**：補回與中斷恢復同時交付，否則批次停在衝突就只能回到終端機。
+3. **F**：重用相同的核對與中斷處理。
+
+原先計畫先做 F。改變順序的原因：新增的 merge 不多時，續接上一版的衝突通常較少，日常需要的是補回；重切時要排除的筆數少，用報告中的指令即可完成。
 
 E 沿用現有的 New Worktree，沒有另做建立流程。
 
 ## 驗收
 
-淨狀態、H 與預覽由[隔離 repo 測試](../../tests/release-line.test.mjs)涵蓋，已確定的狀態會與分支上的實際檔案比對。其餘待實作後執行，寫入案例逐步核對 HEAD、index 和工作樹。
+淨狀態、H 與預覽由 [release-line](../../tests/release-line.test.mjs) 涵蓋，已確定的狀態會與分支上的實際檔案比對。I 與 G 由 [release-batch](../../tests/release-batch.test.mjs) 涵蓋，在獨立的 linked worktree 核對 HEAD、index 和工作樹。F 待實作後執行。
 
 ```sh
-node --test tests/release-line.test.mjs
+node --test tests/release-line.test.mjs tests/release-batch.test.mjs
 ```
 
 | 階段 | 案例 | 必須看見 |
@@ -197,8 +210,9 @@ node --test tests/release-line.test.mjs
 | 預覽 | 執行報告中兩種起點的指令；末端是有 Hold 的 merge；上一版的修正已帶回 trunk | 兩種起點出貨內容相同；不 revert 末端那筆；已帶回的修正不再列出 |
 | 預覽 | 後續 merge 改到同一檔案；無法預估 | 預估與實際 `git revert` 一致，且 HEAD、ref、index、檔案不變；不顯示衝突數 |
 | E | 從 trunk 與前一版 tip 建立；分支已存在 | 起點正確，不覆寫既有分支 |
-| F、I | 預覽後 HEAD 移動、切換分支、修改檔案、已有其他操作 | 寫入前停止，HEAD 不變 |
-| F、I | 批次全部成功；含中文分支名 | 順序與淨狀態正確 |
-| G | 第二筆衝突；最後一筆衝突；空項目；自行 `git commit`；`prepare-commit-msg` 拒絕 | 每種情況都有提示列，且只提供上表的動作 |
-| G | 暫停時另有提交後 Abort；關窗後重開 | 不誤報已復原；能接續同一批次 |
+| I、F | 預覽後 HEAD 移動、切換到同一提交的其他分支、修改或暫存檔案、已有其他操作 | 寫入前停止，HEAD 與檔案不變 |
+| I、F | 批次全部成功；連線中斷 | 順序與淨狀態正確；結果標為未知，不重送 |
+| G | 衝突；自行 `git commit`；未追蹤檔擋住；空的 revert；`prepare-commit-msg` 拒絕 | 每種情況都有提示列，且只提供上表的動作 |
+| G | 未追蹤檔擋住後直接 `--continue` | 重現 Git 略過該筆且退出碼為 0，作為停用 Continue 的依據 |
+| G | 暫停時另有提交後，從舊畫面 Abort；關窗後重開 | 停止並要求重看；能接續同一批次 |
 | H | 上一版排除而這版重切；已出貨但 Hold 未解除 | 前者列入 New，後者列入 Warnings |

@@ -78,6 +78,7 @@ function planCommands({ recut, start, exclude, restore, remove, conflicts }, bas
   return ["```sh", `git switch -c release/NEXT ${recut ? start : base.hash}`, ...(recut ? revert(exclude) : [...pick, ...revert(remove)]), "```", "",
     ...conflictList("Starting from the trunk", conflicts?.cut), ...conflictList(`Continuing ${base.name}`, conflicts?.onward),
     "On a conflict, resolve it and use `--continue`, or stop with `--abort`. `--skip` leaves that merge as it was.",
+    "If a local file blocks a merge, `--continue` skips it without a warning. Use `--quit`, move the file, then run the remaining IDs.",
     "Then compare the new branch here again before testing it."];
 }
 
