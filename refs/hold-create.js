@@ -29,7 +29,7 @@ export async function listHoldTargets(ctx) {
 }
 
 // A destination like release/APP-42 must not supply the source issue.
-function sourceLabel(subject) {
+export function sourceLabel(subject) {
   const source = /^Merge pull request #\d+ from [^/\s]+\/(\S+)/i.exec(subject)
     || /^Merge (?:remote-tracking branch |branch )?['"]?([^'"\s]+)['"]?(?: into | of |$)/i.exec(subject);
   return source ? holdLabel(source[1]) : holdIds(subject.split(/\s+into\s+/i, 1)[0]);

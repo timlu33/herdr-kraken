@@ -173,6 +173,16 @@ Click **Tags** in the graph header or switch from **Branches**. Search all tags 
 - Local `hold/` labels are orange. Right-click one for details, **View Changes** against the first parent, or **Open Hold Manager**. Search by date prefix, Jira ID, SHA or local annotation. **Refresh origin** checks the shared tags; fetch a remote-only tag to read its reason. Previous release selection ignores holds.
 - After UAT passes, choose **Unhold** and confirm the deletion scope. Matching tags are removed from origin first, then locally. A tag on just one side is removed only there. Conflicting objects or a changed preview stop deletion. Other clones keep their own local tags. No release branch is created, reverted or restored.
 
+### Release Line
+
+![What a release line includes and excludes](screenshot/demo-release-line.png)
+
+- Open **Tags → Holds → Release Line…**, or use a branch's menu in **Branches**. Choose the trunk once per repository, then the release branch or tag. **Compare with** is optional; choose the previous version.
+- Each two-parent trunk merge is shown as **Included**, **Excluded**, **Restored** or **Not in line**, following reverts and cherry-picks in the commit history. A cherry-pick without `-x` is matched by author, author time and title. Anything less certain is listed under **Needs review**.
+- Check **On Hold but included** first. **Already shipped, still on Hold** lists holds that may need Unhold. Also read **Other commits**: a restored change with a rewritten message appears only there.
+- **Copy Report** copies Markdown. Paste it somewhere lasting if the release branch will be deleted.
+- This window only reads local Git data. It covers the latest 500 trunk merges and does not support squash-merged trunks. An included merge is not proof that the build works.
+
 ### AI Release Notes
 
 ![Release notes editor with a handwritten sample](screenshot/demo-release.png)

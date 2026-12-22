@@ -46,7 +46,8 @@
 | 設定 `revert.reference=true` 時 revert | 只剩縮寫 OID，標題也換成待填寫的提示。加 `-c revert.reference=false` 可恢復 |
 | `cherry-pick -x -m 1`，無衝突 | `(cherry picked from commit <完整 OID>)` |
 | 同上，解衝突後 `--continue` | **仍有**紀錄，與手冊的說明不同 |
-| 沒有加 `-x` 的 cherry-pick | 沒有紀錄，只能比對標題或 patch |
+| 沒有加 `-x` 的 cherry-pick | 沒有來源紀錄，但**保留原作者、作者時間與標題**，可對回原 merge |
+| 同上，再以 `--reset-author` 修改 | 只剩標題相同 |
 
 衝突後保留 `-x` 紀錄不是手冊保證的行為，所以完成後要檢查，不能假設一定存在。
 
@@ -94,6 +95,6 @@ git diff --stat v1 v2                                   # 也包含 a、d、shar
 
 - 批次狀態以 `sequencer/` 判斷，不能只看 `REVERT_HEAD` 或 `CHERRY_PICK_HEAD`。
 - 淨狀態可由切點可達性，加上 tip 所含的**全部** revert／cherry-pick 紀錄依序套用得出。revert 補回的提交、revert 一筆 revert 的結果，實測都與工作檔一致；巢狀紀錄例外，見上表。
-- 手動改寫訊息、squash、沒有 `-x` 的 cherry-pick 會失去紀錄，只能標為待確認。
+- 手動改寫訊息或 squash 會失去紀錄。沒有 `-x` 的 cherry-pick 可用作者、作者時間與標題比對，三者都要相符且唯一。
 - 紀錄只說明做過哪些操作。解衝突時留下多少內容、能否編譯，Git 都無法判斷。
 - Git 改變 sequencer 檔案格式或 `-x` 行為時須重驗。

@@ -1,6 +1,6 @@
 # ADR-0012：以 commit 紀錄推導 Release Line 的淨狀態
 
-**狀態：提案，尚未實作。** 基準 `74ab2bb`。延續 [Release Hold A～D](../features/tag-manager.zh-TW.md#release-hold)，操作流程見[Release Line 設計](../features/release-line.zh-TW.md)。
+**狀態：決策 1 已採納並交付唯讀判斷；決策 2～4 涉及寫入，仍為提案。** 基準 `74ab2bb`。延續 [Release Hold A～D](../features/tag-manager.zh-TW.md#release-hold)，操作流程見[Release Line 設計](../features/release-line.zh-TW.md)。
 
 ## 問題與邊界
 
@@ -26,7 +26,7 @@
 
 決策：
 
-1. 每筆 trunk merge 的狀態由切點可達性，加上 release tip 所含的 revert 和 cherry-pick 紀錄依序決定，包含切版前寫在 trunk 上的紀錄。無法辨識的提交標為待確認，不猜測。
+1. 每筆 trunk merge 的狀態由切點可達性，加上 release tip 所含的 revert 和 cherry-pick 紀錄依序決定，包含切版前寫在 trunk 上的紀錄。沒有來源紀錄時，只有作者、作者時間與標題都唯一相符才視為補回，並在畫面註明。其他只有部分線索的情況標為待確認，不猜測。
 2. Hold 只決定**建議**，不直接觸發寫入。每次批次都由使用者勾選確認。
 3. 批次交給 Git 的 sequencer 執行，不自建佇列。中斷後從 Git 目錄讀取進度。衝突時不提供 Skip，因為跳過等於讓該 merge 出貨。
 4. 所有操作在 Release Branch 專屬的 linked worktree 進行，不切換使用者目前的工作樹。
@@ -34,7 +34,8 @@
 ## 後果與重評
 
 - **得到**：沒有額外狀態要維護；關閉視窗、當機或改用終端機繼續都不影響判斷。
-- **代價**：依賴訊息格式。squash、改寫訊息或沒有 `-x` 的既有提交，需要人工確認。
+- **代價**：依賴 commit 中繼資料。squash 或訊息已改寫的補回沒有線索，只能列在 Other commits 供人工確認。
+- **與原提案的差異**：原先打算把沒有 `-x` 的提交一律標為待確認。實作時發現 cherry-pick 會保留作者與作者時間，足以可靠對回原 merge，因此直接判定。原先要求唯一的 merge base，改為直接看可達性後已不需要。
 - **風險**：`git revert` 成功只表示文字可套用。後來的 merge 若依賴被排除的程式，可能無法編譯，仍要靠建置和測試把關。
 
 出現以下情況時重新評估：團隊改用 squash merge，trunk 上不再有雙親 merge；補回時反覆解相同衝突，值得改用 revert-of-revert 或 `rerere`；或 Git 改變訊息與 sequencer 格式。

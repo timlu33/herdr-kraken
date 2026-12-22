@@ -17,6 +17,7 @@ import { initTrees, renderTrees, closeTrees } from "../trees/manager.js";
 import { initCreate, renderCreate, closeCreate } from "../trees/create.js";
 import { initBranchActions, renderBranchActions, closeBranchActions } from "../refs/actions.js";
 import { initAdvanced, renderAdvanced, closeAdvanced } from "../search/manager.js";
+import { initReleaseLine, renderReleaseLine, closeReleaseLine } from "../release/manager.js";
 
 const routes = [
   ["advancedSearch", { init: initAdvanced, render: renderAdvanced, close: closeAdvanced }],
@@ -26,6 +27,7 @@ const routes = [
   ["tagForm", { init: initTagForm, render: renderTagForm, close: closeTagForm }],
   ["tagDetails", { init: initTagDetails, render: renderTagDetails, close: closeTagDetails }],
   ["releaseNotes", { init: initReleaseNotes, render: renderReleaseNotes, close: closeReleaseNotes }],
+  ["releaseLine", { init: initReleaseLine, render: renderReleaseLine, close: closeReleaseLine }],
   ["recovery", { init: initRecovery, render: renderRecovery, close: closeRecovery }],
   ["refsManager", { init: initManager, render: renderManager, close: closeManager }],
   ["menu", { init: initMenu, render: renderMenu, close: closeMenu }],

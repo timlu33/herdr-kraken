@@ -173,6 +173,16 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 - 圖上本機 `hold/` 標籤以橘色顯示。右鍵可看詳情、用 **View Changes** 與第一親比較，或開啟 **Open Hold Manager**。可搜尋日期前綴、Jira ID、SHA 或本機附註。**Refresh origin** 查詢共享標籤；只有遠端有的標籤須先 Fetch 才能看原因。自動選擇上一版時略過 Hold。
 - UAT 通過後選 **Unhold**，核對範圍再按一次確認。兩側一致時先刪 origin 再刪本機；只有單側時只刪該側。物件衝突或預覽過期會停止。其他人的本機標籤不會同步刪除。不建立、Revert 或還原任何 Release Branch。
 
+### Release Line 上版內容核對
+
+![這一版包含與排除的 merge](screenshot/demo-release-line.png)
+
+- 從 **Tags → Holds → Release Line…** 開啟，或使用 **Branches** 的分支選單。每個 repo 首次使用時選擇 trunk，再選 Release Branch 或標籤。**Compare with** 可不選，通常選上一版。
+- 每筆合入 trunk 的雙親 merge 會依歷史中的 revert 和 cherry-pick，顯示為 **Included**、**Excluded**、**Restored** 或 **Not in line**。沒有 `-x` 的 cherry-pick 會用作者、作者時間和標題對回原 merge。線索不足時列入 **Needs review**。
+- 先看 **On Hold but included**。**Already shipped, still on Hold** 是可能忘了 Unhold 的項目。也要看 **Other commits**：訊息已改寫的補回只會出現在這裡。
+- **Copy Report** 複製 Markdown。若 Release Branch 之後會刪除，請貼到能長期保存的地方。
+- 此視窗只讀取本機 Git 資料，涵蓋 trunk 最近 500 筆 merge，不支援以 squash 合併的 trunk。顯示為 Included 不代表建置一定成功。
+
 ### AI Release Notes 版本說明
 
 ![版本說明編輯器與手寫範例](screenshot/demo-release.png)
