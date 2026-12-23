@@ -46,7 +46,7 @@ The screenshots use a demo repo (`acme-api`; authors and content are fictional).
 | Action | Effect |
 |---|---|
 | Click a row | Select it and show details below (hash, author, date, message, selectable) and the changed files; click again to collapse |
-| Click Uncommitted changes | Open that worktree's staging popup: Stage / Stage All, Unstage / Unstage All, confirmed per-file Discard, commit message and Commit all staged (N), or ask AI for a commit message |
+| Click Uncommitted changes | Open that worktree's staging popup: Stage / Stage All, Unstage / Unstage All, confirmed Discard / Discard All (staged content is kept), commit message and Commit all staged (N), or ask AI for a commit message |
 | Click a file name in details | Open that file's diff for this commit in a draggable window (merge commits diff against the first parent) |
 | Click an image file in details | Preview the image at that commit (or the working copy for uncommitted files); deleted images show the previous version. Supports PNG, JPEG, GIF, WebP, BMP, ICO, TIFF and SVG, up to 10 MiB |
 | Click ＋/− beside a staging diff line | Immediately stage or unstage a line; consecutive replacements stay together. Click text instead to select just one side |

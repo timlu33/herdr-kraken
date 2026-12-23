@@ -95,48 +95,57 @@ async function unstage(root, on, paths) {
   else await git(root, on, ["rm", "--cached", "--force", "--ignore-unmatch", "-r", "--", ...paths]);
 }
 
-async function checkDiscardPath(root, on, file) {
+// A previously tracked directory may since have become a repository. Check each closest
+// existing parent; deleted directories are skipped so restore can recreate their files.
+const CHECK_PARENTS = `for dir do
+  while [ ! -d "$dir" ]; do
+    next=\${dir%/*}
+    [ "$next" != "$dir" ] || continue 2
+    dir=$next
+  done
+  [ "$(git -C "./$dir" rev-parse --show-prefix; echo .)" = "$dir/
+." ] || { echo "Cannot discard files inside a nested repository: $dir" >&2; exit 1; }
+done`;
+
+async function checkDiscardPaths(root, on, files) {
   // --untracked-files=all reports individual files, except opaque embedded repositories.
-  if (file.path.endsWith("/")) throw new Error("Cannot discard a nested repository or directory.");
-  if (!file.untracked) {
-    const index = await git(root, on, ["ls-files", "--stage", "-z", "--", file.path]);
-    if (index.stdout.split("\0").some(entry => entry.startsWith("160000 "))) {
-      throw new Error("Cannot discard submodule changes.");
-    }
+  const nested = files.find(file => file.path.endsWith("/"));
+  if (nested) throw new Error(`Cannot discard a nested repository or directory: ${nested.path}`);
+  const tracked = files.filter(file => !file.untracked).map(file => file.path);
+  if (tracked.length) {
+    const index = await git(root, on, ["ls-files", "--stage", "-z", "--", ...tracked]);
+    const submodule = index.stdout.split("\0").find(entry => entry.startsWith("160000 "));
+    if (submodule) throw new Error(`Cannot discard submodule changes: ${submodule.slice(submodule.indexOf("\t") + 1)}`);
   }
-  // A previously tracked directory may since have become a repository. Check its closest
-  // existing parent; deleted directories are skipped so restore can recreate their files.
-  let parent = file.path.slice(0, Math.max(0, file.path.lastIndexOf("/")));
-  while (parent) {
-    const directory = await exec("test", ["-d", parent], { cwd: root, on, timeout: 30000 });
-    if (directory.code === 0) break;
-    if (directory.code !== 1) throw failure("Cannot inspect file directory", directory);
-    parent = parent.slice(0, Math.max(0, parent.lastIndexOf("/")));
-  }
-  if (parent) {
-    const prefix = await git(root, on, ["-C", parent, "rev-parse", "--show-prefix"]);
-    if (prefix.stdout !== `${parent}/\n`) throw new Error("Cannot discard files inside a nested repository.");
-  }
+  const parents = new Set(files.filter(file => file.path.includes("/")).map(file => file.path.slice(0, file.path.lastIndexOf("/"))));
+  if (!parents.size) return;
+  const result = await exec("sh", ["-c", CHECK_PARENTS, "check-parents", ...parents], { cwd: root, on, timeout: 60000 });
+  if (result.code !== 0) throw failure("Check directories", result);
 }
 
-async function discard(root, on, file) {
-  if (file.conflict) throw new Error("Cannot discard a conflicted file.");
-  if (!unstaged(file)) throw new Error("Only unstaged changes can be discarded.");
+// Check every file before touching any: a refused batch leaves them all as they were.
+async function discard(root, on, selection) {
+  if (!selection.length) throw new Error("No files selected.");
   const { files } = await readChanges(root, on);
-  const entries = files.filter(entry => entry.path === file.path);
-  if (entries.some(entry => entry.conflict)) throw new Error("Cannot discard a conflicted file.");
-  const current = entries.find(entry => entry.index === file.index && entry.worktree === file.worktree
-    && entry.untracked === file.untracked && entry.conflict === file.conflict);
-  if (!current) throw new Error("File status changed; refresh before discarding changes.");
-  await checkDiscardPath(root, on, current);
+  const paths = new Map(files.map(file => [file.path, file]));
+  for (const file of selection) {
+    const now = paths.get(file.path);
+    if (file.conflict || now?.conflict) throw new Error(`Cannot discard a conflicted file: ${file.path}`);
+    if (!unstaged(file)) throw new Error("Only unstaged changes can be discarded.");
+    if (!now || now.index !== file.index || now.worktree !== file.worktree) {
+      throw new Error(`File status changed; refresh before discarding changes: ${file.path}`);
+    }
+  }
+  await checkDiscardPaths(root, on, selection);
   // The index, not HEAD, is the source: discarding must never erase already staged edits.
-  await git(root, on, current.untracked
-    ? ["clean", "-f", "--", current.path]
-    : ["restore", "--worktree", "--", current.path]);
+  const untracked = selection.filter(file => file.untracked).map(file => file.path);
+  const tracked = selection.filter(file => !file.untracked).map(file => file.path);
+  if (untracked.length) await git(root, on, ["clean", "-f", "--", ...untracked]);
+  if (tracked.length) await git(root, on, ["restore", "--worktree", "--", ...tracked]);
 }
 
 export async function applyChange(root, on, op, selection) {
-  if (op === "discard") return discard(root, on, selection);
+  if (op === "discard") return discard(root, on, [selection].flat());
   if (op !== "stage" && op !== "unstage") throw new Error(`Unknown worktree operation: ${op}`);
   const { files } = await readChanges(root, on);
   const current = new Map(files.filter(op === "stage" ? unstaged : staged).map(f => [f.path, f]));

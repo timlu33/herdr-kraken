@@ -46,7 +46,7 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 | 操作 | 效果 |
 |---|---|
 | 單擊一列 | 選取並在下方顯示細節（hash、作者、日期、訊息，可選取複製）與變更檔案清單；再點一次收起 |
-| 點 Uncommitted changes | 開啟該 worktree 的 staging popup：Stage／Stage All、Unstage／Unstage All、確認後單檔 Discard、commit message 與 Commit all staged (N)，或請 AI 產生 commit message |
+| 點 Uncommitted changes | 開啟該 worktree 的 staging popup：Stage／Stage All、Unstage／Unstage All、確認後 Discard／Discard All（保留已暫存內容）、commit message 與 Commit all staged (N)，或請 AI 產生 commit message |
 | 點細節裡的檔名 | 在可拖曳的視窗裡打開該檔在這個 commit 的 diff（merge commit 對第一個 parent） |
 | 點細節裡的圖片檔 | 預覽該 commit 的圖片（未提交檔案則顯示工作目錄版本）；已刪除圖片顯示刪除前版本。支援 PNG、JPEG、GIF、WebP、BMP、ICO、TIFF、SVG，上限 10 MiB |
 | 點 Staging diff 行號旁的 ＋／− | 立即 Stage 或 Unstage 單行；連續替換區塊整組操作。只要其中一行時改點文字 |

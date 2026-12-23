@@ -21,7 +21,7 @@ git clean -nd
 | 入口 | 會改動什麼 | 要保留什麼就不能這樣做 |
 |---|---|---|
 | Staging → Unstage | 把所選內容移出 index，不還原工作檔。 | 若 index 裡有一份不同於 HEAD 和工作檔的版本，先保留該版本。 |
-| Staging → Discard | 確認後，追蹤檔以 **index** 為來源執行 `restore --worktree`；未追蹤檔則對該路徑 `clean -f`。衝突、子模組和巢狀 repo 有額外限制。 | 要留未暫存內容就不要確認。整檔只重查路徑與狀態，不逐位元組核對；只想刪一部分可用 Discard selected／hunk。 |
+| Staging → Discard、Discard All | 確認後，追蹤檔以 **index** 為來源執行 `restore --worktree`；未追蹤檔則對該路徑 `clean -f`。衝突、子模組和巢狀 repo 有額外限制。 | 要留未暫存內容就不要確認。整檔只重查路徑與狀態，不逐位元組核對，因此確認期間若有代理仍在編輯同一批檔案，新內容也會一併捨棄；Discard All 只處理確認時列出的檔案，之後新增的不受影響；只想刪一部分可用 Discard selected／hunk。 |
 | 變更列右鍵 → Discard all changes | 再次點選後，在該列工作樹先 `reset --hard HEAD`，成功才 `clean -fd`。丟棄已暫存和未暫存修改，再清除非忽略的未追蹤檔與目錄。 | 不受 Staging 篩選或勾選限制，沒有逐檔快照。`clean` 沒有 `-x`，但 hard reset 仍可能移除妨礙還原追蹤檔的路徑。第二步失敗不會撤銷第一步。 |
 | 檔案右鍵、File History → Restore this version／Restore HEAD version | 將歷史一般檔寫到目前的目標路徑，不改 index。預覽綁定來源、HEAD、index、檔案內容與權限；該路徑有未提交的變更時須再次確認，只有已暫存的變更或未追蹤的同名檔也算。 | 這不是「取消暫存」。先保留目前工作檔；不支援衝突、符號連結、子模組或穿越巢狀 repo。 |
 | Commit 右鍵 → Reset | `--soft` 移動 HEAD、保留 index 和工作檔；`--mixed` 另將 index 重設為目標；`--hard` 連工作檔一起重設。只有 hard 要再確認。 | 三者都可能讓原提交離開目前分支；hard 不等同於 Discard all，沒有接著跑全目錄 `clean`。 |

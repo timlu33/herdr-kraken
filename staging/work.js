@@ -220,6 +220,25 @@ function change(v, op, file, cx) {
   });
 }
 
+// One file, or every file listed when Discard All was pressed.
+function discardPrompt(v, t) {
+  const files = [v.confirmDiscard].flat(), n = files.length, untracked = files.filter(f => f.untracked).length;
+  const single = !Array.isArray(v.confirmDiscard);
+  const effect = single ? untracked ? "This untracked file will be permanently deleted."
+    : "Unstaged changes will be lost. The staged version will be preserved."
+    : [untracked && `${untracked} untracked will be permanently deleted.`, untracked < n && "Unstaged changes will be lost.",
+      "Staged versions will be preserved."].filter(Boolean).join(" ");
+  const count = `${n} file${n === 1 ? "" : "s"}`;
+  return v_flex().flex_none().p(12).gap(8).bg(t.raised)
+    .child(div().font_semibold().child(single ? `Discard ${files[0].path}?` : `Discard unstaged changes in ${count}?`))
+    .child(div().text_color(t.muted).child(effect))
+    .child(h_flex().gap(8)
+      .child(button("gt-work-discard-confirm", single ? "Discard file" : `Discard ${count}`, t.ansi1, !v.busy,
+        cx => change(v, "discard", v.confirmDiscard, cx), t))
+      .child(button("gt-work-discard-cancel", "Cancel", t.foreground, !v.busy,
+        cx => { v.confirmDiscard = null; cx.notify(); }, t)));
+}
+
 function button(id, label, color, enabled, action, t) {
   return div().id(id).flex_none().px(9).py(4).rounded(5).border_1().border_color(t.border).text_size(11)
     .text_color(enabled ? color : t.dim)
@@ -270,13 +289,16 @@ function section(v, files, staged, t) {
   const query = v.filter.value().trim().toLowerCase(), total = files.length;
   if (query) files = files.filter(f => f.path.toLowerCase().includes(query));
   const chosen = selected.size ? files.filter(f => selected.has(f.path)) : [];
+  const all = idle && files.length > 0 && files.every(f => eligible(f, scope));
   return v_flex().flex_1().min_h(0)
     .child(h_flex().h(40).flex_none().px(12).gap(8).items_center().border_b(1).border_color(t.border)
       .child(div().flex_1().font_semibold().child(`${label} (${files.length}${query ? ` of ${total}` : ""})`))
       .when(chosen.length > 0, el => el.child(button(`gt-work-${scope}-selected`, `${verb} selected (${chosen.length})`, t.accent,
         idle, cx => change(v, op, chosen, cx), t)))
+      .when(!staged, el => el.child(button("gt-work-discard-all", `Discard ${query ? "visible" : "All"}`, t.ansi1,
+        all, cx => change(v, "discard", files, cx), t)))
       .child(button(`gt-work-${scope}-all`, `${verb} ${query ? "visible" : "All"}`, staged ? t.foreground : t.ansi2,
-        idle && files.length > 0 && files.every(f => eligible(f, scope)), cx => change(v, op, files, cx), t)))
+        all, cx => change(v, op, files, cx), t)))
     .child(div().flex_1().min_h(0).relative()
       .child(v_flex().id(`gt-work-${scope}-list`).size_full().overflow_y_scroll().px(8).py(4)
         .when(!files.length, e => e.child(div().p(10).text_size(12).text_color(t.dim).child(v.loading ? "Loading…" : "No files")))
@@ -386,16 +408,7 @@ export function renderWorkFiles(v, _cx) {
           v.filter.set_value(""); clearSelection(v); cx.notify();
         }, t))))
       .when(Boolean(v.error), e => e.child(div().px(12).py(8).text_color(t.ansi1).child(v.error)))
-      .when(Boolean(v.confirmDiscard), e => e.child(v_flex().flex_none().p(12).gap(8).bg(t.raised)
-        .child(div().font_semibold().child(`Discard ${v.confirmDiscard.path}?`))
-        .child(div().text_color(t.muted).child(v.confirmDiscard.untracked
-          ? "This untracked file will be permanently deleted."
-          : "Unstaged changes will be lost. The staged version will be preserved."))
-        .child(h_flex().gap(8)
-          .child(button("gt-work-discard-confirm", "Discard file", t.ansi1, !v.busy,
-            cx => change(v, "discard", v.confirmDiscard, cx), t))
-          .child(button("gt-work-discard-cancel", "Cancel", t.foreground, !v.busy,
-            cx => { v.confirmDiscard = null; cx.notify(); }, t)))))
+      .when(Boolean(v.confirmDiscard), e => e.child(discardPrompt(v, t)))
       .child(section(v, unstaged, false, t))
       .child(div().h(1).flex_none().bg(t.border))
       .child(section(v, staged, true, t)))
