@@ -35,8 +35,8 @@ flowchart TD
 [otherTrees](../../git/worktree.js#L31-L55) 讀 `git worktree list --porcelain`，排除目前路徑、缺 HEAD、bare 與 prunable 的紀錄。針對候選路徑再查頂層，用回傳的**實際路徑**去重，避免把子模組的管理目錄重複畫成工作樹。兩棵工作樹即使指向同一個提交，也可各有不同的修改。
 
 - 只有能解析根目錄、讀到檔案計數且確實有變更的其他工作樹才進 `work.trees`。個別路徑讀取失敗會被略過；若目前工作樹的計數讀取失敗，整份 `workState` 為 `null`。缺一列不能證明該目錄乾淨。
-- [withWork](../../graph/layout.js#L58-L72) 還要求該 HEAD 在已載入提交內。當前列用 `WORKTREE`，其他列用 `WORKTREE:<dir>`，另存真實 `dir`。隱藏其他工作樹只會改變畫面用的資料，不會把它們從 Git 移除。
-- [GitTree.loadWork、openDiff](../../main.js#L188-L215) 使用列目錄讀狀態和檔案。管理器的 [Changes 與 Graph](../../trees/manager.js#L149-L150) 也不同：前者用 `row.path` 開窗，後者用管理器的 `ctx` 傳送目標 HEAD，並不切換工作目錄。
+- [withWork](../../graph/layout.js#L58-L73) 還要求其他工作樹的 HEAD 在已載入提交內；當前工作樹不受此限。當前列用 `WORKTREE`，其他列用 `WORKTREE:<dir>`，另存真實 `dir`。隱藏其他工作樹只會改變畫面用的資料，不會把它們從 Git 移除。
+- [GitTree.loadWork、openDiff](../../main.js#L188-L215) 使用列目錄讀狀態和檔案。管理器的 [Changes 與 Graph](../../trees/manager.js#L149-L151) 也不同：前者用 `row.path` 開窗，後者用管理器的 `ctx` 傳送目標 HEAD，並不切換工作目錄。
 
 ## 跨視窗比對範圍
 

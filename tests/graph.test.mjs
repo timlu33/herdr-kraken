@@ -26,6 +26,21 @@ test('linked changes sharing HEAD stay distinct and filtered tips stay hidden', 
   assert.deepEqual(rows[1].graph.out, rows[2].graph.into);
 });
 
+test('current changes stay on top without a line when HEAD is not loaded', () => {
+  const counts = { added: 4, modified: 1, deleted: 0, conflicts: 0 };
+  const work = { ...counts, trees: [{ path: '/hidden', head: 'older', counts }] };
+  const rows = withWork([commit('b', 'a'), commit('a')], 'old', work, '/main');
+  assert.equal(layoutGraph(rows), 1);
+  markWork(rows);
+  assert.deepEqual(rows.map(r => r.hash), ['WORKTREE', 'b', 'a']);
+  assert.deepEqual(rows[0].parents, ['old']);
+  assert.deepEqual(rows[0].graph.out, []);
+  assert.deepEqual(rows[1].graph.into, []);
+  assert.ok(rows.every(r => !r.graph.dashed));
+  // Before the first commit, `git rev-parse HEAD` prints the name back.
+  assert.deepEqual(withWork([commit('b')], 'HEAD', work, '/main').map(r => r.hash), ['b']);
+});
+
 test('stashes use the first parent and preserve the base lane', () => {
   const rows = [commit('a')];
   const stash = parseStashes(['stash@{0}', 's', 'a index', 'On main: draft', 'today'].join('\x1f'));

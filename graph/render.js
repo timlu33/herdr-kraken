@@ -104,5 +104,6 @@ function workRow(v, r, i, t, h) {
     .when(modified > 0, e => e.child(chip(modified, "~", t.ansi3)))
     .when(deleted > 0, e => e.child(chip(deleted, "−", DEL)))
     .child(div().flex_1())
+    .when(!r.graph.out.length, e => e.child(div().flex_none().text_size(11).text_color(t.dim).child("HEAD not loaded")))
     .when(other, e => e.child(div().flex_none().min_w(0).truncate().text_size(11).text_color(t.dim).child(tilde(r.dir))));
 }

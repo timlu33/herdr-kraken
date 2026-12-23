@@ -17,7 +17,7 @@
 ```mermaid
 flowchart TD
     Log["git log：歷史條件與上限加一"] --> Page["保留上限內的 commits 和完整父清單"]
-    Page --> Work["withWork：插入已載入 HEAD 的變更列"]
+    Page --> Work["withWork：插入各工作樹的變更列"]
     Status["各工作樹的路徑、HEAD、狀態計數"] --> Work
     Work --> Layout["layoutGraph：依等待中的 SHA 分配線道"]
     Layout --> Mark["markWork：標出工作樹虛線的終點"]
@@ -41,7 +41,7 @@ flowchart TD
 
 [graph/layout.js](../../graph/layout.js) 依子提交先於父提交的順序逐列處理。每條線道（lane）記住下一個要連到的 SHA。
 
-1. 先插入有變更且 HEAD 已載入的工作樹。當前工作樹放最上方，其他工作樹放在各自 HEAD 上方；即使共用 HEAD，也以路徑區別。
+1. 先插入有變更的工作樹。當前工作樹放最上方，HEAD 未載入時仍顯示，但不畫虛線並標示 `HEAD not loaded`；其他工作樹只在 HEAD 已載入時放在其上方。即使共用 HEAD，也以路徑區別。
 2. 找出等待本列 SHA 的欄位作為節點位置 `col`；沒有就用第一個空欄。通往本列的線記入 `into`，其他繼續穿過的線記入 `through`。
 3. 用 `out` 記往父提交的線。已有人等待同一父提交就共用該線，否則第一個父提交沿用本欄，其餘父提交取空欄。合併提交因此能分出多條線，遇到共同祖先又能合流。
 4. 工作樹的虛線到 HEAD 或接上真實歷史處為止。最後才把 stash 插在第一個父提交上方，共用最右側額外一欄，不改變已排好的分支線。
@@ -72,7 +72,7 @@ flowchart TD
 
 因此**兩個子提交不一定對應兩條 `into`**：B 的線已在上一列接回欄 0。加回工作樹後，另一工作樹的虛線只需彎入原本通往 B 的線，不應把 M → B 的歷史畫成虛線。同一基底上的多筆 stash 依清單順序共用側欄，不能從相鄰方塊推論它們互為父子。
 
-**斷線不等於根提交。** 若父提交超出頁面、被條件排除，或是 First Parent 略過的其他父提交，就不畫那條線，也不把下一筆可見提交冒充父提交。[graph/render.js](../../graph/render.js) 顯示 `hidden parent` 數量，原始父提交仍供操作和 diff 使用。工作樹的 HEAD 或 stash 基底未載入時，對應節點也不會出現。
+**斷線不等於根提交。** 若父提交超出頁面、被條件排除，或是 First Parent 略過的其他父提交，就不畫那條線，也不把下一筆可見提交冒充父提交。[graph/render.js](../../graph/render.js) 顯示 `hidden parent` 數量，原始父提交仍供操作和 diff 使用。其他工作樹的 HEAD 或 stash 基底未載入時，對應節點不會出現；當前工作樹的節點則保留，只省略連線。
 
 例如只剩 M、A、C 可見時，M 標示一個隱藏父提交，仍能查看它和第一個父提交 A 的差異。**First Parent** 只追各起點的第一親，即使 B 因另一個起點仍在圖上，M 也不會連向它；**Exclude Merge** 則可能直接移除 M 這一列。
 
@@ -87,6 +87,8 @@ flowchart TD
 ## 如何驗證
 
 在專案根目錄執行 `node --test tests/graph.test.mjs tests/graph-quick.test.mjs tests/work-git.test.mjs`；`work-git` 的 Stash 案例需要 Python 3.8+ 和 Git `files` refs 後端。核對上述四列只占兩欄，且兩份共用 HEAD 的工作樹仍有不同列。另在 Herdr 對有合併提交的分支開 **Current Branch Only**，依次切換 **First Parent** 和 **Exclude Merge**，用 `git show -s --format=%P <合併提交的完整SHA>` 核對第一親與隱藏數量；重設後，隱藏 stash 不應改動任何一般提交的線道。
+
+HEAD 未載入時，當前工作樹的變更列仍應在最上方。
 
 - [graph.test.mjs](../../tests/graph.test.mjs)：合併分岔與合流、共用 HEAD 的工作樹、stash 基底與寬字標籤。
 - [graph-quick.test.mjs](../../tests/graph-quick.test.mjs)：先篩選再分頁、隱藏父提交不亂接線、顯示切換及多次跳轉後復原。
