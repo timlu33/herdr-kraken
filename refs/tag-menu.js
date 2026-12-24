@@ -124,6 +124,6 @@ export function chooseTag(v,p,it,i,cx) {
         notify({title:labels[action],body:r.name,level:"success"});
       }
     } catch (e) { notify({title:`${it.label} failed`,body:e.message ?? String(e),level:"error",timeout:12000}); }
-    finally { if (keep) { v.busy = null; cx.notify(); } else done(); }
+    finally { if (keep) { v.busy = null; if (!v.closed) cx.notify(); } else done(); }
   });
 }

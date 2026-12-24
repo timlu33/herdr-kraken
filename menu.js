@@ -202,6 +202,11 @@ export function initMenu(v, cx) {
   if (p.targets?.length === 1 && p.targets[0].branch) checkBranch(v, p, p.targets[0], cx);
 }
 
+export function closeMenu(v) {
+  v.closed = true;
+  v.input?.release(); v.scroll.release();
+}
+
 // Runs here, then closes: closing first would cancel the git calls.
 function choose(v, i, cx) {
   const p = props(), it = v.force && v.confirming === i ? v.force : (v.page?.items ?? v.list)[i];
@@ -299,7 +304,7 @@ function choose(v, i, cx) {
       notify({ title: `${it.label} failed`, body: String(e?.message ?? e), level: "error" });
     } finally {
       v.busy = null;
-      if (v.keepOpen) { v.keepOpen = false; cx.notify(); } else closeOverlay(p.overlay);
+      if (v.keepOpen) { v.keepOpen = false; if (!v.closed) cx.notify(); } else closeOverlay(p.overlay);
     }
   });
   cx.notify();
@@ -357,7 +362,7 @@ function createNamed(v, cx) {
       notify({ title: `Created and switched to ${name}`, body: `At ${p.short} · now checked out`, level: "success" });
       closeOverlay(p.overlay);
     } catch (e) { v.error = String(e?.message ?? e); }
-    finally { v.busy = null; cx.notify(); }
+    finally { v.busy = null; if (!v.closed) cx.notify(); }
   });
 }
 

@@ -21,9 +21,11 @@ export function initTagDetails(v,cx) {
   cx.spawn(async cx => {
     try { v.message = await readTagDetail(p, p.row); }
     catch (e) { v.error = e.message; }
-    cx.notify();
+    if (!v.closed) cx.notify();
   });
 }
+
+export function closeTagDetails(v) { v.closed = true; }
 
 const date = time => time == null ? null : new Date(time*1000).toISOString();
 export function renderTagDetails(v) {

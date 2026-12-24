@@ -117,7 +117,7 @@ test("single-branch fetch and leased remote deletion leave unrelated branches an
   const server = name => git("-C", bare, "rev-parse", `refs/heads/${name}`);
   git("-C", bare, "update-ref", `refs/heads/${branch}`, base);
   git("-C", bare, "update-ref", "refs/heads/other", hash);
-  await assert.rejects(apply(upstream, "delete"), /Cannot delete/);
+  await assert.rejects(apply(upstream, "delete"), /Cannot confirm deletion/);
   assert.equal(server(branch), base);
   await apply(upstream, "fetch");
   assert.equal(git("rev-parse", ref), base);
@@ -139,4 +139,17 @@ test("reject ambiguous or remapped remote deletion", async t => {
   git("config", `remote.${upstream.remote}.fetch`, `+refs/heads/hotfix/*:refs/remotes/${upstream.remote}/*`);
   await assert.rejects(apply(upstream, "delete"), /refspec/);
   assert.equal(git("-C", bare, "rev-parse", `refs/heads/${upstream.branch}`), upstream.hash);
+});
+
+test("a lost connection never discloses the destination, and a deletion is reported as unconfirmed", async t => {
+  const { root, base, upstream } = fixture(t);
+  const lost = async (command, args) => {
+    if (args.includes("fetch") || args.includes("bash")) throw new Error("timed out: https://user:secret@example.org/app.git");
+    const { status, stdout, stderr } = spawnSync(command, args, { env, cwd: root, encoding: "utf8" });
+    return { code: status, stdout, stderr };
+  };
+  for (const [op, message] of [["fetch", /^Cannot fetch team\/review\/topic\/server/], ["delete", /^Cannot confirm/]]) {
+    await assert.rejects(changeBranch(lost, { root }, { row: upstream, current: "main", head: base }, op),
+      error => message.test(error.message) && !error.message.includes("secret"));
+  }
 });

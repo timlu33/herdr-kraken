@@ -76,6 +76,7 @@ export function checkBranch(v, p, target, cx, submenu = false) {
     } catch (e) {
       actions.push({ op: "provider", label: `${name} connection help…`, error: e, target });
     }
+    if (v.closed) return;
     v.checkingHost = null;
     if (submenu) {
       v.busy = null;
