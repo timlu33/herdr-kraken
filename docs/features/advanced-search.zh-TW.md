@@ -34,7 +34,7 @@ flowchart TD
 
 ## B．視覺篩選
 
-從 **Author、Branch / Range、Dates、File / Path、Commit Type、Change Type、Code Search** 選條件。[篩選面板](../../search/filters.js) 按需讀取 `git shortlog` 的身分建議或本地 refs。**Apply** 將草稿寫回查詢列；點條件標籤可移除。打字只更新條件，按 **Search** 或 Enter 才查詢。若仍顯示 **Previous results**，結果屬於上一次查詢，不能接著載入下一頁。
+從 **Author、Branch / Range、Dates、File / Path、Commit Type、Change Type、Code Search** 選條件。[篩選面板](../../search/filters.js) 按需讀取 `git shortlog` 的身分建議，或 repo 內已有的 `refs/heads`、`refs/remotes` 與 `refs/tags`，不會 Fetch；**Branch** 列本地與遠端追蹤分支，**Range** 另含 tag。**Apply Filters** 將草稿寫回查詢列；點條件標籤可移除。打字只更新條件，按 **Search** 或 Enter 才查詢。若仍顯示 **Previous results**，結果屬於上一次查詢，不能接著載入下一頁。
 
 [視窗控制器](../../search/manager.js) 分開保存輸入文字與已執行的文字。執行中改字或按 **Cancel** 會遞增請求版本；關窗也會使舊請求失效。過期回應不追加結果、不更新進度，也不記入 History。新查詢通過語法檢查後才清空舊頁；若是 **Load more** 讀取失敗，已顯示的頁面仍在。
 
@@ -83,7 +83,7 @@ flowchart TD
 
 ## H．搜尋紀錄與資料範圍
 
-[搜尋紀錄](../../search/library.js) 和[儲存搜尋](../../search/library-view.js) 都存在這台電腦的 Herdr 共用狀態，以 repo 所在機器與工作樹根路徑隔離，不保存結果。首頁成功後，**History** 依條件排序去重，保留最近 20 筆；空查詢、已暫停或含任何 `code:`、`diff:`（連否定條件也算）的查詢都不自動記錄。可重跑、另存、單筆刪除、清空或暫停記錄。
+搜尋紀錄和儲存搜尋都存在這台電腦的 Herdr 共用狀態，以 repo 所在機器與工作樹根路徑隔離，不保存結果。兩者的去重、命名與日期規則在 [library.js](../../search/library.js)，畫面與共用狀態的讀寫在 [library-view.js](../../search/library-view.js)。首頁成功後，**History** 依條件排序去重，保留最近 20 筆；空查詢、已暫停或含任何 `code:`、`diff:`（連否定條件也算）的查詢都不自動記錄。可重跑、另存、單筆刪除、清空或暫停記錄。
 
 ## 查詢失敗時
 

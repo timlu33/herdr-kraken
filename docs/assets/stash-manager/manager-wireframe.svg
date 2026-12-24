@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 464" role="img" aria-labelledby="title desc">
-<title id="title">Stash Manager</title><desc id="desc">Selected stash, tracked changes and target worktree</desc>
+<title id="title">Stash Manager</title><desc id="desc">Selected stash, tracked changes in the active All tracked tab, and target worktree</desc>
 <style>text{font:15px system-ui,sans-serif;fill:#202e43}.title{font-weight:700;font-size:21px}.meta{fill:#54657b;font-size:14px}.label{fill:#1e548f;font-weight:600}.warning{fill:#933a21;font-weight:600}.code{font:14px monospace}</style>
 <rect x="1" y="1" width="838" height="462" rx="6" fill="#f6f8fb" stroke="#cad4df"/>
 <text x="22" y="34" class="title">Stash Manager</text>
@@ -29,11 +29,13 @@
 <text x="36" y="262" class="meta">c18f014   ·   Base 8a3b2c1</text>
 <text x="455" y="262" class="meta">Show in Graph</text>
 <text x="658" y="262" class="meta">Copy SHA</text>
-<rect x="27" y="274" width="786" height="30" rx="6" fill="#e6f0ff" stroke="none"/>
+<path d="M27 304H813" stroke="#cad4df"/>
+<rect x="27" y="274" width="120" height="30" rx="6" fill="#e6f0ff" stroke="none"/>
+<rect x="27" y="302" width="120" height="2" fill="#1e548f"/>
 <text x="36" y="294" class="label">All tracked  3</text>
-<text x="200" y="294" class="label">Staged  2</text>
-<text x="334" y="294" class="label">Unstaged  1</text>
-<text x="501" y="294" class="label">Extra files  0</text>
+<text x="200" y="294" class="">Staged  2</text>
+<text x="334" y="294" class="">Unstaged  1</text>
+<text x="501" y="294" class="">Extra files  0</text>
 <text x="36" y="326" class="code">M  src/Session.kt</text>
 <text x="376" y="326" class="code">− val token = cachedToken</text>
 <text x="36" y="358" class="code">A  src/Refresh.kt</text>

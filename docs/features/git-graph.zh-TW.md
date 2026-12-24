@@ -8,7 +8,7 @@
 
 解完衝突後保留目前分支的內容，或套用已存在的變更，都可能留下 `CHERRY_PICK_HEAD` 但沒有暫存差異。[工作樹摘要](../../git/worktree.js) 依目前工作樹的 porcelain 狀態區分衝突、已暫存、僅有未暫存的追蹤檔和空結果。[提示列](../../views/conflict.js) 只在最後一種情況將 Continue 換成 **Skip 加上短 SHA**。這不是判斷兩筆提交語意相同，不自動跳過或建立空提交。
 
-驗收：保留我方內容並標記解決後，跳過單筆不移動 HEAD；若還有下一筆，Git 會接著套用。改成保留對方變更並暫存則可 Continue。預覽後修改追蹤檔或換掉待套用提交，舊的 Skip 必須拒絕，保留新內容並刷新。見[操作安全](../safety/git-operation-safety.zh-TW.md#衝突標記解決與繼續是兩個動作)。
+驗收：保留我方內容並標記解決後，跳過單筆不移動 HEAD；若還有下一筆，Git 會接著套用。改成保留對方變更並暫存則可 Continue。預覽後修改追蹤檔或換掉待套用提交，舊的 Skip 必須拒絕，保留新內容並刷新。四種狀態如何轉移、Skip 何時拒絕，見[操作安全的狀態圖](../safety/git-operation-safety.zh-TW.md#衝突標記解決與繼續是兩個動作)。
 
 ## 哪些提交會進入圖中？
 
@@ -28,12 +28,12 @@ flowchart TD
     Rows --> Hits["快速搜尋比對整個已載入頁面"]
 ```
 
-這裡有兩種「虛擬」：未提交列不是 Git 物件，stash 列則是把真實 stash 物件投影到基底旁；兩者都不占 500 筆提交配額。另一種是 [main.js 的虛擬列表](../../main.js)：只為可視範圍建立畫面，但線道要先算完一整頁，否則捲到半途無從知道哪些線正在穿過。代價是 **Load more** 會重算既有列，欄號和顏色不宜當作持久識別。
+這裡有兩種「虛擬」：未提交列不是 Git 物件，stash 列則是把真實 stash 物件投影到基底旁；兩者都不占 500 筆提交配額。另一種是 [main.js 的虛擬列表](../../main.js)：只為可視範圍建立畫面，但線道要先算完一整頁，否則捲到半途無從知道哪些線正在穿過。代價是 **Load 500 more** 會重算既有列，欄號和顏色不宜當作持久識別。
 
 | 操作 | 對圖的影響 |
 |---|---|
-| `/` 或 Cmd+F | [快速搜尋](../../graph/matches.js) 只比對已載入列的標題、作者、SHA 前綴與可見 ref 名稱。不搜未提交列；不符合者變淡，連線不變。 |
-| **Show only**、**Current Branch Only** | 從指定分支或 HEAD 追溯可達歷史，兩者後選的取代前者。不是只列該分支獨有的提交。 |
+| `/` 或 Cmd+F | [快速搜尋](../../graph/matches.js) 只比對已載入列的標題、作者、SHA 前綴與可見 ref 名稱；stash 列的 `stash@{n}` 標籤不參與比對。未提交列不搜尋，也不變淡；其他不符合的列變淡，連線不變。 |
+| **Show only**、**Current Branch Only** | 從指定分支或 HEAD 追溯可達歷史，兩者後選的取代前者。不是只列該分支獨有的提交。切換 Current Branch Only 會把上限重設為 500 筆；Show only 沿用目前的上限。 |
 | **My Commits**、**Unpublished**、**Exclude Merge**、**First Parent** | 在 Git 端先篩選再取頁。My Commits 比對 `user.email`；Unpublished 需要本地分支及其 upstream。改動這些歷史條件會重設上限。 |
 | **Hide Remote Labels / Tags / Stashes / Other Worktrees** | 用已載入資料重畫，不刪除 commit。隱藏的標籤也不參與搜尋、右鍵命中或拖曳。 |
 
@@ -86,7 +86,8 @@ flowchart TD
 
 ## 如何驗證
 
-在專案根目錄執行 `node --test tests/graph.test.mjs tests/graph-quick.test.mjs`。核對上述四列只占兩欄，且兩份共用 HEAD 的工作樹仍有不同列。另在 Herdr 對有合併提交的分支開 **Current Branch Only**，依次切換 **First Parent** 和 **Exclude Merge**，用 `git show -s --format=%P <合併提交的完整SHA>` 核對第一親與隱藏數量；重設後，隱藏 stash 不應改動任何一般提交的線道。
+在專案根目錄執行 `node --test tests/graph.test.mjs tests/graph-quick.test.mjs tests/work-git.test.mjs`；`work-git` 的 Stash 案例需要 Python 3.8+ 和 Git `files` refs 後端。核對上述四列只占兩欄，且兩份共用 HEAD 的工作樹仍有不同列。另在 Herdr 對有合併提交的分支開 **Current Branch Only**，依次切換 **First Parent** 和 **Exclude Merge**，用 `git show -s --format=%P <合併提交的完整SHA>` 核對第一親與隱藏數量；重設後，隱藏 stash 不應改動任何一般提交的線道。
 
 - [graph.test.mjs](../../tests/graph.test.mjs)：合併分岔與合流、共用 HEAD 的工作樹、stash 基底與寬字標籤。
 - [graph-quick.test.mjs](../../tests/graph-quick.test.mjs)：先篩選再分頁、隱藏父提交不亂接線、顯示切換及多次跳轉後復原。
+- [work-git.test.mjs](../../tests/work-git.test.mjs)：空 cherry-pick 的 Skip、過期的 Skip 被拒絕，以及跳過後接著套用下一筆。

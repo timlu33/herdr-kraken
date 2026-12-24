@@ -10,8 +10,9 @@
 | 差異呈現 | `node --test tests/diff-display.test.mjs tests/diff-images.test.mjs` | 顯示方式改變時，原始內容與檔案類型不被誤判 |
 | 版本比較 | `node --test tests/compare-git.test.mjs` | 比較方向、改名與特殊路徑 |
 | 暫存與還原 | `node --test tests/work-git.test.mjs tests/partial.test.mjs tests/restore-git.test.mjs` | 只改選取的內容，失敗時保留未選取的變更 |
+| 選單與 Tag 詳情關閉後的晚到結果 | `node --test tests/menu.test.mjs` | 關閉後釋放輸入與捲動資源，之後回來的查詢不再使用它們 |
 
-修改共用模組時也選用到它的功能測試。需要完整回歸時可執行 `node --test tests/*.test.mjs`。若 Node 無法辨識 `.js` 的 ES 模組語法，先確認使用支援自動辨識的版本。
+修改共用模組時也選用到它的功能測試。需要完整回歸時可執行 `node --test tests/*.test.mjs`。不少測試用 `module.registerHooks` 替換 `herdr`、`gpui-kit` 或 `gpui-base`，Node.js 版本要求見[開發起步](getting-started.zh-TW.md)。
 
 ## 新增案例
 

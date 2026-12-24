@@ -33,23 +33,32 @@ sequenceDiagram
     else 產生草稿
         UI->>G: 依功能取得或核對快照，建立專用目錄
         UI->>A: hc send 傳送固定版本、限制與交付路徑
-        loop 請求仍有效且結果未到
-            UI->>G: 約每秒檢查 result.json
-            G-->>UI: 尚無檔案或讀取結果
+        break hc send 失敗
+            UI->>G: rm -rf 專用目錄，顯示錯誤
         end
-        alt 收到結果
-            UI->>UI: 驗證大小、JSON、欄位與請求身分
-            UI->>UI: 僅以有效結果取代草稿
+        loop 約每秒一次，直到下列任一情況
+            UI->>G: 讀取 result.json
+            G->>G: 先檢查 64 KiB 上限
+            G-->>UI: 傳回內容，或回報尚無檔案、超過上限
+        end
+        alt 內容通過 JSON 與欄位驗證
+            UI->>G: rm -rf 專用目錄
+            UI->>UI: 請求仍有效才取代草稿
+        else agent 報錯、內容無效或過大、讀取失敗、逾時或關窗
+            UI->>G: rm -rf 專用目錄，不回填也不中斷 agent
         else 使用者取消
             UI->>H: hc interrupt 指定 agent 位址
             H-->>UI: 已停止、已退出或無法確認
-        else 逾時或視窗關閉
-            UI->>UI: 放棄接收，不視為 agent 已停止
+            alt 已確認停止，或來自 Staging
+                UI->>G: rm -rf 專用目錄，不再接收結果
+            else PR／MR、Release 無法確認停止
+                UI->>UI: 保留目錄，繼續等候結果
+            end
         end
     end
 ```
 
-圖中輪詢的是**結果檔**，不是 agent 狀態。`hc send` 成功只表示已送出；agent 依提示在同一台機器寫檔，Git Tree 不從終端輸出擷取 Markdown，也不必解析工具日誌。代價是雙方必須能存取同一個 `/tmp` 目錄；即使機器相同，若 agent 在隔離的檔案系統內，也可能交付失敗。送出前要確認目前描述、提交內容和路徑適合交給該 agent，見[敏感資料邊界](../safety/credential-handling.zh-TW.md)。
+圖中實線是呼叫或傳送，虛線是傳回的結果；輪詢的是**結果檔**，不是 agent 狀態。`hc send` 成功只表示已送出；agent 依提示在同一台機器寫檔，Git Tree 不從終端輸出擷取 Markdown，也不必解析工具日誌。代價是雙方必須能存取同一個 `/tmp` 目錄；即使機器相同，若 agent 在隔離的檔案系統內，也可能交付失敗。送出前要確認目前描述、提交內容和路徑適合交給該 agent，見[敏感資料邊界](../safety/credential-handling.zh-TW.md)。
 
 ## 草稿依據哪一版內容？
 
@@ -62,8 +71,8 @@ sequenceDiagram
 [ai-draft.js](../../ai/ai-draft.js) 在 repo 所在機器以 `mktemp -d` 建立每次請求專用的 `/tmp/git-tree-ai-draft.*` 目錄。提示要求先寫暫存檔，再以原子改名交付 UTF-8 `result.json`，避免畫面讀到半份內容。**只在終端機印出文字不會回填。**
 
 - 成功格式依序為 `{"message":"…"}`、`{"title":"…","description":"…"}` 或 `{"notes":"…"}`；失敗回傳 `{"error":"…"}`。標題須為非空單行，描述與版本說明保留 Markdown 空白。
-- 逾時 **10 分鐘**、結果超過 **64 KiB**、JSON 無效或欄位不符時，不以錯誤內容覆蓋原稿。上限是整份 JSON 的位元組數，不是字數。工作結束時會嘗試移除暫存目錄。
-- `hc send` 失敗時會嘗試移除已建立的目錄。提示要求 agent 在開始工作與寫檔前各確認一次目錄仍存在，消失就停止，不得重建。**清理目錄只撤銷交付位置，不是終止程序。**
+- 逾時為 **10 分鐘**。**64 KiB** 上限在 repo 所在機器先檢查，超過就不傳回內容；計的是整份 JSON 的位元組數，不是字數。清理失敗時，有效結果也不會回填。
+- 提示要求 agent 在開始工作與寫檔前各確認一次目錄仍存在，消失就停止，不得重建。**清理目錄只撤銷交付位置，不是終止程序。**
 
 ### Cancel 和關窗有何不同？
 

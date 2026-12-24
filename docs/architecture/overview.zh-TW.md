@@ -40,9 +40,9 @@ stateDiagram-v2
     Route --> Init : 未命中
     Init --> Check : checking 為真
     Init --> Graph : refresh、兩秒計時器與焦點命令
-    Graph --> Graph : 重繪同步訊息或輪詢發現變更
-    Graph --> [*] : 取消待處理的資料夾監看
-    Check --> [*] : 不啟動主圖查詢與計時器
+    Graph --> Graph : 同步訊息或輪詢
+    Graph --> [*] : 取消監看
+    Check --> [*] : 不查詢、不計時
     Overlay --> [*] : 交給路由的可選 close
 ```
 
@@ -50,8 +50,8 @@ stateDiagram-v2
 
 1. **確定目標。** 主圖在重繪或有效輪詢時發現位置鍵改變，清掉上一處的列與選取。先在 `{ cwd, on }` 執行 `rev-parse --show-toplevel`，再用 `{ root, on }` 讀取。沒有工作目錄便不發命令；頂層查詢回傳非零時顯示 `Not a git repository`。詳見[儲存庫與機器定位](repository-context.zh-TW.md)。
 2. **建立當頁。** [完整更新](refresh-and-polling.zh-TW.md) 平行取得歷史、refs、HEAD、分支、上游差距、stash、工作樹與平台設定。成功回寫前核對位置和篩選。[平台辨識](../../providers/remote.js#L20-L53) 讀設定，必要時查機器上的 `glab config`；不是每兩秒向伺服器 fetch 或列出 PR／MR。
-3. **從資料產生可見列。** [graphRows](../../graph/quick.js#L48-L61) 先套顯示選項，加入有變更的工作樹、排列圖線，再插入基底已載入的 stash。[render](../../main.js#L335-L382) 只替虛擬清單要求的區間繪製列；它仍持有整頁資料。沒有列時，錯誤訊息優先於載入、無目錄、篩選無結果及尚無提交等提示。
-4. **以列類型決定操作。** [一般點擊](../../main.js#L217-L242) 提交或 stash 會切換選取，明細按需載入；點未提交列則用該列的 `dir` 開啟暫存視窗。右鍵由 [menu](../../main.js#L268-L318) 依列與游標下的標籤建立選項，而非對所有列提供相同操作。
+3. **從資料產生可見列。** [graphRows](../../graph/quick.js#L48-L61) 先套顯示選項，加入有變更的工作樹、排列圖線，再插入基底已載入的 stash。[render](../../main.js#L335-L383) 只替虛擬清單要求的區間繪製列；它仍持有整頁資料。沒有列時，錯誤訊息優先於載入、無目錄、篩選無結果及尚無提交等提示。
+4. **以列類型決定操作。** [一般點擊](../../main.js#L217-L242) 提交或 stash 會切換選取，明細按需載入；點未提交列則用該列的 `dir` 開啟暫存視窗。右鍵由 [menu](../../main.js#L268-L319) 依列與游標下的標籤建立選項，而非對所有列提供相同操作。
 
 ## 哪些資料不能互相替代
 

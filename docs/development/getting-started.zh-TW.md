@@ -1,6 +1,6 @@
 # 開始開發 Git Tree
 
-準備好 Git、Herdr 與可在 shell 呼叫的 `herdr-app`。測試另用 Node.js（建議 22.7 以上，可自動辨識這裡的 `.js` ES 模組）。Herdr 提供 `herdr` 和 `gpui-base`；不要用 `node main.js` 啟動畫面。
+準備好 Git、Herdr 與可在 shell 呼叫的 `herdr-app`。測試需要 Node.js 22.15 以上（23.x 要 23.5 以上）：多個測試以 `module.registerHooks` 替換 Herdr 模組，Node 也會自動辨識這裡的 `.js` ES 模組。Herdr 提供 `herdr` 和 `gpui-base`；不要用 `node main.js` 啟動畫面。
 
 ## 第一次開啟
 

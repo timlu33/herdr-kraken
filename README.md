@@ -11,7 +11,7 @@ The screenshots use a demo repo (`acme-api`; authors and content are fictional).
 ## The graph
 
 - **Branch graph**: reads the latest 500 commits of `git log --all --date-order` and lays out branch lines and merge curves in lanes. Lane colors come from the theme's ANSI colors. HEAD is a hollow ring; other commits are solid dots.
-- **Ref labels**: local branches are green, remote branches cyan, tags yellow. The current branch is bold and marked with `●`.
+- **Ref labels**: local branches are green, remote branches cyan, tags yellow and `hold/` tags orange (see [Release Hold](#release-hold)). The current branch is bold and marked with `●`.
 - **Uncommitted changes**: every changed worktree gets a dashed row above its HEAD, labeled with its branch and folder and counts of added `+`, modified `~`, deleted `−` and conflicted `!` files. Click it to open a draggable staging popup with separate **Unstaged Files** and **Staged Files** lists. Stage or unstage one file or all files; click a file for its text diff or image preview. **Discard** requires confirmation and only removes unstaged changes, preserving staged content; untracked files are permanently deleted. Conflicted files cannot be discarded here. Right-click the row for Ask *agent* to commit, Stash and Discard all.
 - **Stashes**: each stash is a hollow square above the commit it is based on, joined to that commit by a dashed lane on the right.
 - **Load more**: when history exceeds the current limit, a "Load 500 more" row appears at the bottom.
@@ -46,7 +46,7 @@ The screenshots use a demo repo (`acme-api`; authors and content are fictional).
 | Action | Effect |
 |---|---|
 | Click a row | Select it and show details below (hash, author, date, message, selectable) and the changed files; click again to collapse |
-| Click Uncommitted changes | Open that worktree's staging popup: Stage / Stage All, Unstage / Unstage All, confirmed per-file Discard, commit message and Commit staged, or ask AI for a commit message |
+| Click Uncommitted changes | Open that worktree's staging popup: Stage / Stage All, Unstage / Unstage All, confirmed per-file Discard, commit message and Commit all staged (N), or ask AI for a commit message |
 | Click a file name in details | Open that file's diff for this commit in a draggable window (merge commits diff against the first parent) |
 | Click an image file in details | Preview the image at that commit (or the working copy for uncommitted files); deleted images show the previous version. Supports PNG, JPEG, GIF, WebP, BMP, ICO, TIFF and SVG, up to 10 MiB |
 | Click ＋/− beside a staging diff line | Immediately stage or unstage a line; consecutive replacements stay together. Click text instead to select just one side |
@@ -79,7 +79,7 @@ After clicking the list (or reaching it with `pane.go`):
 
 Press `/` or `⌘F`, then **Advanced Search** (**Advanced** in narrow panels). Enter or Search scans available history beyond the graph's 500 commits, without fetching. Shallow clones only include local history. Cancel stops further batches; Load more continues the result list.
 
-Type `author:me after:2026-01-01 file:*.kt -is:merge` or use the filter buttons and Apply, then Search. Different fields combine with AND, repeated alternatives with OR. Quote spaces (`message:"fix login"`); remove a condition with its chip. Try `branch:current is:unpublished` (requires an upstream), `range:v1..v2 change:deleted`, or `is:stash`. Dates include both endpoints, using local committer dates. Select a result for details and diffs. **Show in Graph** opens older history when necessary; **Back to Previous Graph** restores the original view.
+Type `author:me after:2026-01-01 file:*.kt -is:merge` or use the filter buttons and Apply Filters, then Search. Different fields combine with AND, repeated alternatives with OR. Quote spaces (`message:"fix login"`); remove a condition with its chip. Try `branch:current is:unpublished` (requires an upstream), `range:v1..v2 change:deleted`, or `is:stash`. Dates include both endpoints, using local committer dates. Select a result for details and diffs. **Show in Graph** opens older history when necessary; **Back to Previous Graph** restores the original view.
 
 - Search matches messages, authors, hash prefixes and label names. Non-matching commits are dimmed, and typing jumps to the first match. Enter/↓ goes to the next match, Shift-Enter/↑ to the previous, Esc closes.
 - "Show only \<branch\>" in the context menu shows only that branch's history; the chip under the title removes the filter.
@@ -127,13 +127,13 @@ Right-click a file or choose **Blame** in File History. Working changes use the 
 
 ![File revisions and diff](screenshot/demo-history.png)
 
-Right-click files in commit details, staging or Compare to copy paths, open local files on macOS or browse tracked history. Follow renames uses Git similarity detection. Use Full File, Show in graph, or Cmd/Ctrl-click two versions for a single-file comparison. Restore this version previews replacement at the displayed working path; dirty files require extra confirmation. Conflicts and symlinks are blocked. The index stays unchanged. Requires Bash on the repository machine.
+Right-click files in commit details, staging, Compare or Advanced Search results to copy paths, open local files on macOS or browse tracked history. Follow renames uses Git similarity detection. Use Full File, Show in graph, or Cmd/Ctrl-click two versions for a single-file comparison. Restore this version previews replacement at the displayed working path; dirty files require extra confirmation. Conflicts and symlinks are blocked. The index stays unchanged. Requires Bash on the repository machine.
 
 ### Recovery Center
 
 ![HEAD reflog and recovery actions](screenshot/demo-recovery.png)
 
-Click the history icon in the graph header or choose **View Branch Reflog...** on a local branch in Branch Manager. Browse this worktree’s HEAD or a local branch in batches of 100. Search loaded entries by SHA, branch, actor or message and filter by operation. Compare before and after or compare either available commit with HEAD.
+Click the history icon in the graph header or choose **View Branch Reflog…** on a local branch in Branch Manager. Browse this worktree’s HEAD or a local branch in batches of 100. Search loaded entries by SHA, branch, actor or message and filter by operation. Compare before and after or compare either available commit with HEAD.
 
 Recover either side as a new local branch without switching, resetting or changing staged files. Checkout is a separate step. Reflogs expire and cannot restore uncommitted files or pruned objects. Non-files backends such as reftable only show the recorded after SHA.
 
@@ -204,13 +204,14 @@ Commit:
 - Create a pull request (GitHub) or merge request (GitLab) without an agent
 - Ask *agent* to create a pull request (GitHub) or merge request (GitLab) for the branch
 - Cherry pick (merge commits get `-m 1`), Revert
-- Create branch here (inline), Create tag here… (Tag Manager form)
+- Create branch here (inline), New Worktree… (Worktree Manager form), Create tag here… (Tag Manager form)
+- Hold for Release… (only on merge commits with two parents; see [Release Hold](#release-hold))
 - Interactive rebase \<branch\> onto \<sha\>… (see [Interactive rebase](#interactive-rebase))
 - Checkout \<sha\> (detached HEAD)
 - Reset the current branch to this commit: soft, mixed, hard
 - Delete a local branch (asks again to use `-D` if unmerged), or delete it together with the same-named branch on origin
 - Remote branches: check out as a tracking local branch (switches to it if a local branch of that name exists), or delete the branch on the remote
-- Tags: push to origin (the first remote if there is no origin), delete the local tag, or delete it on the remote too
+- Tags (except `hold/`): push to origin (the first remote if there is no origin), delete the local tag, or delete it on the remote too
 
 Stash: Apply uses the selected SHA. Pop applies that SHA and removes the entry only on success. Pop and Drop check the slot and SHA; refresh if the list moved. Copy stash SHA remains available. Editing a message checks the entire stack and backs up the original reflog before replacement. Pop, Drop and editing require Python 3.8+ and file-based Git refs on the repository machine. After an interruption, check the stash list and working tree before retrying; the original reflog may remain as `git-tree-backup-*` in the Git common directory.
 
@@ -263,11 +264,11 @@ After opening a file in **Uncommitted changes**, press Esc to close the diff and
 
 Filter either list by path. Use checkboxes or Cmd/Ctrl-click to toggle files and Shift-click for a range. Changing the filter clears selection. **Stage visible** and **Unstage visible** only affect matching files; conflicts cannot be staged here. Clicking a filename still opens the diff.
 
-**Commit all staged** uses the entire index, including hidden files. Drafts are saved locally in Herdr by machine, worktree and branch (commit when detached). Closing the window or failing a hook preserves the draft. **Clear draft** removes it. When HEAD or staged content changes, regenerate or review and acknowledge the draft before using it. AI reads a fixed staged snapshot.
+**Commit all staged (N)** uses the entire index (N files), including hidden files. Drafts are saved locally in Herdr by machine, worktree and branch (commit when detached). Closing the window or failing a hook preserves the draft. **Clear draft** removes it. When HEAD or staged content changes, regenerate or review and acknowledge the draft before using it. AI reads a fixed staged snapshot.
 
 **Amend previous commit…** previews HEAD and warns about published history using local remote-tracking refs. Confirm with the original message or the draft. Using the original leaves an unused draft intact; successfully committing a draft clears it. Neither operation stages additional changes or pushes.
 
-**Ask AI for commit message** sends a draft-only request to the main pane's AI captured when the popup opens. The popup stays open with a loading indicator; the returned summary and body fill **Commit message** for review before you press **Commit staged**. The AI reads staged changes and follows the repository's message style, without staging, committing or pushing. No staged changes or no running target disables the button. **Cancel** uses herdr-core's agent-aware interrupt (Esc for agents reporting status) and waits for confirmation that the task stopped. If it is still working or the interruption fails, the popup shows the error and allows Cancel to retry. The original draft is preserved and late results are ignored. The context menu's **Ask AI to commit** still performs the existing commit workflow.
+**Ask *agent* for commit message** sends a draft-only request to the main pane's AI captured when the popup opens. The popup stays open with a loading indicator; the returned summary and body fill **Commit message** for review before you press **Commit all staged (N)**. The AI reads staged changes and follows the repository's message style, without staging, committing or pushing. No staged changes or no running target disables the button. **Cancel** uses herdr-core's agent-aware interrupt (Esc for agents reporting status) and waits for confirmation that the task stopped. If it is still working or the interruption fails, the popup shows the error and allows Cancel to retry. The original draft is preserved and late results are ignored. The context menu's **Ask *agent* to commit** still performs the existing commit workflow.
 
 
 ### Conflicts
@@ -286,7 +287,7 @@ When a merge, rebase, cherry-pick or revert stops on conflicts, a bar under the 
 Select the HEAD commit and an edit button appears at the top right of its message. Click it to edit the message in place:
 
 - ⌘Enter or **Amend** saves, Esc or **Cancel** leaves the message as it was.
-- It runs `git commit --amend --only -m <message>`, which changes the message alone: files you have staged stay staged and are not added to the commit.
+- It runs `git commit --amend --only --allow-empty -m <message>`, which changes the message alone: files you have staged stay staged and are not added to the commit. A commit with no file changes can be reworded too.
 - An empty message is refused, and an unchanged one just closes the editor.
 - Before amending, HEAD is checked again. If it moved (a commit made in a terminal meanwhile), nothing is amended.
 - The button is hidden on other commits and while a merge, rebase, cherry-pick or revert is stopped on conflicts.
@@ -394,22 +395,23 @@ See the [developer documentation (Traditional Chinese)](docs/README.md) for arch
 | `main.js` | Main view, selection, commit actions and Fetch/Pull/Push |
 | `core/` | Repository context, refresh, polling and overlay lifecycle |
 | `git/` | Shared Git read options and execution, log and file-stat parsers, worktree status and stash operations |
-| `graph/` | Lane layout, label geometry, drawing, search, keyboard and dragging |
-| `search/` | Full-history search, query syntax, filters and result details |
-| `views/` | Toolbar, commit details and conflict banner |
+| `graph/` | Lane layout, label geometry, drawing, search, quick filters, keyboard and dragging |
+| `search/` | Full-history search, query syntax, filters, result details, and saved and recent searches |
+| `views/` | Toolbar, commit details, conflict banner, file context menu and shared menu scrolling |
 | `menu.js` | Context menu and drop menu; opened as a popup of the same mod (`props.menu`) |
 | `providers/provider-menu.js`, `providers/` | Remote and branch resolution, CLI lookups, branch checks, push and MR / PR creation |
 | `providers/request.js`, `providers/request-view.js`, `providers/request-form.js` | MR / PR form, target rules, preview and draft lifecycle |
-| `refs/` | Branch and Tag Managers, preferences, version sorting and local/remote actions |
+| `refs/` | Branch and Tag Managers, Release Hold, release notes, preferences, version sorting and local/remote actions |
 | `recovery/` | Reflog browsing, comparisons and branch recovery |
 | `history/` | File history, blame and restore |
 | `remote/` | Force push preview and execution |
 | `trees/` | Worktree manager and maintenance |
 | `compare/compare.js`, `compare/compare-view.js`, `compare/compare-git.js` | Comparison window, revision selection and read-only Git comparisons |
-| `diff/diff.js`, `diff/diff-*.js` | Shared diff controls, split layout, highlighting, image comparison and file tree |
+| `diff/diff.js`, `diff/diff-*.js`, `diff/pickaxe.js` | Shared diff controls, split layout, highlighting, image comparison, file tree and Code Search matches |
 | `staging/work.js` / `staging/work-git.js` | Worktree staging popup and per-file Git operations |
 | `staging/partial.js` | Single-line/hunk patches and guarded Git apply |
-| `ai/ai-commit.js` | Shared Ask AI to commit prompt, target selection and dispatch |
+| `staging/resolve-git.js` | Conflict file checks and staging for Mark as Resolved |
+| `ai/ai-commit.js` | Shared Ask *agent* to commit prompt, target selection and dispatch |
 | `ai/ai-draft.js`, `ai/ai-request.js`, `ai/ai-release.js` | Draft-only commit, MR / PR and release notes prompts, structured results and cancellation |
 | `rebase/rebase.js` | Interactive rebase window; opened as a window of the same mod (`props.rebase`) |
 | `mod.json` | Placement settings and the command palette entry |

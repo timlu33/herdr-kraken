@@ -8,14 +8,15 @@
 
 ```mermaid
 flowchart LR
-    Head["HEAD：上一筆提交"] -->|Unstage 整檔| Index["Index：下一筆提交的內容"]
+    Head["HEAD：上一筆提交"] -->|Unstage 整檔或局部| Index["Index：下一筆提交的內容"]
     Index -->|Commit 或 Amend| Head
+    Index -->|首筆提交前 Unstage 整檔| Unindex["rm --cached 只移出 index"]
     Work["Working Tree：磁碟上的檔案"] -->|Stage| Index
     Index -->|Discard 已追蹤的未暫存變更| Work
     Work -->|確認丟棄未追蹤檔| Remove["直接刪除，沒有 index 版本可取回"]
 ```
 
-圖中箭頭表示**操作取用哪一側的內容**，不是 diff 的顯示方向。Stage／Unstage 不會改寫工作檔；Discard 不更新 index。以下假設 HEAD 的內容是 H，先暫存版本 A，再把工作檔改成 B：Staged 預覽 H → A，Unstaged 預覽 A → B。
+圖中箭頭表示**操作取用哪一側的內容**，不是 diff 的顯示方向；指向 `rm --cached` 和「直接刪除」的兩條只表示移除。Stage／Unstage 不會改寫工作檔；Discard 不更新 index。以下假設 HEAD 的內容是 H，先暫存版本 A，再把工作檔改成 B：Staged 預覽 H → A，Unstaged 預覽 A → B。
 
 | 來源與動作 | 整檔 | 區塊（hunk）或選取行 |
 | --- | --- | --- |
@@ -29,7 +30,7 @@ flowchart LR
 
 ## 怎麼從畫面選取還原出 patch？
 
-在 [Diff Viewer](diff-viewer.zh-TW.md) 點文字可單選新增或刪除行，Shift 選範圍，Cmd/Ctrl 切換。按行側的 `＋`／`−` 則是**立即執行**，連續的替換區會一起處理。工具列可一次操作一個完整 hunk，或跨 hunk 選取多行，不能把兩種選取混在一次操作。Discard 另需明確確認。
+在 [Diff Viewer](diff-viewer.zh-TW.md) 點文字可單選新增或刪除行，Shift 選範圍，Cmd/Ctrl 切換。按行側的 `＋`／`−` 則是**立即執行**，連續的替換區會一起處理。工具列可一次操作一個完整 hunk，或跨 hunk 選取多行，不能把兩種選取混在一次操作。Discard 另需明確確認。下圖實線是操作或呼叫，虛線是回覆。
 
 ```mermaid
 sequenceDiagram
@@ -44,6 +45,9 @@ sequenceDiagram
     end
     UI->>Partial: 路徑、來源、完整原始 diff、選取座標與操作
     Partial->>Partial: 驗證單檔 patch，重算選取區段並再次驗證
+    break 操作、路徑、patch 或選取無效
+        Partial-->>UI: 顯示錯誤，停用舊 patch，不建立暫存檔
+    end
     Partial->>Repo: 建立私有暫存檔並分段寫入
     Partial->>Repo: 重查狀態、index 項目、檔案型別與完整差異
     alt 衝突、型別不支援或原始差異已變
@@ -56,12 +60,12 @@ sequenceDiagram
     alt 成功
         Partial-->>UI: 通知操作完成
         UI->>UI: 發出 workChanged 並重新載入差異
-    else 失敗
+    else 失敗，含已套用但清除失敗
         Partial-->>UI: 顯示錯誤，停用舊 patch，要求重讀
     end
 ```
 
-1. [Diff 視窗](../../diff/diff.js) 保留原始 diff 與每列的 `hunk`、`lineIndex`。折行、Tab 展開和左右補白只供閱讀，不是 patch 的來源。[局部套用](../../staging/partial.js) 會檢查操作是否與來源相符、路徑是否合法、檔頭是否為支援的單檔格式，再核對 hunk 座標、行數與檔尾標記。格式或選取無效時，連暫存檔都不會建立。
+1. [Diff 視窗](../../diff/diff.js) 保留原始 diff 與每列的 `hunk`、`lineIndex`。折行、Tab 展開和左右補白只供閱讀，不是 patch 的來源。[局部套用](../../staging/partial.js) 會檢查操作是否與來源相符、路徑是否合法、檔頭是否為支援的單檔格式，再核對 hunk 座標、行數與檔尾標記。
 2. 重建時固定**套用前的那一側**。Stage 正向套到 index，略過未選的 `+`、把未選的 `-` 改成上下文。Unstage 和 Discard 反向套用，略過未選的 `-`、把未選的 `+` 改成上下文。每段重新計算起點、行數與前段累積位移；若部分套用後兩側仍有檔案，需把對應的 `/dev/null` 改回路徑。保留 CRLF 與所屬行的無換行標記，不順帶套用既有檔案的權限變更。
 3. 以 `umask 077` 建立暫存檔，每次最多寫入 8,192 個 JavaScript 字串單位，避免單一命令參數過長。比對的是**重讀的完整原始 diff**，不是只看選取的那幾行。這能發現預覽過期，但重驗與 `git apply` 是不同指令，沒有跨程序鎖住工作檔。若讀取、套用或清理失敗，先 Refresh 核對實際狀態，不自動重試或改做整檔操作。
 

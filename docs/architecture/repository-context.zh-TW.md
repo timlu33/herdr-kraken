@@ -32,18 +32,40 @@ flowchart TD
 
 ## 連結工作樹如何進圖
 
-[otherTrees](../../git/worktree.js#L24-L48) 讀 `git worktree list --porcelain`，排除目前路徑、缺 HEAD、bare 與 prunable 的紀錄。針對候選路徑再查頂層，用回傳的**實際路徑**去重，避免把子模組的管理目錄重複畫成工作樹。兩棵工作樹即使指向同一個提交，也可各有不同的修改。
+[otherTrees](../../git/worktree.js#L30-L52) 讀 `git worktree list --porcelain`，排除目前路徑、缺 HEAD、bare 與 prunable 的紀錄。針對候選路徑再查頂層，用回傳的**實際路徑**去重，避免把子模組的管理目錄重複畫成工作樹。兩棵工作樹即使指向同一個提交，也可各有不同的修改。
 
 - 只有能解析根目錄、讀到檔案計數且確實有變更的其他工作樹才進 `work.trees`。個別路徑讀取失敗會被略過；若目前工作樹的計數讀取失敗，整份 `workState` 為 `null`。缺一列不能證明該目錄乾淨。
 - [withWork](../../graph/layout.js#L58-L72) 還要求該 HEAD 在已載入提交內。當前列用 `WORKTREE`，其他列用 `WORKTREE:<dir>`，另存真實 `dir`。隱藏其他工作樹只會改變畫面用的資料，不會把它們從 Git 移除。
-- [GitTree.loadWork、openDiff](../../main.js#L188-L215) 使用列目錄讀狀態和檔案。管理器的 [Changes 與 Graph](../../trees/manager.js#L149-L151) 也不同：前者用 `row.path` 開窗，後者用管理器的 `ctx` 傳送目標 HEAD，並不切換工作目錄。
+- [GitTree.loadWork、openDiff](../../main.js#L188-L215) 使用列目錄讀狀態和檔案。管理器的 [Changes 與 Graph](../../trees/manager.js#L149-L150) 也不同：前者用 `row.path` 開窗，後者用管理器的 `ctx` 傳送目標 HEAD，並不切換工作目錄。
 
 ## 跨視窗比對範圍
+
+外框到內框是越來越窄的比對條件，箭頭指向更窄的一層。`diffFile` 畫在機器框外，因為它不確認 `on`。
+
+```mermaid
+flowchart TB
+    D["diffFile：選取的 hash、root 或列目錄、檔案索引"]
+    subgraph M["on 相同：同一台機器"]
+        subgraph C["common-dir 相同：同一個 repo"]
+            P["Git Refs 偏好：最愛、合併目標、清理規則"]
+            J["主圖接收 jump、tagsChanged、branchesChanged：root 相同，或在 work.trees 內"]
+            subgraph R["root 相同：同一棵工作樹"]
+                S["only、compareBase、treesChanged、暫存視窗與 Git Refs、Tags 接收的訊息、搜尋紀錄、提交草稿"]
+                K["主圖定位、進階搜尋的 sourceKey：cwd 也要相同"]
+            end
+        end
+    end
+    P --> J
+    J --> R
+    S --> K
+```
 
 | 用途 | 實際比對 |
 |---|---|
 | [指定分支](../../core/refresh.js#L16-L20)、[比較起點](../../compare/compare.js#L14-L22) | 都要求當前 `root`、`on` 相符。另一棵工作樹即使有同一分支或提交，也不借用這個設定。 |
-| [跳轉、標籤與分支變更](../../core/refresh.js#L186-L193) | `matchesJump` 要求同機器，且來源根目錄等於目前 `root` 或存在 `v.work.trees`。這是當時的變更摘要，不是所有已登錄工作樹的白名單，更不是寫入授權。 |
+| [跳轉、標籤與分支變更](../../core/refresh.js#L186-L189) | `matchesJump` 要求同機器，且來源根目錄等於目前 `root` 或存在 `v.work.trees`。這是當時的變更摘要，不是所有已登錄工作樹的白名單，更不是寫入授權。 |
+| 暫存視窗、[Git Refs](../../refs/manager.js)、[Tags](../../refs/tags.js) 與工作樹管理器接收變更 | 都要求 `root`、`on` 相符。只有[工作樹管理器](../../trees/manager.js#L90-L102)接收 `workChanged` 時放寬為同機器，且清單中有這棵工作樹。 |
+| [Git Refs 偏好](../../refs/branches.js#L4) | 用 `on` 與 `git-common-dir` 組成鍵，連結工作樹共用；其他機器上相同路徑的 repo 分開保存。 |
 | [進階搜尋回到主圖](../../search/manager.js#L26-L32) | 有 `sourceKey` 時，開窗來源與當前位置鍵不同便提示先回原工作區，不送出跳轉。 |
 | [Diff 選檔同步](../../core/refresh.js#L241-L249) | 只比對選取 hash、主圖或列目錄及索引範圍，未比對 `on`。適用於同步 UI，不可照搬為跨機器操作的檢查。 |
 

@@ -54,12 +54,51 @@ sequenceDiagram
 | `PLAIN` | 用在 `show`、`log`、`diff` 等支援它的子命令之後：`--no-ext-diff`、`--no-textconv`、`--no-color`。 |
 | `DIFF` | 已包含 `diff` 子命令及 `PLAIN`，不能再把它當作全域 `prefix` 或重複加 `diff`。 |
 
-例如 [fileDiff](../../history/history-git.js#L103-L127) 在工作檔案與不存在的一側比較時，可得到下列等價的文字讀取。`--` 分隔選項和路徑，`./` 避免單獨的 `-` 被 `--no-index` 當成標準輸入；這和 `--literal-pathspecs` 解決的是不同問題。
+例如 [fileDiff](../../history/history-git.js#L103-L128) 在工作檔案與不存在的一側比較時，可得到下列等價的文字讀取。`--` 分隔選項和路徑，`./` 避免單獨的 `-` 被 `--no-index` 當成標準輸入；這和 `--literal-pathspecs` 解決的是不同問題。
 
 ```js
 const patch = await gitRead(exec, { root, on },
   [...DIFF, "--no-index", "--", "/dev/null", `./${path}`],
   { allowed: 1, label: "git" });
+```
+
+## 誰走共用介面，誰自己執行
+
+直接匯入 `git/client.js` 的有 11 個檔案，其餘功能自己呼叫 `exec`。箭頭由執行端指向失敗後畫面能拿到的內容；修改錯誤訊息前，先確認命令屬於哪一種。
+
+```mermaid
+flowchart LR
+    subgraph SHARED["共用讀取"]
+        RES["gitResult：main.js、core/refresh.js、git/worktree.js、diff/pickaxe.js"]
+        READ["gitRead：compare/、history/history-git.js、search/、refs/hold-create.js、refs/tag-menu.js"]
+    end
+    subgraph LOCAL["自行執行，一般只碰本機儲存庫"]
+        OPS["staging/、rebase/、recovery/、trees/、views/、git/stash.js、diff/diff-images.js、history/restore-git.js，以及 main.js、menu.js、refs/ 的其他本機操作"]
+    end
+    subgraph NET["自行執行，會連到遠端"]
+        MASK["remote/force-git.js、refs/tag-git.js（含本機標籤）、refs/action-git.js 的 Fetch 與遠端刪除、providers/"]
+        RAW["main.js 的 Fetch、Pull、Push，menu.js 的遠端分支刪除"]
+    end
+    RES --> OWN["呼叫端解讀退出碼與 stderr"]
+    READ --> TEXT["自訂訊息；沒有才用 stderr"]
+    OPS --> GITOUT["多半先用 stderr，沒有才用固定文字；少數已知原因換成自訂訊息"]
+    MASK --> FIXED["固定訊息，不含 Git 或 CLI 輸出"]
+    RAW --> PART["Git 輸出的六行節錄，可能含帶憑證的 URL"]
+```
+
+在 partial clone 裡，本機操作也可能連線補抓缺少的物件；補抓失敗時，stderr 同樣會帶出遠端網址。
+
+| 執行方式 | 檔案 |
+|---|---|
+| `gitResult` | [main.js](../../main.js)、[refresh.js](../../core/refresh.js)、[worktree.js](../../git/worktree.js)、[pickaxe.js](../../diff/pickaxe.js) |
+| `gitRead` | [compare-git.js](../../compare/compare-git.js)、[history-git.js](../../history/history-git.js)、[backend-scope.js](../../search/backend-scope.js)、[detail-git.js](../../search/detail-git.js)、[filters.js](../../search/filters.js)、[hold-create.js](../../refs/hold-create.js)、[tag-menu.js](../../refs/tag-menu.js) |
+| 手寫相同的讀取選項 | [rebase.js](../../rebase/rebase.js)、[partial.js](../../staging/partial.js)、[work-git.js](../../staging/work-git.js) 用參數陣列；[resolve-git.js](../../staging/resolve-git.js)、[restore-git.js](../../history/restore-git.js)、[force-git.js](../../remote/force-git.js) 寫在 shell 裡 |
+| 只手寫其中一部分 | [file-menu.js](../../views/file-menu.js)、[data.js](../../trees/data.js) 與 `git/worktree.js` 的略過腳本沒有 `color.ui=never`；[maintenance.js](../../trees/maintenance.js) 只有 `core.fsmonitor=false`；[operation.js](../../recovery/operation.js)、[create-git.js](../../trees/create-git.js)、[tag-git.js](../../refs/tag-git.js)、[action-git.js](../../refs/action-git.js) 只有 `color.ui=never` |
+
+`backend-scope.js` 注入自己的執行器：命令包在 Bash 內，禁止任何傳輸協定與補抓缺少的物件，執行前後都檢查搜尋是否已取消。`rebase.js` 載入提交與 `file-menu.js` 偵測更名只是一般的本機讀取，尚未接入共用介面；暫存、還原與傳輸則依 [ADR-0010](../adr/0010-defer-git-client-mutations.md) 保留自己的執行邊界。這些檔案不會跟著 `git/options.js` 改變，調整讀取選項時先找齊：
+
+```sh
+rg -n 'core\.fsmonitor=false|color\.ui=never' --glob '*.js' .
 ```
 
 ## 哪些錯誤由呼叫端決定
@@ -69,7 +108,7 @@ const patch = await gitRead(exec, { root, on },
 | [主圖查詢](../../core/refresh.js#L150-L166) | 上游命令非零可降級成 `null`，log 非零則要核對 HEAD、清頁並提供提示；不能在第一個非零碼就讓整批查詢失敗。 |
 | [檔案歷史](../../history/history-git.js#L21-L34) | `rev-parse --verify --quiet HEAD` 允許 `1`，輸出空時視為尚無提交。`diff --no-index` 的 `1` 則表示有差異，仍需保留 patch；兩者不能推廣為所有 Git 命令都允許 `1`。 |
 | [版本比較](../../compare/compare-git.js#L20-L30) | 先 `show-ref --verify` 精確核對 ref，再把物件解析成 commit。原分支已刪除時不應悄悄選到同名 tag；用 `message` 提示重新選擇。 |
-| [Diff 與 Pickaxe](../../diff/pickaxe.js#L14-L26) | `readPatch` 明確選擇 `LITERAL_READ` 和 30 秒逾時。`diff:` 條件改由注入的執行器在儲存庫機器上配對行號；缺少 NUL 邊界要報截斷錯誤。[Diff 視窗](../../diff/diff.js#L127-L144) 自行判斷 `1` 是否真的來自未追蹤檔案的 `--no-index`。 |
+| [Diff 與 Pickaxe](../../diff/pickaxe.js#L14-L27) | `readPatch` 明確選擇 `LITERAL_READ` 和 30 秒逾時。`diff:` 條件改由注入的執行器在儲存庫機器上配對行號；缺少 NUL 邊界要報截斷錯誤。[Diff 視窗](../../diff/diff.js#L127-L144) 自行判斷 `1` 是否真的來自未追蹤檔案的 `--no-index`。 |
 
 這層不檢查命令是否唯讀，也不處理原始位元組、憑證遮蔽或失敗復原。文字解析要在知道輸出格式後才裁切：例如 [readStats](../../compare/compare-git.js#L46-L69) 依 NUL 邊界配對改名前後的檔名，不能先按換行切開。遠端機器讀取自己的本地 Git 物件，和透過網路操作 remote 是兩件事；後者不能假設 stderr 可直接顯示。寫入與傳輸的範圍見 [ADR-0004](../adr/0004-git-client-boundaries.md)、[ADR-0010](../adr/0010-defer-git-client-mutations.md) 和[憑證處理](../safety/credential-handling.zh-TW.md)。
 
