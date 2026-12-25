@@ -54,8 +54,22 @@ async function conflicts(ctx, start, changes) {
 
 const step = undo => m => ({ m, undo });
 
-/** The conflicts to expect when restoring merges on a line, in order. */
+// Do not act on a Hold that was removed, retargeted or replaced after review.
+// Like the preview, this uses the last explicit origin check, not a network fetch.
+export async function checkExclusion(ctx, data, rows) {
+  const { trunk, line, base } = data;
+  const now = await readLine(ctx, { trunk: trunk.ref, line: line.ref, base: base?.ref });
+  const byHash = new Map(now.merges.map(m => [m.hash, m]));
+  const holds = m => JSON.stringify(m.holds.map(h => [h.name, h.oid, h.remoteOid]));
+  if (now.trunk.hash !== trunk.hash || now.line.hash !== line.hash || now.base?.hash !== base?.hash || rows.some(m => {
+    const fresh = byHash.get(m.hash);
+    return !fresh || fresh.state !== m.state || fresh.was !== m.was || holds(fresh) !== holds(m);
+  })) throw new Error("The release history or Holds changed. Refresh and review again.");
+}
+
+/** Estimate conflicts in the same order as the reviewed batch. */
 export const tryRestore = (ctx, line, merges) => conflicts(ctx, line.hash, merges.map(step(false)));
+export const tryExclude = (ctx, line, merges) => conflicts(ctx, line.hash, merges.map(step(true)));
 
 /** Estimate the conflicts of both ways to start, then prefer the one with fewer. */
 export async function tryPlan(ctx, plan, base) {

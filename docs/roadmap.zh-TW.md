@@ -15,6 +15,7 @@
 | UAT 上版管制 | `87ef2ef` | [Release Hold A～D](features/tag-manager.zh-TW.md#release-hold)：Merge 標記、Graph 選單、Holds 清單與 origin 同步、解除；不建立或修改 Release Branch |
 | 讓長選單能捲到最後一項 | `fdd6956` | 提交選單與分支操作選單共用捲動區，捲軸和方向鍵都能到末項 |
 | 核對這一版包含什麼、下一版從哪裡開始 | [Release Line](features/release-line.zh-TW.md) | 淨狀態、版本比較、切版前預覽與 Markdown 報告；只列 trunk 最近 500 筆雙親 merge |
+| 建立上版分支、排除未通過 UAT 的 merge | [Release Line E、F](features/release-line.zh-TW.md#fi批次排除與補回) | 固定起點建立獨立工作樹；依 Hold 建議、人工確認後由新到舊 revert，衝突即停 |
 | 續接上一版時補回通過 UAT 的 merge | [Release Line I、G](features/release-line.zh-TW.md#fi批次排除與補回) | 勾選、預估衝突、執行前核對、批次 cherry-pick，以及中斷後接續、停止或放棄；不推送，不解衝突 |
 | 找回提交 | `a79b872` | Recovery Center A～D，依賴尚可存取的 Git 物件，不保證救回未提交內容 |
 | 檢視變更與平行工作 | `5585264`、`9ed8078`、`505621d` | 忽略產生檔、Diff Viewer 2.0、Worktree Manager A～F 與 Space 整合 |
@@ -36,7 +37,6 @@
 ## 候選工作（非承諾）
 
 - **Stash Manager（提案）**：[ADR-0011](adr/0011-stash-manager.md) 與[設計圖及驗收條件](features/stash-manager.zh-TW.md)。A～D 規劃清單、詳情、操作與建立，E～H 規劃選檔還原、建分支、比較與清理。現行 Graph 右鍵操作不代表這些階段已交付。
-- **Release Line 批次排除（提案，Release Hold F）**：[ADR-0012](adr/0012-release-line-net-state.md) 與[設計及驗收條件](features/release-line.zh-TW.md#fi批次排除與補回)。重用已交付的核對與中斷恢復。目前以報告中的 `git revert` 指令完成。
 - **Agent Selector**：現有自動選擇不是管理器；先界定跨工作樹、代理離線與多選時的目標。
 - **多選提交、Rebase Fixup／Edit、Conflict Resolver**：先定義順序、遇衝突時的中止及繼續方式。現有 Mark as Resolved 不是三方編輯器。
 - **大型 repo**：分開量測 history 深頁、工作樹掃描與遠端往返，才能決定是否做增量載入；目前的 Load more 不代表所有資料都增量更新。

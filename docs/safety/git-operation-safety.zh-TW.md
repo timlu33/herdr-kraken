@@ -75,11 +75,11 @@ stateDiagram-v2
 
 遇到 `Cannot lock the Git index`，先確認同一工作樹有沒有其他 Git 操作，不要直接刪除鎖檔。待操作結束後在原工作樹執行 `git status` 和 `git ls-files -u`。仍有未合併項目就重新預覽；若已沒有，先以 `git diff --cached` 檢視解法，再依 `git status` 所列操作決定是否繼續。**沒有未合併項目不代表一定有操作可繼續**，例如套用 stash 引起的衝突。
 
-## 補回 merge：綁定分支、提交與乾淨的檔案
+## 排除與補回 merge：綁定分支、提交與乾淨的檔案
 
-[Release Line](../features/release-line.zh-TW.md#fi批次排除與補回) 的 **Restore** 只在已 checkout 該分支的工作樹執行。[batch.js](../../release/batch.js) 在同一段 shell 重查進行中的操作、分支、HEAD OID、index 與追蹤檔，相符才以完整 OID 執行一次 `cherry-pick -x -m 1`。不推送、不自動重試。Git 本身允許在有其他未提交修改時開始批次，所以必須自行檢查。
+[Release Line](../features/release-line.zh-TW.md#fi批次排除與補回) 的 **Exclude** 與 **Restore** 只在已 checkout 該本機分支的工作樹執行。排除前重讀端點與選中 merge 的狀態和 Hold（origin 僅取上次查詢）。[batch.js](../../release/batch.js) 在同一段 shell 重查進行中的操作、分支、HEAD OID、index 與追蹤檔，相符才以完整 OID 執行一次 revert 或 cherry-pick。不推送、不自動重試。Git 本身允許在有其他未提交修改時開始批次，所以必須自行檢查。
 
-退出碼只代表 Git 是否停下。完成後重讀歷史，逐筆確認是否已補回。逾時或失聯時結果未知：先在該工作樹執行 `git status`，不要直接再按一次。
+退出碼只代表 Git 是否停下。完成後重讀歷史，逐筆確認是否已排除或補回。逾時或失聯時結果未知：先在該工作樹執行 `git status`，不要直接再按一次。
 
 ## 遠端：預覽不能隨背景 Fetch 改變
 

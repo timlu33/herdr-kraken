@@ -3,7 +3,6 @@ import { h_flex, v_flex, Input, Scrollbar, v_virtual_list } from "gpui-base";
 import { theme } from "herdr";
 import { HOLD_COLOR } from "../refs/hold.js";
 import { opBanner } from "../views/conflict.js";
-import { canRestore, suggested } from "./batch.js";
 import { describe, planText } from "./report.js";
 
 const ROW = 32;
@@ -31,7 +30,7 @@ function header(t, { group, open }, selected) {
 
 function entry(v, t, { item }, selected) {
   const color = { excluded: t.ansi3, restored: t.ansi6, review: t.ansi1 }[item.state] ?? t.muted;
-  const box = v.block || !canRestore(item) ? "" : v.selected.has(item.hash) ? "☑" : "☐";
+  const box = v.block || !v.mode.can(item) ? "" : v.selected.has(item.hash) ? "☑" : "☐";
   return line().h(ROW).pl(34).pr(14).cursor_pointer().when(selected, el => el.bg(t.selected)).hover(s => s.bg(t.hover))
     .child(cell(box, t.accent, 22).text_size(15))
     .child(text(item.subject, t.foreground).flex_1().pr(12))
@@ -51,7 +50,7 @@ function picker(v, t) {
   const { visible, side } = v.picker;
   if (!visible.length) return text("No matching branches or tags", t.muted).flex_1().p(16);
   return list(v, t, "release-refs", visible, item => line().h(ROW).px(14).cursor_pointer().hover(s => s.bg(t.hover))
-    .child(text(item.label, item.ref === v.refs[side] ? t.accent : t.foreground).flex_1()),
+    .child(text(item.label, side !== "start" && item.ref === v.refs[side] ? t.accent : t.foreground).flex_1()),
   (i, cx) => { if (v.picker?.visible === visible) v.action("choose", cx, visible[i]); });
 }
 
@@ -79,15 +78,15 @@ function keyDown(v, e, cx) {
   cx.stop_propagation();
 }
 
-// Choose what to restore, or say why that is not possible here.
 function choices(v, t) {
-  const n = v.selected.size, ready = !v.block, offered = v.data.merges.filter(suggested).length;
+  const n = v.selected.size, ready = !v.block, offered = v.data.merges.filter(v.mode.suggest).length;
   return line().gap(6)
-    .child(text(v.block?.reason ?? (n ? `${n} selected to restore on ${v.data.line.name}` : "Select merges to restore on this line"), v.block ? t.dim : t.muted).flex_1())
-    .when(Boolean(v.plan || v.block?.checkout), el => el.child(button(v, t, "tree", "New Worktree…", { active: true })))
+    .when(ready, el => el.children(["Exclude", "Restore"].map(value => button(v, t, "mode", value, { value, active: v.mode.label === value }))))
+    .child(text(v.block?.reason ?? (n ? n + " selected on " + v.data.line.name : "Select merges on this line"), v.block ? t.dim : t.muted).flex_1())
+    .when(Boolean(v.block?.checkout), el => el.child(button(v, t, "tree", "New Worktree…", { active: true })))
     .when(ready && n > 0, el => el.child(button(v, t, "clear", "Clear")))
     .when(ready, el => el.child(button(v, t, "suggest", `Select Suggested (${offered})`, { enabled: offered > 0 }))
-      .child(button(v, t, "review", `Restore (${n})…`, { active: true, enabled: n > 0 })));
+      .child(button(v, t, "review", `Review ${v.mode.label} (${n})…`, { active: true, enabled: n > 0 })));
 }
 
 function footer(v, t) {
@@ -106,23 +105,25 @@ function footer(v, t) {
 function plan(v) {
   const { data } = v;
   if (v.plan) return planText(v.plan, data.base);
-  return data.cut === data.line.hash && !data.base ? "Not cut yet · Choose the previous version under Compare with to plan the next one" : null;
+  return data.line.ref === data.trunk.ref && !data.base ? "Choose the previous version under Compare with to compare starting points" : null;
 }
 
 // The exact batch to confirm: where, in which order, and what to expect.
 function reviewView(v, t) {
-  const { rows, conflicts } = v.review, { target, data, busy } = v, n = rows.length;
+  const { rows, conflicts, mode } = v.review, { target, data, busy } = v, n = rows.length;
+  const exclude = mode.state === "excluded";
   const found = new Map(conflicts?.map(c => [c.m, c.files])), held = rows.filter(m => m.holds.length).length;
   const again = rows.filter(m => m.state === "excluded" && !m.holds.length).length;
-  const warnings = [held > 0 && `${held} still on Hold`, again > 0 && `${again} excluded from this line before, with no Hold now. Confirm that they passed UAT`].filter(Boolean).join(" · ");
+  const warnings = (exclude ? [held < n && (n - held) + " without a Hold", rows.some(m => m.was === "included" || m.was === "restored") && "Includes previously shipped merges"] :
+    [held > 0 && held + " still on Hold", again > 0 && again + " excluded from this line before, with no Hold now. Confirm that they passed UAT"]).filter(Boolean).join(" · ");
   const merges = `${n} merge${n === 1 ? "" : "s"}`;
   const expected = conflicts === undefined ? "Estimating conflicts…" : !conflicts ? "Conflicts cannot be estimated here" :
     `${conflicts.length || "No"} conflict${conflicts.length === 1 ? "" : "s"} expected · A clean result can still fail to build`;
   return v_flex().flex_1().min_h(0)
     .child(v_flex().flex_none().px(14).py(8).gap(4)
-      .child(text(`Cherry-pick ${merges} onto ${data.line.name} at ${target.head.slice(0, 9)}`, t.foreground))
+      .child(text(`${exclude ? "Revert" : "Cherry-pick"} ${merges} on ${data.line.name} at ${target.head.slice(0, 9)}`, t.foreground))
       .child(text(target.path, t.muted))
-      .child(text("Oldest first. Git stops at each conflict, and nothing is pushed.", t.muted))
+      .child(text((exclude ? "Newest first · Revert against parent 1." : "Oldest first.") + " Git stops at each conflict, and nothing is pushed.", t.muted))
       .when(Boolean(warnings), el => el.child(text(warnings, t.ansi3))))
     .child(list(v, t, "release-review", rows, (item, i) => line().h(ROW).px(14)
       .child(cell(String(i + 1), t.dim, 30))
@@ -132,7 +133,7 @@ function reviewView(v, t) {
         found.has(item) ? t.ansi3 : item.holds.length ? HOLD_COLOR : t.muted).flex_1()), () => {}))
     .child(line().px(14).h(48).gap(8).bg(t.chrome)
       .child(text(expected, conflicts?.length ? t.ansi3 : t.muted).flex_1())
-      .child(button(v, t, "restore", busy ? "Restoring…" : `Restore ${merges}`, { active: true, enabled: !busy })));
+      .child(button(v, t, "apply", busy ? "Working…" : `${mode.label} ${merges}`, { value: mode.label, active: true, enabled: !busy })));
 }
 
 export function renderReleaseLine(v) {
@@ -140,13 +141,15 @@ export function renderReleaseLine(v) {
   return v_flex().id("release-line").size_full().min_h(0).bg(t.background).text_color(t.foreground).text_size(12)
     .track_focus(v.handle).on_key_down((e, cx) => keyDown(v, e, cx))
     .child(line().px(14).h(44).gap(8).bg(t.chrome)
-      .child(div().flex_none().font_semibold().text_size(14).text_color(t.accent).child(p ? `Choose ${names[p.side].toLowerCase()}` : r ? "Review Restore" : "Release Line"))
+      .child(div().flex_none().font_semibold().text_size(14).text_color(t.accent).child(p ? p.side === "start" ? "Create Release · Choose starting commit" : `Choose ${names[p.side].toLowerCase()}` : r ? `Review ${r.mode.label}` : "Release Line"))
       .child(text(v.ctx.root, t.muted).flex_1())
-      .when(main, el => el.child(button(v, t, "refresh", "Refresh")).child(button(v, t, "copy", "Copy Report", { active: true, enabled: Boolean(v.data) })))
+      .when(main, el => el.child(button(v, t, "refresh", "Refresh"))
+        .child(button(v, t, "copy", "Copy Report", { enabled: Boolean(v.data) }))
+        .child(button(v, t, "start", "Create Release…", { active: true, enabled: Boolean(v.data) && !v.stopped })))
       .child(button(v, t, "close", main ? "×" : "Back", { enabled: !v.busy })))
     .when(main, el => el.child(line().px(8).h(42).gap(4).children(Object.keys(names).map(side =>
       button(v, t, "pick", `${names[side]}: ${v.refs[side] ? shortRef(v.refs[side]) : side === "base" ? "None" : "Choose…"} ⌄`, { value: side })))))
-    .when(Boolean(p), el => el.child(line().px(14).h(51).child(div().flex_1().min_w(0).px(9).py(5).border_1().border_color(t.input).rounded(6).bg(t.raised)
+    .when(Boolean(p && p.side !== "start"), el => el.child(line().px(14).h(51).child(div().flex_1().min_w(0).px(9).py(5).border_1().border_color(t.input).rounded(6).bg(t.raised)
       .child(Input.new(v.search).w_full().h(22).text_color(t.foreground)))))
     .when(Boolean(v.error) && !p, el => el.child(text(v.error, t.ansi1).px(14).py(5).flex_none()))
     .when(Boolean(next), el => el.child(text(next, t.ansi6).px(14).pb(10).flex_none()))

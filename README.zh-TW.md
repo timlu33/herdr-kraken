@@ -177,6 +177,8 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 
 ![切版前預覽下一版](screenshot/demo-release-preview.png)
 
+![確認要排除的 Hold 與執行順序](screenshot/demo-release-exclude.png)
+
 ![勾選要補回的 merge](screenshot/demo-release-line.png)
 
 ![補回前確認目標、順序與預估衝突](screenshot/demo-release-restore.png)
@@ -185,15 +187,15 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 
 - 從 **Tags → Holds → Release Line…** 開啟，或使用 **Branches** 的分支選單。每個 repo 首次使用時選擇 trunk，再選 Release Branch 或標籤。**Compare with** 可不選，通常選上一版。
 - 每筆合入 trunk 的雙親 merge 會依歷史中的 revert 和 cherry-pick，顯示為 **Included**、**Excluded**、**Restored** 或 **Not in line**。沒有 `-x` 的 cherry-pick 會用作者、作者時間和標題對回原 merge。線索不足時列入 **Needs review**。
-- **切版前**：Line 選 **Not cut yet · Preview the trunk**，**Compare with** 選上一版。視窗依預估衝突數，建議從 trunk 切並排除有 Hold 的 merge，或續接上一版並補回新增的 merge。**Copy Report** 會附上要執行的指令和會衝突的檔案。**New Worktree…** 從建議的起點建立分支。
+- **切版**：從 **Tags → Holds → Create Release…** 使用記住的 trunk 或本機 `trunk`。要從其他起點切版，先在 **Release Line** 設定 **Line** 和可選的 **Compare with**；能比較時會依預估衝突建議起點。按 **Create Release…** 選擇起始提交，輸入新分支名稱和獨立工作樹路徑。確認建立後自動顯示新 Line，不切換原工作樹。
 - **補回**：續接上一版時，Line 選已 checkout 的 Release Branch。**Select Suggested** 勾選 trunk 上沒有 Hold、這條線還沒有的 merge；點選該列或按空白鍵可增減。按 **Restore…** 檢視目標、順序與預估衝突，再確認一次才會執行 `git cherry-pick -x -m 1`，由舊到新，不推送。
 - **停在衝突**：上方出現與主畫面相同的[提示列](#衝突)，解決後按 Continue 做完剩餘項目。可以關閉視窗，重開後仍能接續。
-- **排除**：尚未提供按鈕，請執行報告中的指令。
+- **排除**：共用標記請先在 Holds 按 **Refresh origin**。在新分支選 **Exclude → Select Suggested**，勾選仍包含且有 Hold 的 merge，不含上一版已出貨或比較紀錄不明者。點選列或按空白鍵調整。**Review Exclude** 顯示目標、順序與預估衝突，再確認才會對原 merge 由新到舊執行 `git revert --no-edit -m 1`。不刪 Hold。切換 Exclude／Restore 會清空勾選。
 - **完成後**：以相同的比較對象核對內容，再建置與送測。
 - 確認 **Excluded in …, included now**：上一版排除，這次卻沒有 Hold。**Only on …, not in this line** 是直接改在上一版的修正，仍需要的話請帶回 trunk。
 - 先看 **On Hold but included**。**Already shipped, still on Hold** 是可能忘了 Unhold 的項目。也要看 **Other commits**：訊息已改寫的補回只會出現在這裡。
 - **Copy Report** 複製 Markdown。若 Release Branch 之後會刪除，請貼到能長期保存的地方。
-- 除了確認後的 **Restore** 與提示列，此視窗只讀取本機 Git 資料。補回需要乾淨的工作樹。衝突預估需要 Git 2.45 以上。涵蓋 trunk 最近 500 筆 merge，不支援以 squash 合併的 trunk。顯示為 Included 不代表建置一定成功。
+- 批次操作只在已 checkout 非 trunk 本機分支、追蹤檔與暫存區乾淨的工作樹執行。不自動推送。衝突預估需要 Git 2.45 以上。僅列 trunk 最近 500 筆雙親 merge，不支援 squash；推送前仍需建置與測試。
 
 ### AI Release Notes 版本說明
 

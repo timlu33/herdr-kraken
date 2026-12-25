@@ -177,6 +177,8 @@ Click **Tags** in the graph header or switch from **Branches**. Search all tags 
 
 ![Preview the next version before cutting it](screenshot/demo-release-preview.png)
 
+![Review held merges to revert](screenshot/demo-release-exclude.png)
+
 ![Select merges to restore](screenshot/demo-release-line.png)
 
 ![Review the target, order and expected conflicts](screenshot/demo-release-restore.png)
@@ -185,15 +187,15 @@ Click **Tags** in the graph header or switch from **Branches**. Search all tags 
 
 - Open **Tags → Holds → Release Line…**, or use a branch's menu in **Branches**. Choose the trunk once per repository, then the release branch or tag. **Compare with** is optional; choose the previous version.
 - Each two-parent trunk merge is shown as **Included**, **Excluded**, **Restored** or **Not in line**, following reverts and cherry-picks in the commit history. A cherry-pick without `-x` is matched by author, author time and title. Anything less certain is listed under **Needs review**.
-- **Before cutting**, choose **Not cut yet · Preview the trunk** as the line and the previous version under **Compare with**. The window suggests whether to start from the trunk and exclude held merges, or continue the previous version and restore the new ones, by expected conflicts. **Copy Report** adds the commands to run and the files that will conflict. **New Worktree…** creates a branch from the suggested start.
+- **Create Release…** in **Tags → Holds** starts from your saved trunk or local `trunk`. In **Release Line**, set **Line** and optionally **Compare with** first to choose another starting point. The preview compares expected conflicts and suggests a cut when possible. Choose a commit, enter a new branch name and worktree path, then confirm. The new line opens without switching your original checkout.
 - **To restore**, continue the previous version and choose the checked-out release branch as the line. **Select Suggested** picks trunk merges that this line lacks and nobody holds; click a row or press Space to change it. **Restore…** shows the target, order and expected conflicts. Confirm once more to run `git cherry-pick -x -m 1`, oldest first. Nothing is pushed.
 - **When it stops on a conflict**, the same [bar](#conflicts) as in the main view appears. Resolve, then Continue with the rest. You can close the window and go on later.
-- **To exclude**, run the commands in the report; there is no button yet.
+- **Exclude → Select Suggested** selects held merges still present, except previous shipments and uncertain comparisons. Refresh origin in Holds first for shared tags. Click rows or press Space to adjust. **Review Exclude** shows the target, newest-first order and expected conflicts. Confirm to run `git revert --no-edit -m 1` on the original merges. This never removes Hold tags. Switching between Exclude and Restore clears selection.
 - **Afterwards**, check the result with the same comparison, then build and test.
 - Confirm **Excluded in …, included now**: these were left out last time and have no hold now. **Only on …, not in this line** lists fixes made directly on the previous release; bring them back to the trunk if they are still needed.
 - Check **On Hold but included** first. **Already shipped, still on Hold** lists holds that may need Unhold. Also read **Other commits**: a restored change with a rewritten message appears only there.
 - **Copy Report** copies Markdown. Paste it somewhere lasting if the release branch will be deleted.
-- Apart from a confirmed **Restore** and the bar, this window only reads local Git data. Restoring needs a clean worktree. The conflict estimate needs Git 2.45 or later. It covers the latest 500 trunk merges and does not support squash-merged trunks. An included merge is not proof that the build works.
+- Batches require a clean tracked worktree on a local branch other than trunk. Nothing is automatically pushed. The conflict estimate needs Git 2.45 or later. Only the latest 500 two-parent trunk merges are listed; squash merges are unsupported. Build and test before pushing.
 
 ### AI Release Notes
 

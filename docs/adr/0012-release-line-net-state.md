@@ -1,6 +1,6 @@
 # ADR-0012：以 commit 紀錄推導 Release Line 的淨狀態
 
-**狀態：已採納。唯讀判斷、補回與中斷恢復已交付；批次排除仍待實作。** 基準 `74ab2bb`。延續 [Release Hold A～D](../features/tag-manager.zh-TW.md#release-hold)，操作流程見[Release Line 設計](../features/release-line.zh-TW.md)。
+**狀態：已採納。切版、核對、批次排除、補回與中斷恢復已交付。** 基準 `74ab2bb`。延續 [Release Hold A～D](../features/tag-manager.zh-TW.md#release-hold)，操作流程見[Release Line 設計](../features/release-line.zh-TW.md)。
 
 ## 問題與邊界
 

@@ -115,13 +115,13 @@ flowchart TD
 | B | Graph 視覺標記與右鍵操作 | 已交付：[標籤繪製](../../graph/render.js)、[右鍵項目](../../refs/tag-menu.js) |
 | C | Hold Manager 管理中心 | 已交付：[Holds 分頁](../../refs/tags.js) |
 | D | Unhold 解除管制 | 已交付：[預覽與刪除](../../refs/unhold.js) |
-| E | Release Branch 管理 | 部分交付：可檢視任一[分支或標籤的內容](release-line.zh-TW.md)；建立沿用 New Worktree |
-| F | 批次 Revert Hold Commits | 未實作。[上版報告](release-line.zh-TW.md#切版前預覽)提供可貼上的批次指令；圖上的 [Revert commit](../../menu.js) 一次只處理一筆，不讀取 Hold 清單。 |
+| E | Release Branch 管理 | 已交付：[選擇起點建立獨立工作樹，開啟新 Line](release-line.zh-TW.md#階段) |
+| F | 批次 Revert Hold Commits | 已交付：[預覽、核對後按第一親由新到舊排除](release-line.zh-TW.md#fi批次排除與補回) |
 | G | 衝突處理與中斷恢復 | 已交付：[提示列](../../views/conflict.js)顯示批次進度，只提供[該狀態下安全的動作](release-line.zh-TW.md#g中斷與恢復) |
 | H | 上版排除報告 | 已交付：[Release Line 視窗與 Markdown 報告](release-line.zh-TW.md#h上版報告) |
 | I | 補回通過 UAT 的 merge | 已交付：[勾選、確認與批次 cherry-pick](release-line.zh-TW.md#fi批次排除與補回) |
 
-本節其他段落只描述 A～D。E～I 見 [Release Line](release-line.zh-TW.md)，其中 F 仍是提案。
+本節其他段落只描述 A～D。E～I 見 [Release Line](release-line.zh-TW.md)。
 
 ## 建立與同步的寫入邊界
 

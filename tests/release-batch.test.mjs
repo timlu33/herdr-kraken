@@ -31,8 +31,8 @@ const hook = registerHooks({
   },
 });
 const { notes } = await import(stubs.herdr);
-const { readLine, tryRestore } = await import("../release/line-git.js");
-const { canRestore, restoreBlock, restoreMerges, suggested } = await import("../release/batch.js");
+const { checkExclusion, readLine, tryExclude, tryRestore } = await import("../release/line-git.js");
+const { batchBlock, canExclude, canRestore, excludeMerges, restoreMerges, suggested, suggestedExclude } = await import("../release/batch.js");
 const { treeWork } = await import("../git/worktree.js");
 const { listTrees, treeStatus } = await import("../trees/data.js");
 const { opBanner } = await import("../views/conflict.js");
@@ -107,6 +107,85 @@ test("restore a batch oldest first, only on the reviewed branch, commit and clea
   assert.equal(release("rev-parse", "HEAD~3"), before[0]);
 });
 
+test("suggest only held merges that ship now and were not shipped or uncertain before", () => {
+  for (const state of ["included", "restored"]) {
+    const row = { state, holds: ["hold"] };
+    assert.equal(canExclude(row), true);
+    assert.equal(suggestedExclude({ ...row, holds: [] }), false);
+    for (const was of [null, "absent", "excluded"]) assert.equal(suggestedExclude({ ...row, was }), true);
+    for (const was of ["included", "restored", "review"]) assert.equal(suggestedExclude({ ...row, was }), false);
+  }
+  for (const state of ["absent", "excluded", "review"]) {
+    const row = { state, holds: ["hold"], was: null };
+    assert.equal(canExclude(row), false);
+    assert.equal(suggestedExclude(row), false);
+  }
+});
+
+test("exclude newest first using the original merges, including one restored after the cut", async t => {
+  const { git, release, merge, cut, read, states, restore, target, snapshot, env, path } = fixture(t);
+  const first = git("rev-parse", "HEAD"), A = merge("APP-1", "one", "shared");
+  cut();
+  const B = merge("APP-2", "two", "shared");
+  git("tag", "-am", "Waiting", "hold/1222_APP-1", A);
+  git("tag", "-am", "Waiting", "hold/1222_APP-2", B);
+  git("config", "revert.reference", "true");
+  git("replace", A, first);
+  assert.equal((await restore([B])).done, true);
+  const data = await read(), rows = data.merges.filter(suggestedExclude), before = snapshot();
+  assert.deepEqual(rows.map(m => [m.hash, m.state]), [[B, "restored"], [A, "included"]]);
+  assert.deepEqual(await tryExclude({ root: path, on: env }, data.line, rows), []);
+  assert.deepEqual(snapshot(), before);
+  assert.equal((await excludeMerges(env, target(), rows)).done, true);
+  assert.equal(release("rev-parse", "HEAD~2"), before[0]);
+  assert.deepEqual(release("log", "-2", "--format=%b").match(/This reverts commit [0-9a-f]+/g),
+    [`This reverts commit ${A}`, `This reverts commit ${B}`]);
+  assert.deepEqual(await states(), { "APP-0": "included", "APP-1": "excluded", "APP-2": "excluded" });
+  assert.equal(readFileSync(join(path, "shared"), "utf8"), "base\n");
+  assert.equal(git("rev-parse", "HEAD"), B);
+});
+
+test("a replaced Hold on the same commit invalidates the exclusion preview", async t => {
+  const { git, merge, cut, read, env, path, snapshot } = fixture(t);
+  const A = merge("APP-1"), tag = "hold/1222_APP-1";
+  git("tag", "-am", "Waiting", tag, A); cut();
+  const data = await read(), rows = data.merges.filter(suggestedExclude), before = snapshot();
+  await checkExclusion({ root: path, on: env }, data, rows);
+  git("tag", "-fam", "Reassess", tag, A);
+  await assert.rejects(checkExclusion({ root: path, on: env }, data, rows), /Holds changed/);
+  assert.deepEqual(snapshot(), before);
+});
+
+test("exclude refuses a stale review, changed files or a stopped batch, and preserves a conflict for recovery", async t => {
+  const f = fixture(t), { release, merge, cut, read, target, snapshot, edit, env, path, work } = f;
+  merge("APP-1", "one", "shared"); merge("APP-2"); cut();
+  const reviewed = target(), rows = (await read()).merges.filter(canExclude);
+  const refuse = async (reason, to = reviewed) => {
+    const before = snapshot();
+    await assert.rejects(excludeMerges(env, to, rows), reason);
+    assert.deepEqual(snapshot(), before);
+  };
+  release("switch", "-qc", "other"); await refuse(/branch changed/); release("switch", "-q", "release/1");
+  edit("shared", "ours"); await refuse(/Commit or stash/); release("add", "shared"); await refuse(/Commit or stash/);
+  release("commit", "-qm", "Local change"); await refuse(/branch changed/);
+  const data = await read(), batch = data.merges.filter(canExclude), start = target(), before = snapshot();
+  assert.deepEqual(await tryExclude({ root: path, on: env }, data.line, batch), [{ m: batch[1], files: ["shared"] }]);
+  assert.deepEqual(snapshot(), before);
+  assert.equal((await excludeMerges(env, start, batch)).done, false);
+  assert.equal(release("rev-parse", "REVERT_HEAD"), batch[1].hash);
+  assert.equal(release("diff", "--name-only", "--diff-filter=U"), "shared");
+  assert.equal((await work()).sequence.done, 1);
+  await refuse(/Finish the Git operation/, target());
+  const b = await bar(f);
+  assert.deepEqual(b.actions(), ["abort"]);
+  await b.press("abort");
+  assert.match(b.text(), /Remove 1 commit/);
+  await b.press("abort");
+  assert.deepEqual(snapshot(), before);
+  globalThis.offline = true;
+  try { assert.deepEqual(await excludeMerges(env, start, batch), { unknown: true, output: "timed out" }); } finally { globalThis.offline = false; }
+});
+
 test("a stopped batch refuses another one, and a lost connection is not a failure", async t => {
   const f = fixture(t), { release, merge, cut, restore, snapshot, edit } = f;
   cut(); const A = merge("APP-1"), B = merge("APP-2", "two", "shared"), C = merge("APP-3");
@@ -122,14 +201,14 @@ test("a stopped batch refuses another one, and a lost connection is not a failur
 test("say why a line cannot take merges", async t => {
   const f = fixture(t), clean = { op: null, conflicts: 0, staged: false, unstaged: false };
   const data = (line, trunk = "refs/heads/trunk") => ({ trunk: { ref: trunk }, line: { ref: line, name: line.split("/").slice(2).join("/") } });
-  const why = (...args) => restoreBlock(...args)?.reason, line = data("refs/heads/release/1"), tree = { path: "/r" };
+  const why = (...args) => batchBlock(...args)?.reason, line = data("refs/heads/release/1"), tree = { path: "/r" };
   assert.match(why(data("refs/heads/trunk"), tree, clean), /choose a release branch/);
   assert.match(why(data("refs/heads/develop", "refs/remotes/origin/develop"), tree, clean), /choose a release branch/);
   assert.match(why(data("refs/tags/v1"), null, null), /local branch/);
-  assert.equal(restoreBlock(line, null, null).checkout, true);
+  assert.equal(batchBlock(line, null, null).checkout, true);
   assert.match(why(line, tree, { ...clean, op: "revert" }), /Finish the revert/);
   assert.match(why(line, tree, { ...clean, unstaged: true }), /Commit or stash/);
-  assert.equal(restoreBlock(line, tree, clean), null);
+  assert.equal(batchBlock(line, tree, clean), null);
   assert.equal((await (f.cut(), f.work())).op, null);
 });
 

@@ -86,6 +86,7 @@ function act(v, action, cx, value) {
   switch (action) {
     case "create": return v.holds ? openHoldForm(v.ctx) : openTagForm(v.ctx);
     case "release": return openReleaseLine(v.ctx);
+    case "cut": return openReleaseLine(v.ctx, null, true);
     case "refresh": return load(v, cx);
     case "check": return load(v, cx, "check");
     case "remote": v.picking = !v.picking; cx.notify(); return;

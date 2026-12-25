@@ -1,6 +1,6 @@
 # Release Line：決定這一版包含哪些 merge
 
-**已交付：淨狀態、比較、上版報告（H）、切版前預覽、補回（I）與中斷恢復（G）。批次排除（F）仍是提案。** 接續 [Release Hold A～D](tag-manager.zh-TW.md#release-hold)，涵蓋 E～H，並新增階段 I「補回」。取捨見 [ADR-0012](../adr/0012-release-line-net-state.md)，Git 行為見[研究與實測](../research/git-release-line.zh-TW.md)，所有寫入適用[安全原則](../safety/git-operation-safety.zh-TW.md)。
+**已交付：E～I，含切版與批次排除。** 接續 [Release Hold A～D](tag-manager.zh-TW.md#release-hold)。取捨見 [ADR-0012](../adr/0012-release-line-net-state.md)，Git 行為見[研究與實測](../research/git-release-line.zh-TW.md)，所有寫入適用[安全原則](../safety/git-operation-safety.zh-TW.md)。
 
 ## 情境與範圍
 
@@ -66,11 +66,11 @@ Line 仍停在 trunk 上、沒有自己的提交時（切點就是 tip），視�
 
 **Copy Report** 另外附上建議起點的指令和預估衝突的檔案。指令使用完整 OID、`-x` 與固定的 revert 訊息，執行後可由工具正確讀回。
 
-**New Worktree…** 以建議的起點開啟[建立工作樹](worktree-manager.zh-TW.md)視窗，由使用者決定分支名稱與位置。續接上一版時，之後可直接在本視窗補回；從 trunk 重切時，排除仍要執行報告中的指令。
+**Create Release…** 列出 trunk、目前 Line、上一版與略過末端 Hold 的建議切點，相同提交只列一次。選取後使用固定 OID 開啟[建立工作樹](worktree-manager.zh-TW.md)，不因分支移動自動改用新的 tip。
 
 ## 畫面
 
-目前交付的視窗依序分為：On Hold but included、Needs review、Already shipped 但仍有 Hold、上述 Excluded in、New、No longer shipped、上述 Only on、Excluded，以及預設收合的其餘 merge 與 Other commits。每筆 merge 只出現在一組。實際畫面見[操作手冊](../../README.zh-TW.md#release-line-上版內容核對)。下圖是當初的線框圖，其中 **Exclude** 尚未實作，補回的按鈕文字與位置以實際畫面為準。
+核對群組與操作畫面見[操作手冊](../../README.zh-TW.md#release-line-上版內容核對)。下圖為早期線框圖；實際介面切換 Exclude 或 Restore，不混合兩種操作。
 
 ![Release Line 線框圖：上方是三個端點，中間依建議排除、已排除、已出貨但仍有 Hold 分組，下方是複製報告、補回與排除按鈕](../assets/release-line/release-line-wireframe.svg)
 
@@ -79,17 +79,17 @@ Line 仍停在 trunk 上、沒有自己的提交時（切點就是 tip），視�
 - **預設不勾選**。點選該列或按空白鍵切換。**Select Suggested** 勾選 trunk 目前會出貨、這條線沒有、也沒有 Hold 的項目。有 Hold 的項目仍可手動勾選，確認畫面會註明筆數。
 - 無法補回時不顯示核取方塊，並在下方說明原因：Line 就是 trunk、不是本機分支、沒有 checkout、有進行中的操作，或有未提交的追蹤檔變更。沒有 checkout 時提供 **New Worktree…**。
 - 同一個 Jira ID 若還有其他沒有 Hold 的 merge，在該列提示筆數。無 ID 的分支不推測關聯。
-- 加入排除時，不可與補回同批執行。
+- 切換 **Exclude** 和 **Restore** 清空勾選。排除模式的 **Select Suggested** 只選仍在本版且有 Hold、上一版未出貨也非待確認者。沒選比較版本時無法排除過往已出貨者，請自行核對。
 
 ## 階段
 
 ### E：建立與開啟 Release Branch
 
-沿用[建立工作樹](worktree-manager.zh-TW.md)：從 trunk 提交或前一版 tip 建立新分支和獨立工作樹，不新增另一套建立流程。Release line 沒有 checkout 時仍可檢視和產生報告，但要先建立工作樹才能補回。工作樹可以是主工作樹；工具只在已 checkout 該分支的地方操作，不替使用者切換分支。
+從 Holds 的 **Create Release…** 以已記住的 trunk 或本機 `trunk` 開始，找不到就請使用者選擇。Release Line 內也可選其他起點。只允許新建分支，使用者確認名稱和路徑，不替原工作樹切換分支。建立成功核對 HEAD 和分支後，只有同一機器、目錄、建立請求、起點仍相符的視窗會接收 `git-tree.releaseCreated`，重新載入新分支。若已離開，可再從 Line 選取。既有本機分支尚未 checkout 時仍可用 **New Worktree…**。
 
 ### F、I：批次排除與補回
 
-**I 已交付，F 仍是提案。** 兩者共用下列規則，[batch.js](../../release/batch.js) 目前只實作補回。
+兩者共用 [batch.js](../../release/batch.js) 的前置檢查與結果處理。排除前另重讀 trunk、line、比較對象及選中項目的狀態和 Hold 物件；變動即停止。origin 仍只用上次主動檢查的結果。
 
 | | F 排除 | I 補回 |
 |---|---|---|
@@ -111,7 +111,16 @@ sequenceDiagram
     actor U as 使用者
     participant W as Release Line 視窗
     participant G as 工作樹所在機器的 Git
-    U->>W: 勾選 merge 並檢視批次
+    opt 建立新 Release Branch
+        U->>W: 選起點、確認新分支與工作樹
+        W->>G: 以固定 OID 建立 linked worktree
+        alt 建立並核對成功
+            G-->>W: 對應請求重新載入新 Line
+        else 建立失敗或結果不明
+            G-->>W: 停止並核對，不自動排除
+        end
+    end
+    U->>W: 選排除或補回，勾選 merge 並檢視批次
     W-->>U: 顯示分支、HEAD 與執行順序
     U->>W: 確認
     W->>G: 重查操作狀態、HEAD、工作樹與目標
@@ -130,7 +139,7 @@ sequenceDiagram
     W-->>U: 已完成、待處理與下一步
 ```
 
-完成後核對每筆目標的淨狀態，不以退出碼代替。未確認為 Restored 的項目會列在通知中，例如被 Skip，或提交訊息已改寫。不自動推送，因為推送可能觸發 CI 或部署。
+完成後核對每筆是否成為 Excluded 或 Restored。查不到或訊息被改寫也不得計入成功。不自動推送。
 
 ### G：中斷與恢復
 
@@ -172,7 +181,7 @@ sequenceDiagram
 - [line-git.js](../../release/line-git.js)：解析端點，讀取候選、歷史與 Hold，並預估衝突。不修改 ref、index 或檔案。
 - [net-state.js](../../release/net-state.js)：由紀錄推導淨狀態，不執行 Git。
 - [report.js](../../release/report.js)：分組、起點比較與 Markdown，不執行 Git。
-- [batch.js](../../release/batch.js)：可否補回、建議項目、執行前核對與批次命令。唯一寫入分支的檔案。
+- [batch.js](../../release/batch.js)：排除與補回的資格、建議、執行前核對與批次命令。
 - [manager.js](../../release/manager.js)、[view.js](../../release/view.js)：端點、請求版本、勾選、確認與畫面。
 
 中斷處理留在 [git/worktree.js](../../git/worktree.js) 與 [views/conflict.js](../../views/conflict.js)，讓從終端機啟動的批次也能使用。Hold 清單與 Jira ID 解析沿用 `refs/`。
@@ -189,7 +198,7 @@ sequenceDiagram
 
 1. **H、淨狀態與切版前預覽（已交付）**：不修改分支。
 2. **I 與 G（已交付）**：補回與中斷恢復同時交付，否則批次停在衝突就只能回到終端機。
-3. **F**：重用相同的核對與中斷處理。
+3. **E 與 F（已交付）**：建立新分支與工作樹，批次排除重用相同的核對與中斷處理。
 
 原先計畫先做 F。改變順序的原因：新增的 merge 不多時，續接上一版的衝突通常較少，日常需要的是補回；重切時要排除的筆數少，用報告中的指令即可完成。
 
@@ -197,10 +206,10 @@ E 沿用現有的 New Worktree，沒有另做建立流程。
 
 ## 驗收
 
-淨狀態、H 與預覽由 [release-line](../../tests/release-line.test.mjs) 涵蓋，已確定的狀態會與分支上的實際檔案比對。I 與 G 由 [release-batch](../../tests/release-batch.test.mjs) 涵蓋，在獨立的 linked worktree 核對 HEAD、index 和工作樹。F 待實作後執行。
+淨狀態、H 與預覽由 [release-line](../../tests/release-line.test.mjs) 涵蓋，E 見 [trees-create](../../tests/trees-create.test.mjs)。F、I 與 G 由 [release-batch](../../tests/release-batch.test.mjs) 在獨立工作樹核對 HEAD、index 和工作檔。
 
 ```sh
-node --test tests/release-line.test.mjs tests/release-batch.test.mjs
+node --test tests/trees-create.test.mjs tests/release-line.test.mjs tests/release-batch.test.mjs
 ```
 
 | 階段 | 案例 | 必須看見 |
