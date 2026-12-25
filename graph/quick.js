@@ -37,8 +37,9 @@ export async function graphLog(git, only, filters, limit) {
     const branch = only?.replace(/^refs\/heads\//, "") ?? "";
     args.push("--end-of-options", `${branch}@{upstream}..${only || "HEAD"}`);
   } else if (only || filters.current) args.push("--end-of-options", only || "HEAD");
-  // Stashes are drawn separately, without their index commits.
-  else args.push("--exclude=refs/stash", "--all");
+  // Tools keep commits under their own refs (refs/orca, refs/pull, refs/notes), which the graph can't label.
+  // Excluding refs/* leaves --all with only the worktrees' HEADs. Stashes are drawn separately.
+  else args.push("--exclude=refs/*", "--all", "--branches", "--remotes", "--tags");
   args.push("--");
   const log = await git(args);
   if (log.code && filters.unpublished) return { ...log, stderr: `Unpublished needs a local branch with an upstream. ${log.stderr.trim()}` };

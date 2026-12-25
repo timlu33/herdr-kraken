@@ -61,6 +61,19 @@ test("Unpublished respects the selected upstream; First Parent and Exclude Merge
   assert.deepEqual(await subjects({ unpublished: true }, "refs/heads/feature"), ["feature work"]);
 });
 
+test("the graph starts from branches, remotes, tags and worktree HEADs, not refs kept by other tools", async t => {
+  const { git, subjects } = repository(t);
+  const save = (ref, subject) => git("update-ref", ref, git("commit-tree", "-p", "main", "-m", subject, "main^{tree}"));
+  save("refs/heads/topic", "branch"); save("refs/remotes/origin/gone", "remote"); save("refs/tags/v1", "tag");
+  for (const ref of ["refs/orca/checkpoints/a/turn-1", "refs/pull/1/head", "refs/notes/commits", "refs/stash"]) save(ref, `hidden ${ref}`);
+  const linked = `${git("rev-parse", "--show-toplevel")}/linked`;
+  git("worktree", "add", "-q", "--detach", linked);
+  git("-C", linked, "commit", "--allow-empty", "-qm", "other worktree");
+  git("switch", "-q", "--detach");
+  git("commit", "--allow-empty", "-qm", "this worktree");
+  assert.deepEqual((await subjects({})).sort(), ["branch", "other worktree", "published", "remote", "tag", "this worktree"]);
+});
+
 const commit = (hash, parents = "", refs = "") => parse([hash, parents, refs, "subject", "author", "now"].join(SEP));
 const project = (commits, filters) => graphRows({ commits, stashes: [] }, "m", null, "/main", filters);
 

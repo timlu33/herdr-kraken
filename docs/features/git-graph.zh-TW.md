@@ -12,7 +12,7 @@
 
 ## 哪些提交會進入圖中？
 
-[graph/quick.js](../../graph/quick.js) 預設讀 `git log --date-order --exclude=refs/stash --all`，另外讀 stash 清單，避免把 stash 的 index 等內部提交當成一般歷史。[git/log.js](../../git/log.js) 保留完整 SHA、父提交順序與 ref 類別。起始上限 500 筆，Git 多讀一筆以判斷是否顯示 **Load 500 more**；按下後提高上限、重讀並重排整段歷史，不是接上一張獨立的圖。
+[graph/quick.js](../../graph/quick.js) 預設讀 `git log --date-order --exclude=refs/* --all --branches --remotes --tags`：排除 `refs/*` 後，`--all` 只剩各工作樹的 HEAD，因此起點是分支、遠端分支、標籤與工作樹 HEAD。其他工具用自有 ref（如 `refs/orca/*`）保留的提交沒有標籤可說明來源，所以不畫，ref 本身不受影響。Stash 清單另外讀取，避免把 stash 的 index 等內部提交當成一般歷史。[git/log.js](../../git/log.js) 保留完整 SHA、父提交順序與 ref 類別。起始上限 500 筆，Git 多讀一筆以判斷是否顯示 **Load 500 more**；按下後提高上限、重讀並重排整段歷史，不是接上一張獨立的圖。
 
 ```mermaid
 flowchart TD
