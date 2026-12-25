@@ -133,7 +133,7 @@ sequenceDiagram
     option 檢查、推送或建立失敗
         S-->>F: 顯示錯誤，保留草稿，不回復已推送的分支
     option 途中關窗
-        Note over G,P: 下一次推送或建立前停止，草稿保留<br/>已送出的不會撤回
+        Note over G,P: 下一次推送或建立前停止，草稿保留；已送出的不會撤回
     end
 ```
 

@@ -88,4 +88,4 @@ node --test tests/providers.test.mjs tests/create.test.mjs
 
 [providers](../../tests/providers.test.mjs) 涵蓋 remote 解析、機器隔離、登入失效與快取；[prepare](../../tests/prepare.test.mjs) 涵蓋推送改向；[create](../../tests/create.test.mjs) 涵蓋 JSON 原文、非預期網址、錯誤不回顯及不重送；[force-git](../../tests/force-git.test.mjs) 和 [tag-git](../../tests/tag-git.test.mjs) 檢查端點不外洩；[branch-actions](../../tests/branch-actions.test.mjs) 檢查遠端分支 Fetch 與刪除斷線時不回顯網址；[search-library](../../tests/search-library.test.mjs) 檢查敏感查詢不自動記錄。這些測試不保證外部 CLI、Agent 或作業系統如何保存資料。
 
-相關變更：`93d5d4d`（查詢開啟中的請求）、`4f130fb`（建立 MR／PR）、`4c35e09`（強推保護）、`f95fe9c`（遠端 Tag 操作）。
+相關變更：`93d5d4d`（查詢開啟中的請求）、`4f130fb`（建立 MR／PR）、`4c35e09`（強推保護）、`ac22dc3`（分支管理遠端操作）、`f95fe9c`（遠端 Tag 操作）、`442ba57`（AI 版本說明）、`8fe1d43`（搜尋紀錄隱私邊界）。
