@@ -6,7 +6,7 @@
 
 [資料讀取](../../trees/data.js) 以 `git worktree list --porcelain -z` 列出登記資料。第一筆是主儲存庫，`Current` 則依實際開啟的根目錄判定；兩者不一定相同。即使多個工作樹指向相同 SHA，也只共用提交資訊，不共用分支追蹤狀態或檔案變更。Ahead／Behind 取自本機追蹤 ref，不會自動 fetch。
 
-[管理視窗](../../trees/manager.js) 先顯示清單，再以兩個並行任務掃描可用工作樹，跳過 bare 與可清理的失效記錄。掃描前核對實體路徑、頂層目錄、共用 Git 目錄及連結工作樹的 `gitdir` 回指，避免目錄搬移後誤讀上層儲存庫。`status --porcelain=v2 -z --no-renames` 分別累計暫存與未暫存數；同一筆修改可同時出現在兩區，但變更總數只計一次。未追蹤與衝突歸未暫存。尚未掃描或讀取失敗都不等於 Clean。
+[管理視窗](../../trees/manager.js) 先顯示清單，再以兩個並行任務掃描可用工作樹，跳過 bare 與可清理的失效記錄。掃描前核對實體路徑、頂層目錄、共用 Git 目錄及連結工作樹的 `gitdir` 回指，避免目錄搬移後誤讀上層儲存庫。`status --porcelain=v2 -z --no-renames` 分別累計暫存與未暫存數；同一筆修改可同時出現在兩區，但變更總數只計一次。未追蹤與衝突歸未暫存。尚未掃描或讀取失敗都不等於 Clean，[清單畫面](../../trees/view.js) 分別顯示 **Checking…** 與 **Error**。
 
 掃描與 Herdr 的即時狀態也分開。收到同機器且命中某一列路徑的 `git-tree.workChanged`，管理視窗會重讀登記並重掃該列；其他列只有 HEAD 未變且已有狀態時才能沿用。`git-tree.treesChanged` 命中目前根目錄時則整批重載。這些通知在沒有表單、寫入或掃描進行時才處理；外部工具改檔卻未觸發通知時，用 **Refresh** 重掃。
 
@@ -46,7 +46,29 @@ flowchart TD
 | Track Remote | 從指定的遠端追蹤 ref 建立本機追蹤分支，不把遠端 HEAD 當候選。 |
 | Detached HEAD | 直接簽出所選提交，不建立分支。 |
 
-建立前重驗來源物件與提交 ID，連指向同一提交但被替換的附註標籤也能辨識。新建及追蹤模式先做 detached checkout，再次檢查來源和分支占用，才用 `switch -c` 建分支。若中途失敗，只嘗試清除仍在原提交、未附著分支且連忽略檔都沒有的臨時工作樹，不強制丟棄新內容。**Open in Herdr Space** 和 **Start AI Agent** 是建立後的選項；開啟失敗時工作樹已存在，重試只會再嘗試開啟。
+四種模式共用前段檢查，之後分成兩條路。箭頭是步驟順序，文字是分支條件；執行中不能從表單取消：
+
+```mermaid
+flowchart TD
+    Check["檢查來源、名稱與路徑"] -->|不符| Stop["停止，沒有建立工作樹"]
+    Check -->|通過| Reserve["mkdir 佔住目的資料夾"]
+    Reserve -->|已被建立| Stop
+    Reserve -->|Existing Local Branch、Detached HEAD| Direct["worktree add 直接簽出"]
+    Reserve -->|New Branch、Track Remote| Temp["worktree add --detach 暫時簽出"]
+    Direct -->|失敗| Empty["rmdir 只移除空資料夾"]
+    Temp -->|失敗| Empty
+    Temp -->|成功| Recheck["重驗來源、名稱與占用"]
+    Recheck -->|通過| Switch["switch -c 建立分支"]
+    Recheck -->|不符| Clean["檢查暫時工作樹"]
+    Switch -->|失敗| Clean
+    Clean -->|仍在原提交、未附著分支且連忽略檔都沒有| Remove["worktree remove 收回"]
+    Clean -->|其他| Keep["保留工作樹，人工檢查"]
+    Direct -->|成功| Done["建立成功"]
+    Switch -->|成功| Done
+    Done -->|開啟 Space 失敗| Retry["工作樹保留，只重試開啟"]
+```
+
+建立前重驗來源物件與提交 ID，連指向同一提交但被替換的附註標籤也能辨識。簽出檔案失敗時，Git 會自行收回工作樹；`post-checkout` hook 則在簽出或切換之後才回報失敗，工作樹和已建立的分支會留下。建立超過 10 分鐘會逾時，當下也可能留下未完成的工作樹。這兩種情況都到管理視窗按 **Refresh** 再檢查。**Open in Herdr Space** 和 **Start AI Agent** 是建立後的選項。
 
 這裡不用 `worktree add -b` 一次完成，因為 Git 可能在簽出檔案前就建立分支。分兩步雖多一次簽出與重驗，卻能在來源移動、同名分支被占用或檔案簽出失敗時避免直接留下新分支。建立成功便發出 `treesChanged`，不等 Herdr 開窗。啟動 agent 會查 repo 所在機器已安裝的程式，將選定的啟動參數交給新 space 或新 tab；不同於[傳送提示給既有 agent](ai-integration.zh-TW.md)。
 

@@ -23,7 +23,7 @@ git clean -nd
 | Staging → Unstage | 把所選內容移出 index，不還原工作檔。 | 若 index 裡有一份不同於 HEAD 和工作檔的版本，先保留該版本。 |
 | Staging → Discard | 確認後，追蹤檔以 **index** 為來源執行 `restore --worktree`；未追蹤檔則對該路徑 `clean -f`。衝突、子模組和巢狀 repo 有額外限制。 | 要留未暫存內容就不要確認。整檔只重查路徑與狀態，不逐位元組核對；只想刪一部分可用 Discard selected／hunk。 |
 | 變更列右鍵 → Discard all changes | 再次點選後，在該列工作樹先 `reset --hard HEAD`，成功才 `clean -fd`。丟棄已暫存和未暫存修改，再清除非忽略的未追蹤檔與目錄。 | 不受 Staging 篩選或勾選限制，沒有逐檔快照。`clean` 沒有 `-x`，但 hard reset 仍可能移除妨礙還原追蹤檔的路徑。第二步失敗不會撤銷第一步。 |
-| File History → Restore this version | 將歷史一般檔寫到目前的目標路徑，不改 index。預覽綁定來源、HEAD、index、檔案內容與權限；工作檔有變動時須再次確認。 | 這不是「取消暫存」。先保留目前工作檔；不支援衝突、符號連結、子模組或穿越巢狀 repo。 |
+| 檔案右鍵、File History → Restore this version／Restore HEAD version | 將歷史一般檔寫到目前的目標路徑，不改 index。預覽綁定來源、HEAD、index、檔案內容與權限；該路徑有未提交的變更時須再次確認，只有已暫存的變更或未追蹤的同名檔也算。 | 這不是「取消暫存」。先保留目前工作檔；不支援衝突、符號連結、子模組或穿越巢狀 repo。 |
 | Commit 右鍵 → Reset | `--soft` 移動 HEAD、保留 index 和工作檔；`--mixed` 另將 index 重設為目標；`--hard` 連工作檔一起重設。只有 hard 要再確認。 | 三者都可能讓原提交離開目前分支；hard 不等同於 Discard all，沒有接著跑全目錄 `clean`。 |
 
 來源：[menu.js](../../menu.js)、[staging/work-git.js](../../staging/work-git.js)、[staging/partial.js](../../staging/partial.js)、[history/restore.js](../../history/restore.js)、[history/restore-git.js](../../history/restore-git.js)。
@@ -32,7 +32,7 @@ git clean -nd
 
 - **Amend**：[HEAD 訊息編輯](../../main.js) 重查 HEAD OID，使用 `--amend --only`，已暫存內容不併入；[Amend previous commit](../../staging/work.js) 會併入全部暫存內容，選擇保留舊訊息也一樣。兩者都可能改寫已發布歷史；追蹤 ref 的提示不是伺服器即時狀態。
 - **Rebase／Merge**：[Branch Manager](../../refs/action-git.js) 核對目前分支、HEAD 和所選 tip，用 OID 操作並停用 autostash；圖上拖曳則依選單中的 ref 執行，Merge 會先切到來源分支。[Interactive rebase](../../rebase/rebase.js) 對線性歷史使用 `-i --autostash`，有 Drop 時需再確認。不要在編排期間從別處切分支或提交；Start 沒有重查整份待重放清單。要在共享歷史抵銷一筆變更，可考慮 Revert，合併提交以第一個 parent 為主線。
-- **衝突**：[提示列](../../views/conflict.js) 的 Abort 放棄當次 merge、rebase、cherry-pick 或 revert，可能捨棄解衝突時的手動修改。要保留這些修改先另存。Abort 不是一般復原鍵，也不適用於 stash apply。
+- **衝突**：[提示列](../../views/conflict.js) 的 Abort 放棄當次 merge、rebase、cherry-pick 或 revert，可能捨棄解衝突時的手動修改。要保留這些修改先另存。Abort 不是一般復原鍵，也不適用於 stash apply。cherry-pick 停下且追蹤檔沒有任何變更時，Continue 會換成 **Skip**：不套用這一筆，後面還有提交就接著套用；拒絕條件見[衝突狀態圖](git-operation-safety.zh-TW.md#衝突標記解決與繼續是兩個動作)。
 
 ## Stash：套用與移除不是同一步
 
@@ -72,19 +72,42 @@ flowchart TD
 
 | 入口 | 執行與限制 |
 |---|---|
-| [Branch Manager](../../refs/actions.js) | 排除目前、已辨識的預設、工作樹使用中的分支。確認後[重查所選 ref 與 OID](../../refs/action-git.js)。本地只用 `branch -d`；遠端須能核對 fetch refspec、唯一且相同的 fetch／push URL，並以明確 lease 刪除指定伺服器分支。 |
-| [圖上分支右鍵](../../menu.js) | 本地先用 `-d`；若 Git 回報尚未合併，可再確認改用 `-D`。遠端刪除再確認後執行 `push <remote> --delete <name>`，**沒有 Branch Manager 的 OID lease**。連同 `origin` 同名分支一起刪時，先本地、後遠端，可能只刪了本地。共享分支優先從 Branch Manager 操作。 |
+| [Branch Manager](../../refs/actions.js) | 排除目前、已辨識的預設、工作樹使用中的分支。確認後[重查所選 ref 與 OID](../../refs/action-git.js)。本地只用 `branch -d`；遠端須能核對 fetch refspec、唯一且相同的 fetch／push URL，並以明確 lease 刪除指定伺服器分支；沒收到刪除成功的回報時，不論被拒絕、逾時或斷線，都顯示 `Cannot confirm deletion of …`，代表結果不明。 |
+| [圖上分支右鍵](../../menu.js) | 本地先用 `-d`；若 Git 回報尚未合併，可再確認改用 `-D`。遠端刪除再確認後執行 `push <remote> --delete <name>`，**沒有 Branch Manager 的 OID lease**。連同 `origin` 同名分支一起刪的順序見下圖。共享分支優先從 Branch Manager 操作。 |
 | [Clean Up…](../../refs/cleanup.js) | 只清本地，先 Review 再 Confirm delete。[資格判斷](../../refs/cleanup-git.js) 不沿用列表篩選；排除目前、合併目標、工作樹使用中、預設、收藏、受保護與未合併分支。`Protect` 預設 `main master develop release/* hotfix/*`，只接受完整名稱或結尾 `*` 的前綴。改規則會清空選取。 |
-| [Tag 選單](../../refs/tag-menu.js) | 比對 **tag 物件 OID**，不是解參照後的 commit。兩端同物件才提供合併刪除，圖上入口先重查遠端。[執行層](../../refs/tag-git.js) 先用 lease 刪遠端，再以原 OID 刪本地；若本地 tag 已改動，保留並回報部分成功。推送不強制覆寫，建立後推送失敗仍保留本地 tag。 |
+| [Tag 選單](../../refs/tag-menu.js) | 比對 **tag 物件 OID**，不是解參照後的 commit。兩端同物件才提供合併刪除，圖上入口先重查遠端，[執行順序](../../refs/tag-git.js)見下圖。`remote.<name>.fetch` 會把該 tag 映回本地 ref 時，推送與遠端刪除都拒絕執行（exit 38），免得順帶改動本地。推送不強制覆寫，建立後推送失敗仍保留本地 tag。 |
+| [Release Hold](../../refs/unhold.js) | 圖上選單與 Holds 分頁對 `hold/` 標籤不列一般刪除，改用 **Unhold**；Tags 分頁仍列一般刪除。[第一次點選](../../refs/tag-menu.js)重讀本地與 `origin`，顯示範圍是 `local only`、`origin only` 或 `local + origin`。再次點選會先重查：兩端物件不同，或本地物件、`origin` 端點、遠端物件有變就停止，不擴大範圍。`origin` 查詢失敗時，即使只有本地標籤也不刪。 |
 
 **Clean Up 的 Merged 是祖先關係**，不是「遠端分支消失」、「超過 90 天沒更新」或「MR 已合併」。Squash Merge 後原 tip 可能不是祖先。執行前重讀 repo 共用目錄、目前分支、合併基準、選取版本與最新偏好；每筆再核對 HEAD 指向、雙方 tip 和祖先關係，最後仍讓 `branch -d` 檢查 HEAD 或 upstream。每批最多 100 筆，遇錯即停，不回滾。逾時時已確認數不一定等於實際刪除數，須重新整理再選。
 
-**兩端刪除順序相反，復原時先查哪端？** 以 `origin` 的分支 `topic`、tag `v1` 為例，換成實際的 remote 和名稱：
+**兩端刪除順序相反，復原時先查哪端？** 圖從再次確認之後開始，確認前關閉選單不會寫入；箭頭表示依序執行的步驟與結果。實作見 [menu.js](../../menu.js) 與 [refs/tag-git.js](../../refs/tag-git.js)，部分成功見[測試](../../tests/tag-git.test.mjs)。
+
+```mermaid
+flowchart LR
+    subgraph Branch["圖上刪分支與 origin 同名分支"]
+        direction LR
+        B1["先刪本地：branch -d 或 -D"] -->|成功| B2["再刪遠端：push --delete，無 lease"]
+        B1 -->|Git 拒絕| B3["兩端都未刪"]
+        B2 -->|成功| B4["兩端已刪"]
+        B2 -->|失敗或逾時| B5["本地已刪，遠端待查"]
+    end
+    subgraph Tag["刪除兩端 tag、兩端 Unhold"]
+        direction LR
+        T1["先刪遠端：lease 為原 OID"] -->|成功| T2["再刪本地：須仍為原 OID"]
+        T1 -->|失敗| T3["本地保留，遠端待查"]
+        T1 -->|逾時或與機器斷線| T6["兩端都待查"]
+        T2 -->|成功| T4["兩端已刪"]
+        T2 -->|失敗，exit 34| T5["遠端已刪，本地保留"]
+    end
+```
+
+Tag 的兩步在同一支腳本裡，執行逾時或與 repo 所在機器斷線時，不知道停在哪一步；即使訊息寫著 `The local tag was kept`，仍要重查兩端。以 `origin` 的分支 `topic`、tag `v1`、Hold `hold/1222_APP-7` 為例，換成實際的 remote 和名稱：
 
 | 中斷的步驟 | 本地核對 | 伺服器核對與下一步 |
 |---|---|---|
 | 圖上刪除分支及 `origin` 同名分支 | `git show-ref --verify refs/heads/topic` | `git ls-remote --exit-code --refs -- origin refs/heads/topic`。本地已刪、遠端仍在時，若本意是保留，先比較其 OID 與原本地 tip；兩者不一定相同。若仍要刪，重新 Fetch 後改從 Branch Manager 審查遠端那一筆。 |
 | 刪除兩端 tag | `git show-ref --verify refs/tags/v1` | `git ls-remote --exit-code --refs -- origin refs/tags/v1`。遠端已刪、本地仍在時，先比對原 tag OID；若已改動，不要因為指向同一 commit 就刪掉。 |
+| Unhold | `git show-ref --verify refs/tags/hold/1222_APP-7` | `git ls-remote --exit-code --refs -- origin refs/tags/hold/1222_APP-7`。範圍為 `local only` 時不會動到伺服器。遠端已刪、本地仍在時，仍要管制就從 Holds 分頁用 **Push Tag to origin** 推回本地物件；要解除就重新 Unhold，範圍只剩本地。 |
 | Clean Up 顯示已刪一部分 | `git for-each-ref --format='%(refname) %(objectname)' refs/heads/` | 不涉及伺服器。重新載入，檢查失敗分支相對於 HEAD 或 upstream 是否已合併；重新審查剩餘項目，不改用 `-D` 跳過拒絕。 |
 
 `ls-remote --exit-code` 回傳 `2` 才表示查詢成功但沒有符合的 ref；連線失敗不能當成已刪除。`--refs` 排除附註 tag 解參照後的 `^{}` 列。若 fetch 和 push 指向不同端點，以上查詢只反映讀取端；還須在真正的推送目的地確認結果。
@@ -110,17 +133,17 @@ flowchart TD
 
 ## 回歸測試入口
 
-從專案根目錄執行，使用 Node.js 24、Git、Bash 與 Python 3.8+，Stash 案例使用 Git `files` refs：
+從專案根目錄執行，使用 Node.js 22.15 以上（測試需要 `module.registerHooks`）、Git、Bash 與 Python 3.8+，Stash 案例使用 Git `files` refs：
 
 ```sh
 node --test tests/work-git.test.mjs tests/recovery-operation.test.mjs
-node --test tests/branch-git.test.mjs tests/tag-git.test.mjs tests/trees-maintenance.test.mjs
+node --test tests/branch-git.test.mjs tests/tag-git.test.mjs tests/hold-create.test.mjs tests/trees-maintenance.test.mjs
 ```
 
-第一組核對舊位置的 Pop／Drop 被拒絕，以及復原分支建立後，即使無法切換，原 HEAD、index 和工作檔都仍保留。第二組核對批次刪除遇錯即停、遠端 tag 已刪而本地新版仍在，以及遺留 index 阻止 Prune。這些案例使用暫存 repo；不要在日常工作樹演練破壞性操作。
+第一組核對舊位置的 Pop／Drop 與過期的 Skip 被拒絕，以及復原分支建立後，即使無法切換，原 HEAD、index 和工作檔都仍保留。第二組核對批次刪除遇錯即停、遠端 tag 已刪而本地新版仍在、Unhold 不擴大已預覽的範圍、Hold 撞名時不建立本地標籤，以及遺留 index 阻止 Prune。這些案例使用暫存 repo；不要在日常工作樹演練破壞性操作。
 
-- [Stash 位移與改名](../../tests/work-git.test.mjs)、[還原時內容或權限改變](../../tests/restore-git.test.mjs)。
-- [分支刪除與 refspec](../../tests/branch-actions.test.mjs)、[清理資格與部分成功](../../tests/branch-git.test.mjs)、[Tag 物件與雙端刪除](../../tests/tag-git.test.mjs)。
+- [Stash 位移與改名、空 cherry-pick 的 Skip](../../tests/work-git.test.mjs)、[還原時內容或權限改變](../../tests/restore-git.test.mjs)。
+- [分支刪除、refspec 與連線中斷](../../tests/branch-actions.test.mjs)、[清理資格與部分成功](../../tests/branch-git.test.mjs)、[Tag 物件、雙端刪除與 Unhold](../../tests/tag-git.test.mjs)、[Hold 建立與重推](../../tests/hold-create.test.mjs)。
 - [工作樹建立失敗](../../tests/trees-create.test.mjs)、[移除與失效登記](../../tests/trees-maintenance.test.mjs)、[Reflog 缺口](../../tests/recovery-log.test.mjs)、[建立復原分支與切換](../../tests/recovery-operation.test.mjs)。
 
-相關變更：`4c35e09`（Stash）、`ac22dc3`（分支管理）、`f95fe9c`（Tag）、`2d5d036`（批次清理）、`a79b872`（復原）、`505621d`（工作樹）。
+相關變更：`4c35e09`（Stash）、`ac22dc3`（分支管理）、`f95fe9c`（Tag）、`2d5d036`（批次清理）、`a79b872`（復原）、`505621d`（工作樹）、`8497208`（空 cherry-pick）、`87ef2ef`（Release Hold）。

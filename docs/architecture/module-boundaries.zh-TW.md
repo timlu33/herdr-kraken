@@ -4,29 +4,36 @@
 
 ## 主要依賴
 
-箭頭從匯入者指向它直接使用的模組，合併同組檔案並省略宿主套件與部分功能。虛線也是直接匯入，特別標出容易忽略的反向或跨功能依賴。
+箭頭從匯入者指向它直接使用的模組。圖中合併同組檔案，只畫主要的匯入，沒有箭頭不代表沒有匯入。虛線也是直接匯入，特別標出容易忽略的反向或跨功能依賴。
 
 ```mermaid
 flowchart TB
-    M["main.js"] --> R["core/refresh.js"]
-    M --> O["core/overlays.js"]
-    M --> UI["views/toolbar.js"]
+    M["main.js"] --> O["core/overlays.js"]
     M --> G["graph/render.js"]
+    M --> UI["views/toolbar.js"]
+    M --> CF["views/conflict.js"]
+    M --> R["core/refresh.js"]
     M --> C["git/client.js"]
-    UI --> R
-    UI --> F["refs/manager.js、trees/manager.js、recovery/center.js"]
-    O --> F
-    O --> CM["compare/compare.js"]
     O --> W["staging/work.js"]
     O --> D["diff/diff.js"]
-    CM --> CG["compare/compare-git.js"]
-    CM --> D
+    O --> CM["compare/compare.js"]
+    O --> S["search/manager.js 與查詢模組"]
+    O --> F["refs/manager.js、trees/manager.js、recovery/center.js"]
+    UI --> F
+    UI --> R
+    CF --> R
+    CF -.->|"skipEmptyPick 會寫入"| T["git/worktree.js"]
     G -.->|"ADD、DEL 色彩"| D
     W --> D
+    CM --> D
+    CM --> CG["compare/compare-git.js"]
+    S --> CG
+    S --> C
     D -.->|"工作區與局部操作"| SG["staging/work-git.js、partial.js"]
     D --> P["diff/pickaxe.js"]
+    R --> V["providers/remote.js、cache.js"]
     R --> Q["graph/quick.js"]
-    R --> T["git/worktree.js"]
+    R --> T
     R --> C
     Q --> L["graph/layout.js"]
     T -.->|"changed 計數判斷"| L
@@ -36,11 +43,36 @@ flowchart TB
     C --> A["git/options.js"]
 ```
 
+### 選單與 Refs 的循環匯入
+
+箭頭同樣從匯入者指向被匯入者，虛線標出容易忽略的依賴，文字是匯入的名稱。`menu.js` 與 `refs/` 三個檔案構成兩條循環，是目前僅有的循環匯入。
+
+```mermaid
+flowchart LR
+    MENU["menu.js"] -->|"openHoldManager"| MAN["refs/manager.js"]
+    MAN -->|"openBranchActions"| ACT["refs/actions.js"]
+    MAN -->|"initTags、renderTags"| TAGS["refs/tags.js"]
+    ACT -.->|"focusWorktree"| MENU
+    TAGS -.->|"openTagMenu"| MENU
+    MENU --> TM["refs/tag-menu.js"]
+    MENU --> MS["views/menu-scroll.js"]
+    MENU --> HOLD["refs/hold.js"]
+    ACT --> AV["refs/actions-view.js"]
+    AV --> MS
+    TM --> HOLD
+    HC["refs/hold-create.js"] --> HOLD
+    RENDER["graph/render.js"] -.->|"HOLD_COLOR、isHold"| HOLD
+    TM --> C["git/client.js"]
+    HC --> C
+```
+
+兩條循環目前安全，因為互相匯入的都是函式宣告，而且只在視窗初始化、繪製或處理事件時呼叫，模組載入時不會執行。不要讓這四個檔案在模組頂層讀取彼此的 `const` 或 `class`：循環中較早執行的一方會遇到尚未初始化的綁定，整個 mod 無法載入。[hold.js](../../refs/hold.js) 不匯入其他模組，圖上的標籤、選單與 Tags 才能共用 `hold/` 的名稱規則與顏色，不必再加一條循環。
+
 ### 找到該改的地方
 
 | 問題 | 責任與界線 |
 |---|---|
-| 讀到哪棵工作樹、何時重讀？ | [repository.js](../../core/repository.js) 只取位置；[refresh.js](../../core/refresh.js) 解出根目錄、協調查詢和回寫；[worktree.js](../../git/worktree.js) 彙整檔案數與操作標記。工作樹管理器的完整清單不能用這份摘要替代。 |
+| 讀到哪棵工作樹、何時重讀？ | [repository.js](../../core/repository.js) 只取位置；[refresh.js](../../core/refresh.js) 解出根目錄、協調查詢和回寫；[worktree.js](../../git/worktree.js) 彙整檔案數與操作標記，其中只有 `skipEmptyPick` 會寫入：[conflict.js](../../views/conflict.js) 用它略過空的 cherry-pick。工作樹管理器的完整清單不能用這份摘要替代。 |
 | 圖線或標籤不對？ | [log.js](../../git/log.js) 解析 Git 欄位，[quick.js](../../graph/quick.js) 決定歷史與呈現範圍，[layout.js](../../graph/layout.js) 計算每列 `graph`，[render.js](../../graph/render.js) 才用 GPUI 畫路徑。隱藏標籤若只改畫面，搜尋和右鍵選單仍會看到它。 |
 | 工具列或選單觸發錯誤功能？ | [toolbar.js](../../views/toolbar.js) 可直接開管理器，也會呼叫主圖 `remote`；[menu.js](../../menu.js) 依目標建立操作。[overlays.js](../../core/overlays.js) 把新實例派給對應功能，不替它驗證 Git 操作。 |
 | 比較檔案不符或內容過期？ | [compare-git.js](../../compare/compare-git.js) 決定比較方向、解析版本和檔名；[compare.js](../../compare/compare.js) 持有比較快照、選取與請求版本；[diff.js](../../diff/diff.js) 載入選取的檔案並處理顯示。 |
@@ -70,7 +102,7 @@ sequenceDiagram
     end
 ```
 
-[reload](../../compare/compare.js#L73-L103) 要防的是「切換比較端點後，舊的檔案清單才抵達」；[loadDiff](../../diff/diff.js#L99-L155) 要防的是「同一份清單中，先前選的檔案較晚抵達」。只保留前者，快速切檔仍可能錯置內容。Compare 重用 Diff 本體，並在 [closeCompare](../../compare/compare.js#L65-L71) 委派 `closeDiff`，不再開另一個 Diff 視窗。這也讓兩者共用預覽清理，而不必共用比較狀態。
+[reload](../../compare/compare.js#L80-L103) 要防的是「切換比較端點後，舊的檔案清單才抵達」；[loadDiff](../../diff/diff.js#L99-L157) 要防的是「同一份清單中，先前選的檔案較晚抵達」。只保留前者，快速切檔仍可能錯置內容。Compare 重用 Diff 本體，並在 [closeCompare](../../compare/compare.js#L65-L71) 委派 `closeDiff`，不再開另一個 Diff 視窗。這也讓兩者共用預覽清理，而不必共用比較狀態。
 
 ## 重構沿革
 
@@ -79,7 +111,7 @@ sequenceDiagram
 |階段|提交|責任與入口|
 |---|---|---|
 |A|`d82b8e2`|`graph/layout.js` 排列圖線，`graph/geometry.js` 計算標籤位置，`git/log.js` 解析 Git 輸出。|
-|B|`79df81c`|`core/repository.js` 找焦點位置，`git/worktree.js` 讀工作樹。|
+|B|`79df81c`|`core/repository.js` 找焦點位置，`git/worktree.js` 讀工作樹；略過空 cherry-pick 的寫入由 `8497208` 加入。|
 |C|`774ecc9`|`graph/render.js` 負責繪製圖線與列，不負責查 Git。|
 |D|`5562c15`|`views/toolbar.js`、`views/details.js`、`views/conflict.js` 分別組裝工具列、明細與衝突提示。|
 |E|`cdb8085`|`graph/search.js`、`graph/keyboard.js`、`graph/drag.js` 處理主圖互動。|

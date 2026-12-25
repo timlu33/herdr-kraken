@@ -10,7 +10,7 @@
 
 ## A、B：從清單到某一版檔案
 
-![管理器線框圖：清單選取後顯示快照分類、檔案差異與固定的操作目標](../assets/stash-manager/manager-wireframe.svg)
+![管理器線框圖：清單選取後顯示快照分類（作用中為 All tracked）、檔案差異與固定的操作目標](../assets/stash-manager/manager-wireframe.svg)
 
 從工具列開啟，或由 Graph 的 Stash 列帶入完整物件 ID 與原位置。開窗時固定 **機器、工作樹根目錄、分支或 detached HEAD 及其 OID**。切換 Herdr 焦點不改寫目標；要換工作樹就從另一個目標重新開啟。空清單提供建立入口；讀取失敗顯示錯誤和重新整理，不當成空清單。
 
@@ -96,27 +96,33 @@ sequenceDiagram
 
 提案要求額外核對清單與工作樹，不能只在 UI 先讀一次再呼叫舊操作。刪除保護須在寫入邊界驗明**所選項目及預期清單**；相同 SHA 重複、最後一筆無法排除同值重建、鎖衝突或後端無法提供所需保證，就拒絕移除。已知不支援時在套用前停用 Pop，另提供明確的 Apply，不暗中降級。Drop 二次確認並列出訊息、OID 與共用範圍。無法確認實際結果時不要宣稱來源仍在。
 
+下圖是擬議的視窗狀態，箭頭表示狀態轉移。只有 `Writing` 期間禁止關閉；圖中只畫出讀取與清單階段的關閉。
+
 ```mermaid
 stateDiagram-v2
+    direction LR
     [*] --> Loading
     Loading --> Ready: 清單可用或為空
     Loading --> ReadError: 讀取失敗
+    Loading --> [*]: 關閉
     ReadError --> Loading: 手動重讀
+    ReadError --> [*]: 關閉
+    Ready --> Loading: 重新整理
+    Ready --> [*]: 關閉
     Ready --> Preview: 選擇操作
     Preview --> Ready: 取消
     Preview --> Validate: 確認
-    Validate --> Stale: 快照不符
+    Validate --> Stale: 過期、歧義或不支援
     Stale --> Loading: 放棄舊授權
     Validate --> Writing: 仍符合
     Writing --> Done: 驗證完成
-    Writing --> Conflict: 工作樹衝突
+    Writing --> Conflict: 衝突或套用失敗
     Writing --> Partial: 已套用但未刪除
     Writing --> Unknown: 中斷或結果不明
     Done --> Loading: 更新
     Partial --> Loading: 僅重讀
     Conflict --> Loading: 人工處理後重讀
     Unknown --> Loading: 核對現況
-    Ready --> [*]: 關閉
 ```
 
 Esc 先取消預覽；讀取中關閉只忽略晚到結果，釋放輸入與捲動資源。寫入時禁止重送與一般關窗動作；主機強制關閉或連線中斷不代表 Git 已停止。重新開啟先核對清單、HEAD、`git status` 及實際差異，不能把「重讀」實作成重新執行。
@@ -145,9 +151,9 @@ Esc 先取消預覽；讀取中關閉只忽略晚到結果，釋放輸入與捲�
 
 ## H：清理
 
-![清理線框圖：由未選取開始，顯示候選、預覽與二次確認](../assets/stash-manager/cleanup-wireframe.svg)
+![清理線框圖：三筆候選已手動勾選兩筆，檢視區列出精確清單，二次確認未勾選時 Drop 停用](../assets/stash-manager/cleanup-wireframe.svg)
 
-依訊息、分支提示及 30／60／90 天篩選，列明時間欄位與截止時間。篩選不等於勾選；改條件作廢預覽。二次確認列出精確清單，提醒所有 linked worktree 受影響。每成功刪除一筆，從**原預期清單**移除該筆，計算下一筆位置並與實際清單比對；不能把未知變化直接吸收為新基準。
+依訊息、分支提示及 30／60／90 天篩選，列明時間欄位與截止時間。篩選不等於勾選：候選一開始都未勾選，上圖是手動勾選兩筆後的檢視步驟。改條件作廢預覽。二次確認列出精確清單，提醒所有 linked worktree 受影響。每成功刪除一筆，從**原預期清單**移除該筆，計算下一筆位置並與實際清單比對；不能把未知變化直接吸收為新基準。
 
 例如最新到最舊為 A、B、C，選 A、C。刪 A 後預期為 B、C；若另一個終端插入 D，實際為 D、B、C，立即停止並列出 A 已刪、C 未處理。即使可搜尋到 C，也不延用舊授權。部分失敗不回滾他人變更、不自動重試、無定時清理。
 

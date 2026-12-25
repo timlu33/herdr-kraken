@@ -34,9 +34,42 @@
 
 一般 Stage 不接收衝突檔。編輯或刪除檔案後，使用 [Mark as Resolved](../../views/file-menu.js) 確認**整個檔案或刪除結果**。[staging/resolve-git.js](../../staging/resolve-git.js) 將機器上的工作目錄路徑、分支、HEAD、檔名、所有未合併的 index stages、檔案模式、原始內容與疑似衝突標記綁成預覽指紋。偵測到標記須額外確認；沒有標記也不表示合併語意正確。
 
-套用時先取得該工作樹的 `index.lock`，重算指紋，在替代 index 對單一路徑執行 `git add --update`，驗證 staged blob 或刪除結果後才替換 index。遇到他人的鎖、含 NUL 的檔案、連結、子模組或巢狀 repo 就中止。此操作不建立 commit；[衝突提示列](../../views/conflict.js) 在衝突數歸零才啟用 Continue。Merge 用 `commit --no-edit`，其他操作執行各自的 `--continue`，仍可能在下一筆 commit 再次停下。
+套用時先取得該工作樹的 `index.lock`，重算指紋，在替代 index 對單一路徑執行 `git add --update`，驗證 staged blob 或刪除結果後才替換 index。遇到他人的鎖、含 NUL 的檔案、連結、子模組或巢狀 repo 就中止。此操作不建立 commit。[衝突提示列](../../views/conflict.js) 的 Continue 要等衝突數歸零；cherry-pick 另需有已暫存的變更，merge、rebase 與 revert 沒有這項條件。Merge 用 `commit --no-edit`，其他操作執行各自的 `--continue`，仍可能在下一筆 commit 再次停下。
 
-若 cherry-pick 沒有衝突也沒有暫存差異，有追蹤檔修改時先檢查修改，否則可選 **Skip**。按鈕顯示 `CHERRY_PICK_HEAD` 的短 SHA。[執行前](../../git/worktree.js)重查追蹤檔狀態、完整來源 SHA、HEAD 與分支、sequencer 的待辦與設定；不符即停止。未追蹤檔不計入暫存差異。核對與 `cherry-pick --skip` 不是原子操作；Git 可能已跳過這筆，在下一筆才停下。遇錯先看 `git status` 和更新後的 SHA，不要連按。見[隔離測試](../../tests/work-git.test.mjs)。
+下圖的箭頭表示 cherry-pick 停下後的狀態轉移，未追蹤檔不影響分類。依據是[提示列](../../views/conflict.js)、[工作樹狀態與 Skip 前的重查](../../git/worktree.js)和[隔離測試](../../tests/work-git.test.mjs)。
+
+```mermaid
+stateDiagram-v2
+    state "cherry-pick 停下" as Stopped {
+        state "有衝突檔，Continue 停用" as Conflict
+        state "有已暫存變更，可按 Continue" as Staged
+        state "只有未暫存變更，Continue 停用" as Unstaged
+        state "追蹤檔無變更，改顯示 Skip" as Empty
+        [*] --> Conflict : 套用衝突
+        [*] --> Empty : 內容已存在
+        [*] --> Staged : 提交失敗，例如簽章
+        Conflict --> Staged : 全部解決，異於 HEAD
+        Conflict --> Empty : 全部解決，同於 HEAD
+        Empty --> Unstaged : 又改追蹤檔
+        Unstaged --> Staged : Stage
+    }
+    state "重查追蹤檔與快照" as Check
+    state "執行 Git" as Run
+    state "重讀工作樹" as Reload
+    [*] --> Stopped
+    Empty --> Check : Skip
+    Check --> Run : 相符
+    Check --> Reload : 不符，拒絕 Skip
+    Staged --> Run : Continue
+    Stopped --> Run : Abort
+    Run --> Reload : 成功、失敗或逾時
+    Reload --> Stopped : 仍停在這筆或下一筆
+    Reload --> [*] : 已完成或中止
+```
+
+「只有未暫存變更」也包含 cherry-pick 前就有的修改。若與這筆無關，先把內容複製到別處，再到 Staging 對該檔按 **Discard**，才會出現 Skip；暫存後按 Continue，會把它併入這筆提交。**Stash all changes** 和 **Discard all changes** 會一併清掉 `CHERRY_PICK_HEAD`，提示列隨之消失；一次挑選多筆時，後面的提交要在終端機執行 `git cherry-pick --continue` 才會套用。
+
+**Skip** 按鈕顯示 `CHERRY_PICK_HEAD` 的短 SHA。快照包含完整來源 SHA、HEAD 與分支、sequencer 的待辦與設定。重查追蹤檔時另帶 `--ignore-submodules=none`，比畫面的分類嚴格：Git 設定忽略子模組變更時，可能看得到 Skip，按下卻被拒絕；用 `git status --ignore-submodules=none` 找出那些變更。核對與 `cherry-pick --skip` 不是原子操作，Git 回報失敗時也可能已跳過這筆、停在下一筆。遇錯先看 `git status` 和更新後的 SHA，不要連按。
 
 遇到 `Cannot lock the Git index`，先確認同一工作樹有沒有其他 Git 操作，不要直接刪除鎖檔。待操作結束後在原工作樹執行 `git status` 和 `git ls-files -u`。仍有未合併項目就重新預覽；若已沒有，先以 `git diff --cached` 檢視解法，再依 `git status` 所列操作決定是否繼續。**沒有未合併項目不代表一定有操作可繼續**，例如套用 stash 引起的衝突。
 
@@ -93,20 +126,23 @@ git ls-remote --exit-code --refs -- origin refs/heads/review/server
 
 若推送後表單顯示 `Branches changed`，先查遠端來源是否已是核准的 OID，再重開比較，核對目標分支與既有請求。即使只改了目標分支，也不可直接沿用舊比較。若錯誤發生在建立請求送出之後，改走[建立結果不明的處理方式](credential-handling.zh-TW.md)，不要把推送和建立一起重做。
 
+**建立 Release Hold 前也重驗一次。** [refs/hold-create.js](../../refs/hold-create.js) 停用 replace refs 讀取所選物件，只接受恰有兩個父提交的 commit，拒絕章魚合併、stash、tag 物件和用 `git replace` 偽裝的合併。[送出時](../../refs/tag-form.js)若本機日期已跨日，先顯示新名稱並停下。只要設定了 `origin`，**未勾選推送也會連線查同名 tag**；離線或撞名都不建立本地標籤。推送失敗後，**Retry Push** 沿用原標籤物件與查重時的端點指紋，`origin` 改址就拒絕。流程見[標籤管理](../features/tag-manager.zh-TW.md#release-hold)。
+
 ## 回歸測試入口
 
-從專案根目錄執行。使用支援 `module.registerHooks` 的 Node.js（例如 24）、Git 與 Bash；`work-git` 另有 Stash 案例，需要 Python 3.8+ 和 Git `files` refs 後端。
+從專案根目錄執行。使用 Node.js 22.15 以上（測試需要 `module.registerHooks`）、Git 與 Bash；`work-git` 另有 Stash 案例，需要 Python 3.8+ 和 Git `files` refs 後端。
 
 ```sh
 node --test tests/work-git.test.mjs tests/partial.test.mjs tests/resolve-git.test.mjs
-node --test tests/force-git.test.mjs
+node --test tests/force-git.test.mjs tests/hold-create.test.mjs
 ```
 
-第一組要能拒絕舊的暫存快照、過期 patch，並保留別人的 index 鎖。第二組用本機 bare repo 模擬伺服器：預覽後先移動遠端，分別在 Fetch 前、Fetch 後及推送途中嘗試使用舊預覽，遠端都必須保留新的值。這不需要對共享分支試推。其他測試依改動選用：
+第一組要能拒絕舊的暫存快照、過期 patch 和過期的 Skip，並保留別人的 index 鎖。第二組用本機 bare repo 模擬伺服器：預覽後先移動遠端，分別在 Fetch 前、Fetch 後及推送途中嘗試使用舊預覽，遠端都必須保留新的值；Hold 撞名時不得建立本地標籤，`origin` 改址後不得重推到新端點。這不需要對共享分支試推。其他測試依改動選用：
 
-- [work-git](../../tests/work-git.test.mjs)、[partial](../../tests/partial.test.mjs)：首筆提交、同狀態重新暫存、跨 hunk、CRLF 與過期 diff。
+- [work-git](../../tests/work-git.test.mjs)、[partial](../../tests/partial.test.mjs)：首筆提交、同狀態重新暫存、空 cherry-pick 的 Skip、跨 hunk、CRLF 與過期 diff。
 - [resolve-git](../../tests/resolve-git.test.mjs)：既有鎖、殘留標記、刪除轉為保留檔案與未合併版本改變。
 - [force-git](../../tests/force-git.test.mjs)：同 SHA 換分支、改目的地、背景 Fetch 與實際推送競爭。
+- [hold-create](../../tests/hold-create.test.mjs)：不合格的合併物件、Jira ID、未勾推送仍查 `origin`，以及改址後重推。
 - [prepare](../../tests/prepare.test.mjs)、[create](../../tests/create.test.mjs)：別名與 fork、目的地改變、過期表單和建立結果不明。測試覆蓋各自的執行層，不代表所有選單都有同樣的防護。
 
-相關變更：`2ed60cc`（部分操作）、`d217829`（批次暫存與 Amend）、`4c35e09`（強推、Stash 與衝突）、`4f130fb`（建立 MR／PR）。
+相關變更：`2ed60cc`（部分操作）、`d217829`（批次暫存與 Amend）、`4c35e09`（強推、Stash 與衝突）、`4f130fb`（建立 MR／PR）、`8497208`（空 cherry-pick）、`87ef2ef`（Release Hold）。

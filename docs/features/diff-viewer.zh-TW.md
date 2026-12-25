@@ -12,7 +12,7 @@ Commit、Staging、[Compare](compare.zh-TW.md)、[File History](file-history-and
 
 ## 排版不改變原始行號
 
-**Unified** 依 patch 順序列出，**Split** 左舊右新，長行換行。多檔視窗用 ↑/↓ 或 `k`/`j` 換檔；**Tree** 可展開或收合目錄。[檔案樹](../../diff/diff-tree-model.js) 以原檔案索引辨識葉節點，不靠路徑當唯一鍵，因此能區分重複路徑及同名的檔案和目錄。
+**Unified** 依 patch 順序列出，**Split** 左舊右新，長行換行。多檔視窗用 ↑/↓ 或 `k`/`j` 換檔；**Tree** 可展開或收合目錄。[檔案樹](../../diff/diff-tree-model.js) 以原檔案索引辨識葉節點，不靠路徑當唯一鍵，因此能區分重複路徑及同名的檔案和目錄；[清單元件](../../diff/diff-tree.js) 負責畫出各列並捲到目前檔案，Compare 也共用。
 
 ```mermaid
 flowchart TD
@@ -59,7 +59,7 @@ flowchart TD
 
 **Split / Unified / Words** 只改排版。**Collapse**（零行上下文）、**+10 context** 與 **Ignore whitespace** 則要請 Git 重新產生 diff，會清除選取並停用部分操作。按 **Reset view** 回到原始差異；不能把省略空白或變更上下文後的畫面當作待套用的 patch。
 
-在可操作的 Staging 文字 diff，點行號旁的 `＋`／`−` 會立即 Stage 或 Unstage，連續替換區塊一起處理。只想選其中幾行就點文字；Shift 選範圍，Cmd/Ctrl 切換單行，可跨 hunk。工具列可處理選取行或整個 hunk。**Discard** 只針對未暫存內容，確認後永久丟棄，保留 staged 版本。Esc 依序取消確認、清除選取、關閉視窗。
+在可操作的 Staging 文字 diff，點行號旁的 `＋`／`−` 會立即 Stage 或 Unstage，連續替換區塊一起處理。只想選其中幾行就點文字；Shift 選範圍，Cmd/Ctrl 切換單行，可跨 hunk。工具列可處理選取行或整個 hunk。**Discard** 只針對未暫存內容，確認後永久丟棄，保留 staged 版本。Esc 先關閉開啟中的 **Find**，再依序取消確認、清除選取、關閉視窗。
 
 [局部套用](staging-and-partial.zh-TW.md) 需要完整、有效的原始 patch。衝突、二進位、符號連結、截斷或已過期的內容不能直接部分套用。若檔案已變更，重新整理後再選；若無換行的檔尾替換無法拆開，請選完整替換區塊。
 

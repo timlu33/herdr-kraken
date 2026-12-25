@@ -11,7 +11,7 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 ## 圖
 
 - **分支圖**：讀取 `git log --all --date-order` 的最新 500 筆 commit，依 lane 排出分支線與合併曲線，lane 顏色取自主題的 ANSI 色。HEAD 畫成空心圓環，其他 commit 畫成實心圓點。
-- **Ref 標籤**：本地分支是綠色，遠端分支是青色，tag 是黃色。目前所在的分支會加粗並標上 `●`。
+- **Ref 標籤**：本地分支是綠色，遠端分支是青色，tag 是黃色，`hold/` 開頭的 tag 是橘色（見 [Release Hold](#release-hold-上版管制)）。目前所在的分支會加粗並標上 `●`。
 - **未提交的變更**：每個有變更的 worktree 都會在 HEAD 上方顯示虛線節點，標上分支、資料夾與新增 `+`、修改 `~`、刪除 `−`、衝突 `!` 的檔案數。點擊會開啟可拖曳的 staging popup，分成 **Unstaged Files** 與 **Staged Files**，可單檔或全部 Stage／Unstage；點檔案可預覽文字 diff 或圖片。**Discard** 需要確認，只丟棄未暫存內容、保留 staged 版本；未追蹤檔案則永久刪除。此處不允許丟棄衝突檔案。右鍵選單保留 Ask *agent* to commit、Stash 與 Discard all。
 - **Stash**：每個 stash 畫成空心方塊，放在它所基於的 commit 上方，用右側一條虛線 lane 接回那個 commit。
 - **載入更多**：歷史超過目前上限時，列表下方會出現一條「Load 500 more」，點了再多載 500 筆。
@@ -46,7 +46,7 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 | 操作 | 效果 |
 |---|---|
 | 單擊一列 | 選取並在下方顯示細節（hash、作者、日期、訊息，可選取複製）與變更檔案清單；再點一次收起 |
-| 點 Uncommitted changes | 開啟該 worktree 的 staging popup：Stage／Stage All、Unstage／Unstage All、確認後單檔 Discard、commit message 與 Commit staged，或請 AI 產生 commit message |
+| 點 Uncommitted changes | 開啟該 worktree 的 staging popup：Stage／Stage All、Unstage／Unstage All、確認後單檔 Discard、commit message 與 Commit all staged (N)，或請 AI 產生 commit message |
 | 點細節裡的檔名 | 在可拖曳的視窗裡打開該檔在這個 commit 的 diff（merge commit 對第一個 parent） |
 | 點細節裡的圖片檔 | 預覽該 commit 的圖片（未提交檔案則顯示工作目錄版本）；已刪除圖片顯示刪除前版本。支援 PNG、JPEG、GIF、WebP、BMP、ICO、TIFF、SVG，上限 10 MiB |
 | 點 Staging diff 行號旁的 ＋／− | 立即 Stage 或 Unstage 單行；連續替換區塊整組操作。只要其中一行時改點文字 |
@@ -79,7 +79,7 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 
 按 `/` 或 `⌘F`，再選 **Advanced Search**（窄面板為 **Advanced**）。按 Enter 或 Search 才查詢完整可用歷史，不受圖上 500 筆限制，也不自動 Fetch。淺層複製只能搜尋本機已有的歷史。Cancel 停止後續批次，Load more 載入下一頁。
 
-可輸入 `author:me after:2026-01-01 file:*.kt -is:merge`，或用篩選按鈕設定後按 Apply，再按 Search。不同欄位取交集，同欄位多個選項取聯集。空白用引號包住（`message:"fix login"`），點條件標籤可移除。也可試 `branch:current is:unpublished`（需有上游）、`range:v1..v2 change:deleted` 或 `is:stash`。日期以本地時區的提交日期為準，包含起訖日。選取結果可查看詳情與差異。**Show in Graph** 必要時會切換至較舊的歷史，按 **Back to Previous Graph** 回到原圖。
+可輸入 `author:me after:2026-01-01 file:*.kt -is:merge`，或用篩選按鈕設定後按 Apply Filters，再按 Search。不同欄位取交集，同欄位多個選項取聯集。空白用引號包住（`message:"fix login"`），點條件標籤可移除。也可試 `branch:current is:unpublished`（需有上游）、`range:v1..v2 change:deleted` 或 `is:stash`。日期以本地時區的提交日期為準，包含起訖日。選取結果可查看詳情與差異。**Show in Graph** 必要時會切換至較舊的歷史，按 **Back to Previous Graph** 回到原圖。
 
 - 搜尋比對訊息、作者、hash 開頭與標籤名稱；不符合的 commit 會變淡，打字時自動跳到第一筆。Enter/↓ 下一筆，Shift-Enter/↑ 上一筆，Esc 關閉。
 - 右鍵選單的「Show only \<branch\>」會只顯示那個分支的歷史；標題下方的 chip 可以取消。
@@ -127,13 +127,13 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 
 ![檔案歷史與差異](screenshot/demo-history.png)
 
-在 Commit 詳細資訊、Staging 或 Compare 的檔案上按右鍵，可複製路徑、在 macOS 開啟本機檔案，或查看已追蹤檔案的 File History。Follow renames 依 Git 相似度追蹤改名。Full File 查看完整內容，Show in graph 跳回圖表；按住 Cmd/Ctrl 點兩個版本可比較單檔。Restore this version 會先預覽寫入的工作目錄路徑與差異，有未提交變更時需再次確認。不改動暫存區，拒絕衝突檔案與符號連結。Repo 所在機器需有 Bash。
+在 Commit 詳細資訊、Staging、Compare 或進階搜尋結果的檔案上按右鍵，可複製路徑、在 macOS 開啟本機檔案，或查看已追蹤檔案的 File History。Follow renames 依 Git 相似度追蹤改名。Full File 查看完整內容，Show in graph 跳回圖表；按住 Cmd/Ctrl 點兩個版本可比較單檔。Restore this version 會先預覽寫入的工作目錄路徑與差異，有未提交變更時需再次確認。不改動暫存區，拒絕衝突檔案與符號連結。Repo 所在機器需有 Bash。
 
 ### Recovery Center 歷史復原中心
 
 ![HEAD 操作紀錄與復原操作](screenshot/demo-recovery.png)
 
-點圖表標題列的歷史圖示，或在 Branch Manager 對本地分支按右鍵選 **View Branch Reflog...**。可查看目前工作樹的 HEAD 或本地分支紀錄，每次載入 100 筆。用 SHA、分支、操作者或訊息搜尋已載入的紀錄，並依操作類型篩選。可比較操作前後版本，或將任一可用版本與 HEAD 比較。
+點圖表標題列的歷史圖示，或在 Branch Manager 對本地分支按右鍵選 **View Branch Reflog…**。可查看目前工作樹的 HEAD 或本地分支紀錄，每次載入 100 筆。用 SHA、分支、操作者或訊息搜尋已載入的紀錄，並依操作類型篩選。可比較操作前後版本，或將任一可用版本與 HEAD 比較。
 
 從操作前或後的提交建立新本地分支，不會自動切換、重設或改動暫存區。建立後可另選 Checkout。Reflog 會過期，無法找回未提交的檔案或已清除的物件。使用 reftable 等非 files 後端時只顯示操作後 SHA。
 
@@ -204,13 +204,14 @@ Commit：
 - 不透過 Agent 直接建立 GitHub PR 或 GitLab MR
 - Ask *agent* to create a pull request（GitHub）或 merge request（GitLab）
 - Cherry pick（merge commit 自動加 `-m 1`）、Revert
-- Create branch here（在選單輸入名稱）、Create tag here…（開啟建立標籤表單）
+- Create branch here（在選單輸入名稱）、New Worktree…（開啟建立工作樹表單）、Create tag here…（開啟建立標籤表單）
+- Hold for Release…（只在雙親的 merge commit 出現，見 [Release Hold](#release-hold-上版管制)）
 - Interactive rebase \<branch\> onto \<sha\>…（見 [Interactive rebase](#interactive-rebase)）
 - Checkout \<sha\>（detached HEAD）
 - Reset 目前分支到這個 commit：soft、mixed、hard
 - 刪除本地分支（未合併時會再問一次改用 `-D`），或連同 origin 上的同名分支一起刪
 - 遠端分支：checkout 成追蹤它的本地分支（已有同名本地分支時改成切過去），或刪除遠端上的分支
-- Tag：推到 origin（沒有 origin 時用第一個 remote）、刪除本地 tag、連同遠端一起刪
+- Tag（`hold/` 除外）：推到 origin（沒有 origin 時用第一個 remote）、刪除本地 tag、連同遠端一起刪
 
 Stash:Apply 使用選取的 SHA。Pop 套用該 SHA,成功後才移除。Pop、Drop 會核對位置與 SHA,清單變動時請重新整理。仍可用 Copy stash SHA 複製版本。修改訊息會核對整份清單,替換前備份原始 reflog。Pop、Drop 與修改訊息需在 repo 所在機器安裝 Python 3.8+,且 Git 使用 files 格式的 refs。若中途異常關閉,請先檢查 stash 清單與工作目錄再重試;原始 reflog 備份可能保留在 Git 共用目錄的 `git-tree-backup-*`。
 
@@ -263,11 +264,11 @@ Stash:Apply 使用選取的 SHA。Pop 套用該 SHA,成功後才移除。Pop、D
 
 輸入路徑篩選兩份清單。勾選或 Cmd/Ctrl 點選切換，Shift 點選範圍；變更篩選會清除選取。**Stage visible**／**Unstage visible** 只處理符合篩選的檔案，不允許暫存衝突檔案。直接點檔名仍可預覽 Diff。
 
-**Commit all staged** 會提交全部暫存內容，包含篩選隱藏的檔案。手動與 AI 草稿依機器、工作樹與分支（detached 時依 Commit）保存在本機 Herdr。關閉視窗或 hook 失敗不會清除，可按 **Clear draft** 刪除。AI 讀取固定的暫存快照；HEAD 或暫存內容變動時，需重新產生或檢查並確認草稿才能使用。
+**Commit all staged (N)** 會提交全部暫存內容（N 個檔案），包含篩選隱藏的檔案。手動與 AI 草稿依機器、工作樹與分支（detached 時依 Commit）保存在本機 Herdr。關閉視窗或 hook 失敗不會清除，可按 **Clear draft** 刪除。AI 讀取固定的暫存快照；HEAD 或暫存內容變動時，需重新產生或檢查並確認草稿才能使用。
 
 **Amend previous commit…** 顯示 HEAD，依本機遠端追蹤分支提示已發布的風險。確認時可沿用原訊息或使用草稿。沿用原訊息會保留未使用的草稿，使用草稿提交成功後才清除。兩者都不會額外 Stage 或 Push。
 
-**Ask AI for commit message** 將只產生草稿的要求送給開啟 popup 時捕捉的主 pane AI。Popup 保持開啟並顯示 loading；回傳的摘要與本文會填入 **Commit message**，由你檢查後按 **Commit staged**。AI 只讀 staged 變更並遵循 repo 的訊息風格，不會 stage、commit 或 push。沒有 staged 變更或可用 AI 時停用按鈕。**Cancel** 使用 herdr-core 的 agent-aware interrupt（有回報狀態的 AI 使用 Esc），等待確認工作確實停止；若仍在工作或中斷失敗，顯示錯誤並允許再次 Cancel 重試。保留原草稿，取消後的遲到結果不會填入。右鍵選單的 **Ask AI to commit** 維持既有提交流程。
+**Ask *agent* for commit message** 將只產生草稿的要求送給開啟 popup 時捕捉的主 pane AI。Popup 保持開啟並顯示 loading；回傳的摘要與本文會填入 **Commit message**，由你檢查後按 **Commit all staged (N)**。AI 只讀 staged 變更並遵循 repo 的訊息風格，不會 stage、commit 或 push。沒有 staged 變更或可用 AI 時停用按鈕。**Cancel** 使用 herdr-core 的 agent-aware interrupt（有回報狀態的 AI 使用 Esc），等待確認工作確實停止；若仍在工作或中斷失敗，顯示錯誤並允許再次 Cancel 重試。保留原草稿，取消後的遲到結果不會填入。右鍵選單的 **Ask *agent* to commit** 維持既有提交流程。
 
 
 ### 衝突
@@ -286,7 +287,7 @@ merge、rebase、cherry-pick 或 revert 停在衝突時，標題下方會出現�
 選取 HEAD commit 時，訊息右上角會出現編輯按鈕，點了就可以直接修改訊息：
 
 - ⌘Enter 或 **Amend** 儲存，Esc 或 **Cancel** 放棄修改。
-- 執行的是 `git commit --amend --only -m <訊息>`，只改訊息：已經 stage 的檔案維持 stage，不會被加進這個 commit。
+- 執行的是 `git commit --amend --only --allow-empty -m <訊息>`，只改訊息：已經 stage 的檔案維持 stage，不會被加進這個 commit。沒有檔案變更的 commit 也能改訊息。
 - 空白訊息不會儲存；訊息沒變時只會關閉編輯。
 - amend 前會再確認一次 HEAD。如果 HEAD 已經變了（例如在 terminal 裡又 commit 了），就不會 amend。
 - 其他 commit 不會顯示這個按鈕；merge、rebase、cherry-pick 或 revert 停在衝突時也不會顯示。
@@ -394,22 +395,23 @@ Git Tree 會放在 Herdr 預設 layout 右側的面板裡，tab bar 右上角、
 | `main.js` | 主畫面、選取、提交操作與 Fetch/Pull/Push |
 | `core/` | Repo 定位、刷新、輪詢與浮層生命週期 |
 | `git/` | 共用 Git 讀取參數與執行層、提交紀錄與檔案統計解析、工作樹狀態與 Stash 操作 |
-| `graph/` | 分支線排列、標籤尺寸、繪圖、搜尋、鍵盤與拖曳 |
-| `search/` | 完整歷史搜尋、查詢語法、篩選與結果詳情 |
-| `views/` | 工具列、提交詳情與衝突提示 |
+| `graph/` | 分支線排列、標籤尺寸、繪圖、搜尋、快速篩選、鍵盤與拖曳 |
+| `search/` | 完整歷史搜尋、查詢語法、篩選、結果詳情、儲存搜尋與搜尋紀錄 |
+| `views/` | 工具列、提交詳情、衝突提示、檔案右鍵選單與選單共用的捲動區 |
 | `menu.js` | 右鍵選單與拖曳後的選單；以同一個 mod 的 popup 開啟（`props.menu`） |
 | `providers/provider-menu.js`、`providers/` | 遠端與分支判斷、CLI 查詢、分支檢查、推送與建立 MR / PR |
 | `providers/request.js`、`providers/request-view.js`、`providers/request-form.js` | MR / PR 表單、目標分支規則、預覽與草稿管理 |
-| `refs/` | 分支與標籤管理、偏好、版本排序及本地／遠端操作 |
+| `refs/` | 分支與標籤管理、Release Hold、版本說明、偏好、版本排序及本地／遠端操作 |
 | `recovery/` | Reflog 瀏覽、比較與分支復原 |
 | `history/` | 檔案歷史、Blame 與還原 |
 | `remote/` | 強制推送預覽與執行 |
 | `trees/` | 工作樹管理與維護 |
 | `compare/compare.js`、`compare/compare-view.js`、`compare/compare-git.js` | 比較視窗、版本選擇及唯讀 Git 比較 |
-| `diff/diff.js`、`diff/diff-*.js` | 共用差異工具列、雙欄排版、行內標記、圖片比較與檔案樹 |
+| `diff/diff.js`、`diff/diff-*.js`、`diff/pickaxe.js` | 共用差異工具列、雙欄排版、行內標記、圖片比較、檔案樹與程式碼搜尋命中行 |
 | `staging/work.js`／`staging/work-git.js` | Worktree staging popup 與單檔 Git 操作 |
 | `staging/partial.js` | 單行／hunk patch 與安全套用 Git 操作 |
-| `ai/ai-commit.js` | 共用的 Ask AI to commit prompt、目標選擇與送出 |
+| `staging/resolve-git.js` | Mark as Resolved 的衝突檔案核對與暫存 |
+| `ai/ai-commit.js` | 共用的 Ask *agent* to commit prompt、目標選擇與送出 |
 | `ai/ai-draft.js`、`ai/ai-request.js`、`ai/ai-release.js` | 產生 Commit、MR / PR 和版本說明草稿的提示、結構化結果回傳與取消等待 |
 | `rebase/rebase.js` | Interactive rebase 視窗；以同一個 mod 的 window 開啟（`props.rebase`） |
 | `mod.json` | 放置設定與指令面板項目 |

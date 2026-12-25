@@ -46,15 +46,17 @@ async function remoteChange(exec, ctx, row, op) {
     const spec = line.replace(/^\+/, "");
     return spec === `refs/heads/*:refs/remotes/${remote}/*` || spec === `${target}:${ref}`;
   })) throw new Error("Cannot verify which remote branch this ref tracks. Check the remote’s fetch refspec.");
+  // Neither Git's nor the host's transport errors may reach the user: both can contain the URL.
   if (op === "fetch") {
-    await git(exec, ctx, ["fetch", "--no-tags", "--no-prune", "--no-recurse-submodules", "--refmap=", "--", remote, `+${target}:${ref}`],
-      `Cannot fetch ${row.name}. Check branch name and remote access.`);
+    try { await git(exec, ctx, ["fetch", "--no-tags", "--no-prune", "--no-recurse-submodules", "--refmap=", "--", remote, `+${target}:${ref}`]); }
+    catch { throw new Error(`Cannot fetch ${row.name}. Check branch name and remote access.`); }
     return;
   }
   const r = await exec("env", [...ENV, "bash", "-c", REMOVE, "git-tree-delete", remote, target, hash],
-    { cwd: ctx.root, on: ctx.on, timeout: 120000 });
-  if (r.code === 32) throw new Error("Remote deletion requires one matching fetch and push URL.");
-  if (r.code !== 0) throw new Error(`Cannot delete ${row.name}. Fetch and check for newer commits or branch protection.`);
+    { cwd: ctx.root, on: ctx.on, timeout: 120000 }).catch(() => null);
+  if (r?.code === 32) throw new Error("Remote deletion requires one matching fetch and push URL.");
+  // A connection lost after the server deleted the branch fails like a rejection does.
+  if (r?.code !== 0) throw new Error(`Cannot confirm deletion of ${row.name}. Fetch from the toolbar, then check whether the branch is gone, changed or protected.`);
 }
 
 // The popup holds a snapshot. Check both ends before operating on the current
