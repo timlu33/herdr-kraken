@@ -2,7 +2,7 @@
 
 [使用手冊](../README.zh-TW.md) · [現況與暫緩項目](roadmap.zh-TW.md) · [歷史評估](git-tree-assessment.zh-TW.md)
 
-首次接手先讀[架構總覽](architecture/overview.zh-TW.md)與[開發起步](development/getting-started.zh-TW.md)。修改寫入流程前先讀安全規則。ADR-0001～0010 是回溯整理；ADR-0011 和 Stash Manager 線框圖是提案；ADR-0012 與 Release Line 已交付切版、核對、排除、補回與中斷恢復。驗證步驟除非明載執行結果，均非測試報告。
+首次接手先讀[架構總覽](architecture/overview.zh-TW.md)與[開發起步](development/getting-started.zh-TW.md)。修改寫入流程前先讀安全規則。ADR-0001～0010 是回溯整理；ADR-0011 和 Stash Manager 線框圖是提案；ADR-0012 與 Release Line 已交付切版、核對、排除、補回與中斷恢復；ADR-0013 與 Conflict Resolver 已交付。驗證步驟除非明載執行結果，均非測試報告。
 
 ## 依問題閱讀
 
@@ -43,6 +43,7 @@
 - [ADR-0010：暫緩 I-5 與 I-6](adr/0010-defer-git-client-mutations.md)
 - [ADR-0011：Stash Manager 的快照與操作邊界（提案）](adr/0011-stash-manager.md)
 - [ADR-0012：以 commit 紀錄推導 Release Line 的淨狀態](adr/0012-release-line-net-state.md)
+- [ADR-0013：以工作檔文字解衝突，AI 只建議區塊](adr/0013-conflict-resolver.md)
 
 ## 安全
 
@@ -63,6 +64,7 @@
 - [復原中心：從 reflog 找回提交](features/recovery-center.zh-TW.md)
 - [暫存、局部套用與提交](features/staging-and-partial.zh-TW.md)
 - [標籤管理與版本比較](features/tag-manager.zh-TW.md)
+- [Conflict Resolver：選邊、編輯與 AI 建議](features/conflict-resolver.zh-TW.md)
 - [工作樹管理](features/worktree-manager.zh-TW.md)
 - [Stash Manager：快照、互動與 A～H 驗收（提案）](features/stash-manager.zh-TW.md)
 - [Release Line：切版、內容核對、排除、補回與報告](features/release-line.zh-TW.md)

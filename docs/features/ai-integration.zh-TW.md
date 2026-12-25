@@ -9,6 +9,7 @@ Git Tree 透過 `hc send` 把要求交給已在 Herdr 執行的 agent。**要先
 | Staging 的 **Ask … for commit message** | 只撰寫已暫存變更的提交訊息 | 填回訊息欄，仍需自行提交。 |
 | [PR／MR 表單](git-providers.zh-TW.md)的 **Ask … to draft** | 依比較結果與現有描述撰寫標題及 Markdown | 填回表單，仍需自行送出。 |
 | Release Notes 的 **Generate** | 依兩個標籤間的歷史與指定格式撰寫版本說明 | 可編輯、復原及複製，不發布。 |
+| [Conflict Resolver](conflict-resolver.zh-TW.md#ai-建議的界線) 的 **Ask … to resolve** | 逐塊提出衝突解法與說明 | 填入編輯器，仍需自行儲存並標記解決。 |
 | [Compare](../../compare/compare.js) 的 **Ask … to review**、[Blame](../../history/blame.js) 的 **Ask … to explain** | 要求唯讀審查或解釋一行的來由 | 切到 agent pane 閱讀，不回填表單或張貼審查留言。 |
 | [右鍵選單](../../menu.js)的 **Ask … to commit／create** | 要求 agent 實際提交或建立 PR／MR | 切到 agent pane；送出提示成功不代表工作完成。 |
 
@@ -65,12 +66,13 @@ sequenceDiagram
 - **Commit**：[work-git.js](../../staging/work-git.js) 用 `git write-tree` 固定 index，以當時的 HEAD 為基準，首次提交則用空樹。提示要求比較這兩個物件，不讀即時工作目錄。分支、HEAD 與暫存差異的指紋用來識別版本；即使只是同一路徑重新 stage 不同內容，也會判定草稿過期。[Staging](../../staging/work.js) 依機器、工作樹、分支（detached 時依 commit）保存訊息。過期時可重產，或核對後按 **Reviewed · use draft**；真正提交前再檢查快照。
 - **PR／MR**：[ai-request.js](../../ai/ai-request.js) 指定 `baseSha..sourceSha` 的來源提交與 `mergeBase` 到 `sourceSha` 的差異。分支名只作背景資料；目前描述也會送給 agent，要求保留範本、使用者筆記與未驗證的核取項目。[表單](../../providers/request.js)收到有效結果才一起替換標題與描述，保留上一次內容供復原。草稿不是推送授權。
 - **Release Notes**：[release.js](../../refs/release.js) 產生前重新核對兩個本地 tag 的物件 ID 及其指向的 commit；同一 commit、標籤已移動或目標沒有新提交時停止。[提示](../../ai/ai-release.js)用固定的 `from..to` 歷史與兩端實際差異，分歧時不得把只在起點的工作列為新功能。可選開發者、QA、使用者、GitLab 或 GitHub 格式。兩端標籤名與格式各自保留一份草稿及復原內容，關窗即清除。
+- **衝突解法**：[ai-conflict.js](../../ai/ai-conflict.js) 附上三個版本的 blob OID，編輯器目前的文字則寫入結果目錄的 `input`，不讀即時工作檔。回傳時只套用仍未改動的區塊。
 
 ## 結果回傳與取消
 
 [ai-draft.js](../../ai/ai-draft.js) 在 repo 所在機器以 `mktemp -d` 建立每次請求專用的 `/tmp/git-tree-ai-draft.*` 目錄。提示要求先寫暫存檔，再以原子改名交付 UTF-8 `result.json`，避免畫面讀到半份內容。**只在終端機印出文字不會回填。**
 
-- 成功格式依序為 `{"message":"…"}`、`{"title":"…","description":"…"}` 或 `{"notes":"…"}`；失敗回傳 `{"error":"…"}`。標題須為非空單行，描述與版本說明保留 Markdown 空白。
+- 成功格式依序為 `{"message":"…"}`、`{"title":"…","description":"…"}` 、`{"notes":"…"}` 或 `{"resolutions":["…",null],"notes":"…"}`；失敗回傳 `{"error":"…"}`。標題須為非空單行，描述與版本說明保留 Markdown 空白。
 - 逾時為 **10 分鐘**。**64 KiB** 上限在 repo 所在機器先檢查，超過就不傳回內容；計的是整份 JSON 的位元組數，不是字數。清理失敗時，有效結果也不會回填。
 - 提示要求 agent 在開始工作與寫檔前各確認一次目錄仍存在，消失就停止，不得重建。**清理目錄只撤銷交付位置，不是終止程序。**
 
@@ -81,7 +83,7 @@ sequenceDiagram
 | 入口 | 取消時如何處理結果 |
 | --- | --- |
 | [Staging](../../staging/work.js) | 準備中不能取消。開始取消就遞增請求代次、解除目前請求，再嘗試中斷與清理。即使中斷失敗也不接收舊結果，保留忙碌狀態供重試。 |
-| [PR／MR](../../providers/request.js)、[Release Notes](../../refs/release.js) | 中斷期間暫停新一輪讀取；已在讀取的結果若在停止中返回，不會回填。確認停止才解除仍在等待的請求並清理；中斷失敗時，尚未結束的請求可繼續等候。 |
+| [PR／MR](../../providers/request.js)、[Release Notes](../../refs/release.js)、[Conflict Resolver](../../staging/conflict.js) | 中斷期間暫停新一輪讀取；已在讀取的結果若在停止中返回，不會回填。確認停止才解除仍在等待的請求並清理；中斷失敗時，尚未結束的請求可繼續等候。 |
 
 關窗時標記已關閉，釋放輸入元件並清理已取得的請求；即使送出完成得比關窗晚，也不再使用結果。逾時是在下一次讀檔前依請求開始時間判斷，並不會發出 `interrupt`。結果若因格式錯誤被拒絕，應修正產出方式後重新產生，不要把「重新送出」當成查詢前一次進度。
 
@@ -98,7 +100,7 @@ sequenceDiagram
 從專案根目錄執行：
 
 ```sh
-node --test tests/work-git.test.mjs tests/ai-request.test.mjs tests/ai-release.test.mjs tests/tag-versions.test.mjs
+node --test tests/work-git.test.mjs tests/ai-request.test.mjs tests/ai-release.test.mjs tests/ai-conflict.test.mjs tests/tag-versions.test.mjs
 ```
 
 [work-git.test.mjs](../../tests/work-git.test.mjs) 涵蓋重新暫存與切換分支；[ai-request.test.mjs](../../tests/ai-request.test.mjs) 檢查 Markdown 與錯誤格式；[ai-release.test.mjs](../../tests/ai-release.test.mjs) 涵蓋逾時、大小限制、結果清理和關窗後遲到的回覆；[tag-versions.test.mjs](../../tests/tag-versions.test.mjs) 檢查分歧歷史與標籤移動。

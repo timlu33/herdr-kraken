@@ -34,7 +34,11 @@
 
 一般 Stage 不接收衝突檔。編輯或刪除檔案後，使用 [Mark as Resolved](../../views/file-menu.js) 確認**整個檔案或刪除結果**。[staging/resolve-git.js](../../staging/resolve-git.js) 將機器上的工作目錄路徑、分支、HEAD、檔名、所有未合併的 index stages、檔案模式、原始內容與疑似衝突標記綁成預覽指紋。偵測到標記須額外確認；沒有標記也不表示合併語意正確。
 
-套用時先取得該工作樹的 `index.lock`，重算指紋，在替代 index 對單一路徑執行 `git add --update`，驗證 staged blob 或刪除結果後才替換 index。遇到他人的鎖、含 NUL 的檔案、連結、子模組或巢狀 repo 就中止。此操作不建立 commit。[衝突提示列](../../views/conflict.js) 的 Continue 要等衝突數歸零；cherry-pick 另需有已暫存的變更，merge、rebase 與 revert 沒有這項條件。Merge 用 `commit --no-edit`，其他操作執行各自的 `--continue`，仍可能在下一筆 commit 再次停下。
+套用時先取得該工作樹的 `index.lock`，重算指紋，在替代 index 對單一路徑執行 `git add --update`，驗證 staged blob 或刪除結果後才替換 index。遇到他人的鎖、含 NUL 的檔案、連結、子模組或巢狀 repo 就中止。此操作不建立 commit。
+
+[Conflict Resolver](../features/conflict-resolver.zh-TW.md) 的 Save 與刪除走同一段腳本：取得鎖並核對讀取時的指紋後，才以改名取代或刪除工作檔，再視選擇暫存。檔案、HEAD 或衝突版本已變就不寫入。寫檔後若暫存失敗，工作檔已是新內容、index 仍是衝突，須重新讀取再試。AI 建議只進編輯器，不經過這段流程。
+
+[衝突提示列](../../views/conflict.js) 的 Continue 要等衝突數歸零；cherry-pick 另需有已暫存的變更，merge、rebase 與 revert 沒有這項條件。Merge 用 `commit --no-edit`，其他操作執行各自的 `--continue`，仍可能在下一筆 commit 再次停下。
 
 下圖的箭頭表示 cherry-pick 停下後的狀態轉移，未追蹤檔不影響分類。依據是[提示列](../../views/conflict.js)、[工作樹狀態與 Skip 前的重查](../../git/worktree.js)和[隔離測試](../../tests/work-git.test.mjs)。
 

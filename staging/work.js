@@ -4,6 +4,7 @@ import { h_flex, v_flex, Scrollbar, TextareaState, Textarea, InputState, Input }
 import { props, openOverlay, closeOverlay, theme, checking, window, shared, setShared } from "herdr";
 import { openFileMenu, openResolve } from "../views/file-menu.js";
 import { readChanges, applyChange, commitStaged, stagedSnapshot, amendPreview, draftSource } from "./work-git.js";
+import { openConflict } from "./conflict.js";
 import { openDiff } from "../diff/diff.js";
 import { repoAgent } from "../ai/ai-commit.js";
 import { startDraft, pollDraft, cancelDraft, interruptDraft } from "../ai/ai-draft.js";
@@ -256,9 +257,9 @@ function preview(files, file, scope) {
 function fileMenu(v, f, cx) {
   cx.stop_propagation();
   if (v.busy) return;
-  const { root, on } = props();
+  const { root, on, agent } = props();
   const added = !f.conflict && f.index === "A";
-  openFileMenu({ root, on, path: f.path, hash: "HEAD", work: true, untracked: f.untracked, conflict: f.conflict,
+  openFileMenu({ root, on, path: f.path, hash: "HEAD", work: true, untracked: f.untracked, conflict: f.conflict, agent,
     added, mayRename: added && v.files.some(file => file.index === "D"), deleted: f.index === "D" || f.worktree === "D" });
 }
 
@@ -310,7 +311,9 @@ function section(v, files, staged, t) {
             .on_mouse_down("right", (_e, cx) => fileMenu(v, f, cx))
             .on_click((e, cx) => {
               if (e.modifiers.shift || e.modifiers.control || e.modifiers.platform) toggleFile(v, scope, files, i, e.modifiers.shift, cx);
-              else if (!v.busy && !v.loading) preview(files, f, scope);
+              else if (v.busy || v.loading) return;
+              else if (f.conflict) openConflict(props(), f.path, props().agent);
+              else preview(files, f, scope);
             })
             .child(div().id(`gt-work-${scope}-pick-${i}`).w(22).flex_none().text_center().text_size(16)
               .text_color(!eligible(f, scope) ? t.dim : selected.has(f.path) ? t.accent : t.muted)
@@ -319,8 +322,10 @@ function section(v, files, staged, t) {
               .child(selected.has(f.path) ? "☑" : "☐"))
             .child(div().w(16).flex_none().text_center().text_color(f.conflict ? t.ansi1 : t.ansi2).child(status))
             .child(div().flex_1().min_w(0).truncate().text_size(12).child(f.path))
-            .when(f.conflict, el => el.child(button(`gt-work-resolve-${i}`, "Mark as Resolved…", t.ansi3, idle,
-              () => openResolve(props(), f.path), t)))
+            .when(f.conflict, el => el.child(button(`gt-work-conflict-${i}`, "Resolve…", t.accent, idle,
+              () => openConflict(props(), f.path, props().agent), t))
+              .child(button(`gt-work-resolve-${i}`, "Mark as Resolved…", t.ansi3, idle,
+                () => openResolve(props(), f.path), t)))
             .when(!f.conflict, el => el.child(button(`gt-work-${scope}-stage-${i}`, staged ? "Unstage" : "Stage", staged ? t.muted : t.ansi2,
               idle && eligible(f, scope), cx => change(v, op, [f], cx), t)))
             .when(!staged && !f.conflict, e => e.child(button(`gt-work-discard-${i}`, "Discard", t.ansi1,
@@ -329,7 +334,7 @@ function section(v, files, staged, t) {
       .child(Scrollbar.vertical(`gt-work-${scope}-list`).absolute().inset_0()));
 }
 
-const CHILDREN = ["git-tree.diffOpen", "git-tree.fileMenuOpen", "git-tree.resolveOpen", "git-tree.historyOpen", "git-tree.restoreOpen"];
+const CHILDREN = ["git-tree.diffOpen", "git-tree.fileMenuOpen", "git-tree.resolveOpen", "git-tree.conflictOpen", "git-tree.historyOpen", "git-tree.restoreOpen"];
 function childOpen(p) {
   return CHILDREN.some(key => {
     const child = shared(key);

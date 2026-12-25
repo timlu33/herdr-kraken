@@ -3,6 +3,7 @@ import { initDiff, renderDiff, closeDiff } from "../diff/diff.js";
 import { initRebase, renderRebase, closeRebase } from "../rebase/rebase.js";
 import { initForce, renderForce } from "../remote/force.js";
 import { initWorkFiles, renderWorkFiles, closeWorkFiles } from "../staging/work.js";
+import { initConflict, renderConflict, closeConflict } from "../staging/conflict.js";
 import { initRequest, renderRequest, closeRequest } from "../providers/request.js";
 import { initCompare, renderCompare, closeCompare } from "../compare/compare.js";
 import { initFileMenu, renderFileMenu, closeFileMenu } from "../views/file-menu.js";
@@ -35,6 +36,7 @@ const routes = [
   ["rebase", { init: initRebase, render: renderRebase, close: closeRebase }],
   ["forcePush", { init: initForce, render: renderForce }],
   ["workFiles", { init: initWorkFiles, render: renderWorkFiles, close: closeWorkFiles }],
+  ["conflict", { init: initConflict, render: renderConflict, close: closeConflict }],
   ["createRequest", { init: initRequest, render: renderRequest, close: closeRequest }],
   ["compare", { init: initCompare, render: renderCompare, close: closeCompare }],
   ["fileMenu", { init: initFileMenu, render: renderFileMenu, close: closeFileMenu }],

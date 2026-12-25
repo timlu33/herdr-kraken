@@ -83,6 +83,7 @@ sequenceDiagram
 
 ## 衝突與提交的檢查不同
 
+- 點衝突檔案或 **Resolve…** 會開啟 [Conflict Resolver](conflict-resolver.zh-TW.md)，可選邊、編輯並請 AI 建議。
 - **Mark as Resolved…** 不是自動解衝突。[解析流程](../../staging/resolve-git.js) 只暫存已編輯的單一一般檔案或刪除結果。預覽綁定 HEAD、各衝突 stage、檔案內容與模式；取得 index 鎖後重驗，仍有疑似衝突標記需另行確認。此步驟不會自動繼續 merge 或 rebase。
 - 提交前重查無衝突、確有暫存變更，並比對目前分支、HEAD 與完整 `diff --cached --raw` 的指紋。即使路徑相同，重新暫存也可能使草稿過期，須複核或重新產生。Amend 可沿用原訊息或改用草稿；發布警告依本機遠端追蹤 ref 判斷，不自動推送。
 

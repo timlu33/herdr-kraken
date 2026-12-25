@@ -239,7 +239,7 @@ Commit：
 
 Stash:Apply 使用選取的 SHA。Pop 套用該 SHA,成功後才移除。Pop、Drop 會核對位置與 SHA,清單變動時請重新整理。仍可用 Copy stash SHA 複製版本。修改訊息會核對整份清單,替換前備份原始 reflog。Pop、Drop 與修改訊息需在 repo 所在機器安裝 Python 3.8+,且 Git 使用 files 格式的 refs。若中途異常關閉,請先檢查 stash 清單與工作目錄再重試;原始 reflog 備份可能保留在 Git 共用目錄的 `git-tree-backup-*`。
 
-在衝突檔案選擇 **Mark as Resolved…**,確認後暫存目前內容或刪除結果。偵測到疑似衝突標記時會額外警告。不會自動繼續 merge 或 rebase。
+在衝突檔案選擇 **Resolve Conflicts…** 開啟[衝突視窗](#衝突)，或選擇 **Mark as Resolved…**，確認後暫存目前內容或刪除結果。偵測到疑似衝突標記時會額外警告。不會自動繼續 merge 或 rebase。
 
 未提交的變更：Ask *agent* to commit、Stash all changes（`git stash push --include-untracked`）、Discard all changes（`git reset --hard HEAD` 再 `git clean -fd`：未追蹤的檔案會被刪除，被 ignore 的檔案保留）。
 
@@ -286,7 +286,7 @@ Stash:Apply 使用選取的 SHA。Pop 套用該 SHA,成功後才移除。Pop、D
 
 從 **Uncommitted changes** 開啟檔案後，按 Esc 關閉 diff，焦點會回到檔案清單。再按一次 Esc 即可關閉清單視窗。
 
-輸入路徑篩選兩份清單。勾選或 Cmd/Ctrl 點選切換，Shift 點選範圍；變更篩選會清除選取。**Stage visible**／**Unstage visible** 只處理符合篩選的檔案，不允許暫存衝突檔案。直接點檔名仍可預覽 Diff。
+輸入路徑篩選兩份清單。勾選或 Cmd/Ctrl 點選切換，Shift 點選範圍；變更篩選會清除選取。**Stage visible**／**Unstage visible** 只處理符合篩選的檔案，不允許暫存衝突檔案。直接點檔名仍可預覽 Diff；衝突檔案則開啟[衝突視窗](#衝突)。
 
 **Commit all staged (N)** 會提交全部暫存內容（N 個檔案），包含篩選隱藏的檔案。手動與 AI 草稿依機器、工作樹與分支（detached 時依 Commit）保存在本機 Herdr。關閉視窗或 hook 失敗不會清除，可按 **Clear draft** 刪除。AI 讀取固定的暫存快照；HEAD 或暫存內容變動時，需重新產生或檢查並確認草稿才能使用。
 
@@ -299,7 +299,7 @@ Stash:Apply 使用選取的 SHA。Pop 套用該 SHA,成功後才移除。Pop、D
 
 merge、rebase、cherry-pick 或 revert 停在衝突時，標題下方會出現一條提示，寫出是哪種操作、還有幾個衝突檔案：
 
-- **Open Changes**：開啟 staging popup 檢視衝突檔案；在編輯器解決後，可在這裡 Stage。
+- **Open Changes**：開啟 staging popup。點衝突檔案或 **Resolve…** 直接解決，也可以在其他編輯器改完後選 **Mark as Resolved…**。
 - **Continue**：所有衝突都解決並 stage 後才能按；沿用 git 準備好的訊息，不會開編輯器。merge 用 `git commit --no-edit` 完成。
 - **Skip _SHA_**：cherry-pick 沒有衝突且追蹤檔沒有變更時，取代 Continue。確認解法符合預期後再按，只跳過這筆，Git 會繼續套用後續提交。不會暫存未追蹤檔。若只有未暫存的追蹤檔變更，請先用 **Open Changes** 檢查。
 - **Abort**：放棄這次操作。批次若已完成一部分，會先顯示要移除幾筆提交，再按一次才執行。
@@ -307,6 +307,18 @@ merge、rebase、cherry-pick 或 revert 停在衝突時，標題下方會出現�
 - **Stop Here**：保留已完成的提交，結束批次。出現在兩種情況：你已自行提交這一筆，此時 Git 無法再退回，Abort 會停用；或這一筆被本機檔案擋住，此時沒有 Continue，因為 Git 會不提示就略過它。移開檔案後，再執行剩下的項目。
 
 ![空的 cherry-pick 與要跳過的提交](screenshot/demo-empty-pick.png)
+
+**Resolve…** 一次處理一個檔案：
+
+![選邊並編輯結果](screenshot/demo-conflict.png)
+
+- **Accept Current**、**Accept Incoming**、**Accept Both** 會填入目前選取的衝突，也可以直接編輯結果。Rebase 時，Current 是要接上去的分支，Incoming 是正在重放的你的提交，標題會寫明。
+- **Ask *agent* to resolve** 把檔案目前的文字（含未儲存的編輯）交給 repo 中執行的 agent。建議與簡短說明只填入編輯器；它無法判斷的，或你在等待時改過的衝突，都會保留。**Undo AI** 可還原。
+- **Save** 只寫入檔案，仍維持衝突狀態。**Save & Mark as Resolved** 在沒有剩餘衝突時一併暫存該檔。兩者都不會繼續 merge 或 rebase。若讀取後檔案、HEAD 或 index 已變動，就不寫入。
+- 其中一側刪除檔案時，可保留檔案或選 **Delete File…**。
+- 支援 1 MiB 以內、換行一致的 UTF-8 文字檔，其餘請用編輯器處理。Repo 所在機器需有 Bash。
+
+![待審閱的 AI 建議](screenshot/demo-conflict-ai.png)
 
 ### 修改 commit 訊息
 
@@ -436,9 +448,10 @@ Git Tree 會放在 Herdr 預設 layout 右側的面板裡，tab bar 右上角、
 | `diff/diff.js`、`diff/diff-*.js`、`diff/pickaxe.js` | 共用差異工具列、雙欄排版、行內標記、圖片比較、檔案樹與程式碼搜尋命中行 |
 | `staging/work.js`／`staging/work-git.js` | Worktree staging popup 與單檔 Git 操作 |
 | `staging/partial.js` | 單行／hunk patch 與安全套用 Git 操作 |
-| `staging/resolve-git.js` | Mark as Resolved 的衝突檔案核對與暫存 |
+| `staging/conflict.js`、`staging/conflict-view.js`、`staging/conflict-text.js` | 衝突視窗、衝突標記解析與套用建議 |
+| `staging/resolve-git.js` | 衝突檔案的核對、寫入與暫存 |
 | `ai/ai-commit.js` | 共用的 Ask *agent* to commit prompt、目標選擇與送出 |
-| `ai/ai-draft.js`、`ai/ai-request.js`、`ai/ai-release.js` | 產生 Commit、MR / PR 和版本說明草稿的提示、結構化結果回傳與取消等待 |
+| `ai/ai-draft.js`、`ai/ai-request.js`、`ai/ai-release.js`、`ai/ai-conflict.js` | 產生 Commit、MR / PR、版本說明和衝突解法草稿的提示、結構化結果回傳與取消等待 |
 | `rebase/rebase.js` | Interactive rebase 視窗；以同一個 mod 的 window 開啟（`props.rebase`） |
 | `mod.json` | 放置設定與指令面板項目 |
 | `git-tree.svg` | 圖示 |

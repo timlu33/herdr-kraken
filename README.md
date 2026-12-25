@@ -239,7 +239,7 @@ Commit:
 
 Stash: Apply uses the selected SHA. Pop applies that SHA and removes the entry only on success. Pop and Drop check the slot and SHA; refresh if the list moved. Copy stash SHA remains available. Editing a message checks the entire stack and backs up the original reflog before replacement. Pop, Drop and editing require Python 3.8+ and file-based Git refs on the repository machine. After an interruption, check the stash list and working tree before retrying; the original reflog may remain as `git-tree-backup-*` in the Git common directory.
 
-For a conflicted working file, choose **Mark as Resolved…** to stage the current file or its deletion after confirmation. Suspected conflict markers trigger an extra warning. This does not continue a merge or rebase.
+For a conflicted working file, choose **Resolve Conflicts…** to open the [conflict window](#conflicts), or **Mark as Resolved…** to stage the current file or its deletion after confirmation. Suspected conflict markers trigger an extra warning. This does not continue a merge or rebase.
 
 Uncommitted changes: Ask *agent* to commit, Stash all changes (`git stash push --include-untracked`), Discard all changes (`git reset --hard HEAD` then `git clean -fd`: untracked files are deleted, ignored files are kept).
 
@@ -286,7 +286,7 @@ Right-click a source branch. If the lookup succeeds and finds no open request, c
 
 After opening a file in **Uncommitted changes**, press Esc to close the diff and return focus to the file list. Press Esc again to close the popup.
 
-Filter either list by path. Use checkboxes or Cmd/Ctrl-click to toggle files and Shift-click for a range. Changing the filter clears selection. **Stage visible** and **Unstage visible** only affect matching files; conflicts cannot be staged here. Clicking a filename still opens the diff.
+Filter either list by path. Use checkboxes or Cmd/Ctrl-click to toggle files and Shift-click for a range. Changing the filter clears selection. **Stage visible** and **Unstage visible** only affect matching files; conflicts cannot be staged here. Clicking a filename still opens the diff, or the [conflict window](#conflicts) for a conflicted file.
 
 **Commit all staged (N)** uses the entire index (N files), including hidden files. Drafts are saved locally in Herdr by machine, worktree and branch (commit when detached). Closing the window or failing a hook preserves the draft. **Clear draft** removes it. When HEAD or staged content changes, regenerate or review and acknowledge the draft before using it. AI reads a fixed staged snapshot.
 
@@ -299,7 +299,7 @@ Filter either list by path. Use checkboxes or Cmd/Ctrl-click to toggle files and
 
 When a merge, rebase, cherry-pick or revert stops on conflicts, a bar under the title names the operation and the number of conflicted files:
 
-- **Open Changes**: opens the staging popup to review conflicted files and stage them after resolving them in your editor.
+- **Open Changes**: opens the staging popup. Click a conflicted file or **Resolve…** to resolve it there, or edit it elsewhere and choose **Mark as Resolved…**.
 - **Continue**: enabled once all conflicts are resolved and staged; uses the message git prepared, without an editor. Merges finish with `git commit --no-edit`.
 - **Skip _SHA_** replaces Continue when a cherry-pick has no conflicts or tracked changes. Check that the resolution is what you want. Skip omits this commit and resumes any remaining picks. Untracked files are not staged. If tracked edits are unstaged and nothing is staged, use **Open Changes** to review them first.
 - **Abort**: abandons the operation. If a batch already made commits, it first shows how many will be removed; press again to confirm.
@@ -307,6 +307,18 @@ When a merge, rebase, cherry-pick or revert stops on conflicts, a bar under the 
 - **Stop Here** keeps the finished commits and ends the batch. It appears when you committed this one yourself, since Git can no longer rewind and Abort is disabled; or when a local file blocks this one. In that case there is no Continue, because Git would skip it without a warning. Move the file, then run the rest again.
 
 ![Empty cherry-pick with the commit to skip](screenshot/demo-empty-pick.png)
+
+**Resolve…** handles one file at a time:
+
+![Choosing a side and editing the result](screenshot/demo-conflict.png)
+
+- **Accept Current**, **Accept Incoming** or **Accept Both** fills in the selected conflict. You can also edit the result directly. During a rebase, Current is the branch you are rebasing onto and Incoming is your commit being replayed; the headings say so.
+- **Ask *agent* to resolve** sends the file's current text, including unsaved edits, to the repository's running agent. Suggestions with a short explanation only fill in the editor. Conflicts it cannot decide, or that you changed meanwhile, are left alone. **Undo AI** restores the previous text.
+- **Save** writes the file and keeps it conflicted. **Save & Mark as Resolved** also stages that file, once no conflicts are left. Neither continues the operation. If the file, HEAD or index changed since it was read, nothing is written.
+- If one side deleted the file, keep it or choose **Delete File…**.
+- Text files up to 1 MiB in UTF-8 with consistent line endings are supported. Resolve others in your editor. Requires Bash on the repository machine.
+
+![AI suggestion to review](screenshot/demo-conflict-ai.png)
 
 ### Amending the message
 
@@ -436,9 +448,10 @@ See the [developer documentation (Traditional Chinese)](docs/README.md) for arch
 | `diff/diff.js`, `diff/diff-*.js`, `diff/pickaxe.js` | Shared diff controls, split layout, highlighting, image comparison, file tree and Code Search matches |
 | `staging/work.js` / `staging/work-git.js` | Worktree staging popup and per-file Git operations |
 | `staging/partial.js` | Single-line/hunk patches and guarded Git apply |
-| `staging/resolve-git.js` | Conflict file checks and staging for Mark as Resolved |
+| `staging/conflict.js`, `staging/conflict-view.js`, `staging/conflict-text.js` | Conflict window, conflict marker parsing and applying suggestions |
+| `staging/resolve-git.js` | Conflict file checks, guarded writes and staging |
 | `ai/ai-commit.js` | Shared Ask *agent* to commit prompt, target selection and dispatch |
-| `ai/ai-draft.js`, `ai/ai-request.js`, `ai/ai-release.js` | Draft-only commit, MR / PR and release notes prompts, structured results and cancellation |
+| `ai/ai-draft.js`, `ai/ai-request.js`, `ai/ai-release.js`, `ai/ai-conflict.js` | Draft-only commit, MR / PR, release notes and conflict prompts, structured results and cancellation |
 | `rebase/rebase.js` | Interactive rebase window; opened as a window of the same mod (`props.rebase`) |
 | `mod.json` | Placement settings and the command palette entry |
 | `git-tree.svg` | Icon |
