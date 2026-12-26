@@ -2,7 +2,7 @@
 
 **讀取內容看物件 ID，移除清單項目看 reflog，套用變更看目標工作樹。** 三者不能互相替代：同一個物件可在清單出現兩次，兩份工作樹也可以指向同一個提交。
 
-以下分開記錄 Git 上游 `v2.54.0` 的文件與實作、在 macOS `git version 2.54.0 (Apple Git-157)`、`sha1`、`files` 上的實驗，以及對 Git Tree 的設計推論。文末附完整重現指令。這些是隔離儲存庫中的 Git CLI 觀察，不是 Herdr 操作結果；[Stash Manager](../adr/0011-stash-manager.md) 仍是提案。
+以下分開記錄 Git 上游 `v2.54.0` 的文件與實作、在 macOS `git version 2.54.0 (Apple Git-157)`、`sha1`、`files` 上的實驗，以及對 Git Tree 的設計推論。文末附完整重現指令。這些是隔離儲存庫中的 Git CLI 觀察，不是 Herdr 操作結果；當時的 [Stash Manager 提案](../adr/0011-stash-manager.md)後來已採納。
 
 ## 一、只比較 Stash 與第一個父提交，會漏掉什麼？
 

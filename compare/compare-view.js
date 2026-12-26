@@ -112,19 +112,21 @@ function changes(v, t, s) {
 
 function comparison(v, t) {
   const s = v.snapshot, merge = v.mode === "merge", working = !v.left.ref || !v.right.ref;
-  const short = sha => sha ? sha.slice(0, 8) : "Working Tree";
+  const sparse = v.left.sparse || v.right.sparse;
+  const short = sha => sha ? sha.slice(0, 8) : "Working Tree · live";
   return v_flex().flex_1().min_h(0)
     .child(line().h(54).px(14).child(endpoint(v, t, "left")).child(button(v, t, "swap", "⇄"))
       .child(endpoint(v, t, "right")).child(button(v, t, "direct", "Direct", merge, !merge))
-      .child(button(v, t, "merge", "Since merge base", !working && !merge, merge)))
+      .child(button(v, t, "merge", "Since merge base", !working && !sparse && !merge, merge)))
     .when(Boolean(s), el => el.child(line().h(40).px(14)
       .child(text(`${merge ? "Base " : ""}${short(s.from)} → ${short(s.to)}`, t.dim))
       .when(s.commits != null, row => row.child(text(`·  ${s.commits} commit${s.commits === 1 ? "" : "s"} on right only`, t.muted)))
       .child(text(`·  ${s.files.length} file${s.files.length === 1 ? "" : "s"} changed`, t.foreground))
       .child(text(`+${s.added}`, ADD)).child(text(`−${s.deleted}`, DEL))
-      .when(working, row => row.child(text("tracked lines only", t.dim)))
+      .when(sparse, row => row.child(text("Extra paths only · A missing on left · D missing on right", t.dim)))
+      .when(working && !sparse, row => row.child(text("tracked lines only", t.dim)))
       .child(div().flex_1())
-      .when(Boolean(v.agent && s.files.length), row => row.child(button(v, t, "review", v.sending ? "Sending…" : `Ask ${v.agent.name} to review`, !v.sending)))))
+      .when(Boolean(v.agent && !sparse && s.files.length), row => row.child(button(v, t, "review", v.sending ? "Sending…" : `Ask ${v.agent.name} to review`, !v.sending)))))
     .child(s?.files.length ? changes(v, t, s) : div().flex_1().p(18).text_color(v.error ? t.ansi1 : t.muted)
       .child(v.error || (s ? "No changes between these versions." : "Comparing…")));
 }

@@ -20,6 +20,14 @@ flowchart TB
     O --> S["search/manager.js 與查詢模組"]
     O --> F["refs/manager.js、trees/manager.js、recovery/center.js"]
     UI --> F
+    UI --> ST["stash/manager.js"]
+    O --> ST
+    ST --> SC["stash/compare.js"]
+    SC --> CM
+    SC --> D
+    ST --> SW["stash/workflow.js"]
+    SW --> SGU["stash/actions.js、create.js、restore.js"]
+    SGU --> SGuard["stash/guard.js"]
     UI --> R
     CF --> R
     CF -.->|"skipEmptyPick 會寫入"| T["git/worktree.js"]

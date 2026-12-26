@@ -89,6 +89,12 @@ function reload(v, cx) {
       const snapshot = await compareRevisions(exec, { root, on, left, right, mode });
       if (generation !== v.generation) return;
       v.snapshot = snapshot;
+      // In a stash comparison, a chosen branch is an endpoint, not a
+      // subscription. Swapping or refreshing must not move either commit.
+      if (snapshot.exact) {
+        if (left.ref !== snapshot.leftSha) v.left = { ...left, ref: snapshot.leftSha };
+        if (right.ref !== snapshot.rightSha) v.right = { ...right, ref: snapshot.rightSha };
+      }
       if (snapshot.files.length) {
         if (v.compareTree) v.compareTreeModel = new FileTree(snapshot.files);
         const i = path ? snapshot.files.findIndex(f => f.path === path) : -1;
@@ -133,15 +139,16 @@ function pickRevision(v, side, cx) {
 
 function chooseRevision(v, item, cx) {
   v[v.picker.side] = item;
-  if (!item.ref) v.mode = "direct";
+  if (!item.ref || item.sparse) v.mode = "direct";
   v.picker = null; v.handle.focus();
   reload(v, cx);
 }
 
 function review(v, cx) {
-  const { from, to } = v.snapshot, { root } = props();
+  const { from, to, exact } = v.snapshot, { root } = props();
   const range = from && to ? `${from} ${to}` : from ?? `-R ${to}`;
-  const prompt = `Review the changes in the repository at ${JSON.stringify(root)} using git diff --no-ext-diff --no-textconv ${range} --. ` +
+  const git = exact ? "git --no-replace-objects" : "git";
+  const prompt = `Review the changes in the repository at ${JSON.stringify(root)} using ${git} diff --no-ext-diff --no-textconv ${range} --. ` +
     (from && to ? "Use these exact committed versions, not HEAD or local changes. " :
       `Include staged, unstaged and non-ignored untracked files in the live working tree on the ${from ? "right" : "left"}. `) +
     "Report actionable regressions with file and line references and any missing test coverage. Read only: do not modify files, commit, push or post comments.";

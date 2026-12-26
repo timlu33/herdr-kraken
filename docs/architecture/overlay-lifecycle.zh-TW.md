@@ -48,6 +48,9 @@ flowchart LR
     HH --> BODY["initDiffBody、renderDiffBody、closeDiff"]
     DIFF["diff"] --> BODY
     CMP["compare"] --> BODY
+    ST["stashManager"] --> STM["stash/manager.js"]
+    STM -->|"開獨立視窗"| CMP
+    STM -->|"開獨立視窗"| DIFF
     RES["restore"] --> BODY
     FORCE["forcePush"] --> NC["remote/force.js：沒有 close"]
 ```
@@ -102,6 +105,7 @@ GPUI 不允許在 render 或 layout 中改焦點，因此子窗由有變無時�
 
 | 路由 | 失效與清理 |
 |---|---|
+| [Stash Manager](../../stash/manager.js) | 選取與切頁遞增版本；預覽另核對表單和請求。關閉標記 `closed` 並釋放輸入與兩個捲動控制代碼。寫入期間阻止一般關閉。 |
 | [Diff](../../diff/diff.js#L32-L38) | `closeDiff` 推進 `loadId`，釋放樹狀清單、搜尋和捲動資源，只有 overlay 識別字仍相符才清共享標記，最後等候移除圖片預覽。切檔也會改變 `loadId`；[舊請求的內容或錯誤](../../diff/diff.js#L99-L157)不能蓋過新檔案。 |
 | [暫存](../../staging/work.js#L37-L43) | 標記 `closed`、推進 `aiGeneration`，取走 `aiRequest`、釋放輸入並取消已有的草稿請求。若建立請求時視窗才關閉，[生成流程](../../staging/work.js#L124-L144) 取得請求後會補做取消。這和使用者按取消、主動呼叫 `interruptDraft` 不同。 |
 | [Compare](../../compare/compare.js#L45-L71) | 先使比較請求失效，再釋放自己的搜尋與捲動資源，最後委派 `closeDiff` 清理共用預覽。遞增序號阻止舊結果回寫，不等於終止外部 Git 行程。 |

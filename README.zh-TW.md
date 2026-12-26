@@ -111,6 +111,20 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 - **Collapse** 隱藏未修改行，**+10 context** 展開每個變更區塊前後的內容。**Ignore whitespace** 忽略純空白差異。這些 Git 顯示選項會清除選取並切換為唯讀；按 **Reset view** 回到原始差異，才能再次部分 Stage、Unstage 或 Discard。
 - 圖片兩端都存在時並排顯示 **Before** 和 **After**，每張上限 10 MiB。多檔案差異視窗與 Compare 可按 **Tree** 瀏覽可收合的目錄，再按一次或在 Compare 選 **Flat** 即可返回。
 
+### Stash Manager
+
+![Stash Manager 共用清單與快照差異](screenshot/demo-stashes.png)
+
+點工具列 **Stashes**，或右鍵點 Stash／未提交列。可依訊息、分支提示或 SHA 搜尋完整共用清單，即使基底不在圖上也找得到。操作目標固定為上方顯示的機器與工作樹，不跟著終端機焦點切換。外部變更後請按 **Refresh**。
+
+- **All tracked**、**Staged**、**Unstaged**、**Extra files** 顯示不同快照間的差異。點檔案看 Diff。**Compare** 可與 HEAD、分支、即時工作樹或另一筆 Stash 比較；額外檔案只比相關路徑。
+- **New Stash…** 先預覽各類數量。可選 Default、Keep index 或 Staged only（Git 2.35+）。前兩者可另含未追蹤檔或全部檔案。含忽略檔時須另行確認：可能連金鑰一起存進 Git 並從磁碟移除。
+- **Apply** 保留來源。**Pop** 只在套用成功後才嘗試移除。兩者都不要求 `--index`。已套用但移除失敗時，**不要再套用**，先查 `git status` 和 `git stash list`。**Create Branch…** 從原始基底建分支，切換後套用並保留來源。
+- **Restore Files…** 只將所選快照的完整檔案寫入工作樹。有本機修改或路徑碰撞就停止；改名不刪舊路徑，刪除需額外確認。
+- **Rename**、**Drop** 和 **Clean Up…** 影響所有連結工作樹。可依提交時間篩選超過 30／60／90 天的項目，手動勾選、預覽再確認。清單變動即停，不回滾已完成的移除。
+
+管理器的寫入需要 repo 所在機器有 Python 3.8+。改名和移除限 files 格式的 Git refs，且須能唯一識別項目；移除最後一筆需要 Git 2.27+。寫入前按 **Esc** 返回；斷線不代表操作已取消。
+
 ### Worktree Manager
 
 ![工作樹清單與狀態](screenshot/demo-trees.png)
@@ -441,6 +455,7 @@ Git Tree 會放在 Herdr 預設 layout 右側的面板裡，tab bar 右上角、
 | `providers/request.js`、`providers/request-view.js`、`providers/request-form.js` | MR / PR 表單、目標分支規則、預覽與草稿管理 |
 | `refs/` | 分支與標籤管理、Release Hold、版本說明、偏好、版本排序及本地／遠端操作 |
 | `recovery/` | Reflog 瀏覽、比較與分支復原 |
+| `stash/` | 共用 Stash 清單、快照比較、寫入預覽、還原與清理 |
 | `history/` | 檔案歷史、Blame 與還原 |
 | `remote/` | 強制推送預覽與執行 |
 | `trees/` | 工作樹管理與維護 |

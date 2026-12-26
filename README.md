@@ -111,6 +111,20 @@ Saved searches and history live in Herdr shared state on this computer, separate
 - **Collapse** hides context; **+10 context** expands it around each change. **Ignore whitespace** hides spacing-only edits. These Git display options are read-only: **Reset view** restores the original patch for Stage, Unstage and Discard. Changing the patch clears line selections.
 - Image changes show **Before** and **After** together when both exist (10 MiB per side). Use **Tree** in multi-file diff windows and Compare to browse collapsible folders; toggle it off or choose **Flat** in Compare to return.
 
+### Stash Manager
+
+![Stash Manager with tracked changes and extra files](screenshot/demo-stashes.png)
+
+Open **Stashes** in the toolbar or right-click a stash or uncommitted row. Search the full shared list by message, branch hint or SHA, even when the graph doesn't show the base. The target is the machine and checkout shown at the top, not the currently focused terminal. **Refresh** after external changes.
+
+- **All tracked**, **Staged**, **Unstaged** and **Extra files** compare different snapshots. Click a file for its diff. **Compare** uses the selected snapshot against HEAD, a branch, live working files or another stash. Extra files are compared only at extra paths.
+- **New Stash…** previews the counts. Choose Default, Keep index or Staged only (Git 2.35+). The first two can include untracked files or all files. Including ignored files requires separate consent: Git stores them, possibly including secrets, and removes them from disk.
+- **Apply** keeps the source. **Pop** only attempts removal after a successful apply. Neither requests `--index`. If removal fails after applying, **do not apply again**. Inspect `git status` and `git stash list` first. **Create Branch…** starts at the original base, switches and applies without dropping.
+- **Restore Files…** writes complete files from the selected snapshot to the working tree only. Local edits and collisions block restoration. Renames leave the old path alone; deletions require confirmation.
+- **Rename**, **Drop** and **Clean Up…** affect all linked worktrees. Filter by commit age (30/60/90 days), manually select entries, review and confirm. A changed stack stops the batch; completed removals aren't rolled back.
+
+Manager writes require Python 3.8+ on the repository machine. Rename and removal require file-based Git refs and an unambiguous entry; removing the last entry requires Git 2.27+. **Esc** backs out before writing. A disconnect is not a cancellation.
+
 ### Worktree Manager
 
 ![Worktrees and status](screenshot/demo-trees.png)
@@ -441,6 +455,7 @@ See the [developer documentation (Traditional Chinese)](docs/README.md) for arch
 | `providers/request.js`, `providers/request-view.js`, `providers/request-form.js` | MR / PR form, target rules, preview and draft lifecycle |
 | `refs/` | Branch and Tag Managers, Release Hold, release notes, preferences, version sorting and local/remote actions |
 | `recovery/` | Reflog browsing, comparisons and branch recovery |
+| `stash/` | Shared stash list, snapshot comparisons, previews, restoration and cleanup |
 | `history/` | File history, blame and restore |
 | `remote/` | Force push preview and execution |
 | `trees/` | Worktree manager and maintenance |

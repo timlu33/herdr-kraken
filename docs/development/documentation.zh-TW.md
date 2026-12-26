@@ -8,7 +8,7 @@
 |---|---|---|
 | 上游究竟保證什麼？ | `research/`，按機制分篇 | [Git 物件與工作樹](../research/git-objects.zh-TW.md) |
 | 為什麼選這條路？ | `adr/NNNN-slug.md`，一個決策一篇 | [共享 Stash 與獨立視窗](../adr/0011-stash-manager.md) |
-| 操作如何完成或失敗？ | `features/`，按使用情境 | [Stash Manager 提案](../features/stash-manager.zh-TW.md) |
+| 操作如何完成或失敗？ | `features/`，按使用情境 | [Stash Manager](../features/stash-manager.zh-TW.md) |
 | 多個功能共同遵守什麼？ | `architecture/` 描述現況，`safety/` 區分要求與落差 | [Git 讀取](../architecture/git-client.zh-TW.md)、[寫入安全](../safety/git-operation-safety.zh-TW.md) |
 
 ## ADR 範本

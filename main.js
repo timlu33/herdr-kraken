@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle, ScrollHandle, InputState, TextareaState } from "gpui-base";
-import { exec, notify, props, theme, settings, checking, nextCommand, shared } from "herdr";
+import { exec, notify, props, theme, settings, checking, nextCommand, shared, setShared } from "herdr";
 import { openCommitMenu, openStashMenu, openWorkMenu, showWorktreeTab } from "./menu.js";
 import { openDiff } from "./diff/diff.js";
 import { openForcePush } from "./remote/force.js";
@@ -39,6 +39,7 @@ export default class GitTree extends View {
     this.route = overlayFor(props());
     if (this.route) return this.route.init(this, cx);
     this.tagSeq = shared("git-tree.tagsChanged")?.seq;
+    this.stashSeq = shared("git-tree.stashesChanged")?.seq;
     this.branchSeq = shared("git-tree.branchesChanged")?.seq;
     this.jumpSeq = shared("git-tree.jump")?.seq;
     this.rows = []; this.selected = null; this.detail = null; this.error = null; this.drag = null; this.work = null;
@@ -151,7 +152,7 @@ export default class GitTree extends View {
   }
 
   saveStashMessage(hash, msg, cx) {
-    const { root, on } = this;
+    const { root, on, common } = this;
     this.amending = true; cx.notify();
     cx.spawn(async cx => {
       try {
@@ -161,7 +162,11 @@ export default class GitTree extends View {
         if (this.selected === hash) { this.selected = null; this.pick(newHash, cx); }
       } catch (e) {
         notify({ title: "Update stash failed", body: String(e?.message ?? e), level: "error", timeout: 10000 });
-      } finally { this.amending = false; this.stamp = null; refresh(this, cx); }
+      } finally {
+        this.stashSeq = Date.now();
+        setShared("git-tree.stashesChanged", { root, on, common, seq: this.stashSeq });
+        this.amending = false; this.stamp = null; refresh(this, cx);
+      }
     });
   }
 
@@ -272,8 +277,8 @@ export default class GitTree extends View {
   // Right-click: a menu of actions for that commit, stash or the uncommitted changes.
   menu(r, e, cx) {
     if (!r || !this.root) return;
-    if (r.work) { if (this.selected !== r.hash) this.pick(r.hash, cx); return openWorkMenu(r.dir, this.on, r.counts, repoAgent(r.dir, this.on)); }
-    if (r.stash) { if (this.selected !== r.hash) this.pick(r.hash, cx); return openStashMenu(this.root, this.on, r); }
+    if (r.work) { if (this.selected !== r.hash) this.pick(r.hash, cx); return openWorkMenu(r.dir, this.on, r.counts, repoAgent(r.dir, this.on), this.common); }
+    if (r.stash) { if (this.selected !== r.hash) this.pick(r.hash, cx); return openStashMenu(this.root, this.on, r, this.common); }
     if (this.selected !== r.hash) this.pick(r.hash, cx);
     // Branches to offer deleting: the label right-clicked, else every other local branch here.
     const size = settings().font_size ?? 13, z = settings().zoom ?? 1;
