@@ -8,6 +8,7 @@ import { props, closeOverlay, openOverlay, exec, notify, theme, setShared, run, 
 import { menuScroll } from "./views/menu-scroll.js";
 import { openRebase } from "./rebase/rebase.js";
 import { changeStash } from "./git/stash.js";
+import { openStashes } from "./stash/manager.js";
 import { DEL } from "./diff/diff.js";
 import { commitPrompt, requestCommit, sendAgentPrompt } from "./ai/ai-commit.js";
 import { providerItems, chooseProvider, checkBranch, trackCreation } from "./providers/provider-menu.js";
@@ -72,6 +73,7 @@ function items(p) {
       { label: "Apply stash", op: "stash", done: `Applied ${s}`, body: p.subject, steps: [["stash", "apply", p.hash]] },
       { label: "Pop stash", op: "stash", done: `Popped ${s}`, body: p.subject, stashAction: "pop" },
       { label: "Copy stash SHA", op: "copy", copy: p.hash, separator: true },
+      { label: "Open in Stash Manager…", op: "stashes" },
       { label: "Drop stash", op: "stash", done: `Dropped ${s}`, body: p.subject, stashAction: "drop",
         danger: true, separator: true, confirm: "Click again: delete this stash" },
     ];
@@ -84,6 +86,7 @@ function items(p) {
         sent: `It stages and commits ${p.root.split("/").pop()}; it won't push.` },
       { label: "Stash all changes", op: "stash", done: "Stashed uncommitted changes", body: "Pop it from the stash row to bring them back.",
         steps: [["stash", "push", "--include-untracked"]], separator: Boolean(p.agent) },
+      { label: "Stash Manager…", op: "stashes" },
     ].filter(it => !it.hidden).concat([
       { label: "Discard all changes", op: "discard", done: "Discarded uncommitted changes", body: "Tracked files reset to HEAD; untracked files deleted.",
         steps: [["reset", "--hard", "HEAD"], ["clean", "-fd"]], danger: true, separator: true,
@@ -184,13 +187,13 @@ export function openDropMenu(root, on, src, target) {
 }
 
 /** The right-click menu for a stash row. */
-export function openStashMenu(root, on, r) {
-  open({ menu: "stash", root, on, stash: r.stash, hash: r.hash, short: r.short, subject: r.subject });
+export function openStashMenu(root, on, r, common) {
+  open({ menu: "stash", root, on, common, stash: r.stash, hash: r.hash, short: r.short, subject: r.subject });
 }
 
 /** The right-click menu for the uncommitted-changes row; `agent` ({ address, name }) can be asked to commit. */
-export function openWorkMenu(root, on, counts, agent) {
-  open({ menu: "work", root, on, counts, agent });
+export function openWorkMenu(root, on, counts, agent, common) {
+  open({ menu: "work", root, on, common, counts, agent });
 }
 
 export function initMenu(v, cx) {
@@ -211,6 +214,10 @@ export function closeMenu(v) {
 function choose(v, i, cx) {
   const p = props(), it = v.force && v.confirming === i ? v.force : (v.page?.items ?? v.list)[i];
   if (!it || v.busy) return;
+  if (it.op === "stashes") {
+    openStashes(p.root, p.on, p.hash, p.stash);
+    return closeOverlay(p.overlay);
+  }
   if (it.op === "provider") return chooseProvider(v, p, it, cx);
   if (it.op === "compare") return chooseCompare(p, it.action);
   if (it.op === "back") {
@@ -303,6 +310,7 @@ function choose(v, i, cx) {
     } catch (e) {
       notify({ title: `${it.label} failed`, body: String(e?.message ?? e), level: "error" });
     } finally {
+      if (it.op === "stash") setShared("git-tree.stashesChanged", { root: p.root, on: p.on, common: p.common, seq: Date.now() });
       v.busy = null;
       if (v.keepOpen) { v.keepOpen = false; if (!v.closed) cx.notify(); } else closeOverlay(p.overlay);
     }

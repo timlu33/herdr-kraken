@@ -38,6 +38,14 @@ flowchart LR
     TREE["trees/：建立與管理工作樹"] --> JP(["jump"])
     TREE --> TR(["treesChanged"])
     MENU["menu.js"] --> BR(["branchesChanged"])
+    ST["stash/workflow.js"] --> STC(["stashesChanged"])
+    MENU --> STC
+    MAIN["main.js · Stash 改名"] --> STC
+    STC --> STM["stash/manager.js"]
+    STC --> G
+    ST --> BR
+    ST --> WK
+    STM --> JP
     MENU --> ONLY(["only"])
     FILE["staging/work.js、history/restore.js、views/file-menu.js"] --> WK
     REFS["refs/：分支、清理與標籤"] --> TG(["tagsChanged"])
@@ -63,6 +71,7 @@ flowchart LR
 
 | 鍵 | 生產者 | 消費條件與效果 |
 |---|---|---|
+| `stashesChanged` | [管理器寫入](../../stash/workflow.js)、Graph 右鍵 Stash 操作與改名 | 同機器且共用 Git 目錄相符，主圖重讀、其他管理器要求 Refresh；即使移除中間項目而 tip 沒變也有效。操作結果不明也會送出。不傳清單或工作檔內容。 |
 | `only` | 主圖選單、[分支操作](../../refs/actions.js)、[visitResult、leaveResult](../../graph/visit.js)、[主圖更新](../../core/refresh.js) | 是帶 `root`、`on`、`ref` 的範圍設定，不靠 `seq`。與 `shownOnly` 不同且主圖有根目錄、未載入時觸發更新。 |
 | `tagsChanged` | [標籤表單](../../refs/tag-form.js)、[標籤選單](../../refs/tag-menu.js) | 主圖在有新序號、未載入且 [matchesJump](repository-context.zh-TW.md) 接受來源時，讓 `stamp` 失效並重讀；[Tags 與 Holds](../../refs/tags.js) 只接受相同 `root`、`on`。推送與刪除標籤失敗時也會送出，因為遠端可能已經改變。 |
 | `branchesChanged` | [分支操作](../../refs/actions.js)、[清理分支](../../refs/cleanup.js)、[復原中心](../../recovery/center.js)、[主圖選單](../../menu.js)、[標籤簽出](../../refs/tag-menu.js) | 主圖的條件同上；分支刪除或更名若命中 `only`，先清空或換成 `newRef`。[Git Refs](../../refs/manager.js) 核對 `root`、`on` 後重讀，更名或刪除單一分支時一併更新最愛與合併目標。 |

@@ -10,6 +10,7 @@ const READ_IMAGE = `
 set -e -o pipefail
 path=$1
 source=$2
+if [ "$3" = exact ]; then export GIT_NO_REPLACE_OBJECTS=1; fi
 if [ "$source" = worktree ]; then
   rest=$path
   prefix=
@@ -72,7 +73,7 @@ export async function loadImages(v, p, cur, snapshot, id, path) {
       if (v.loadId !== id) return;
       const name = label === "Before" ? cur.oldPath ?? path : path;
       if (name.startsWith("/") || name.split("/").includes("..")) throw new Error("Invalid image path");
-      const r = await exec("bash", ["-c", READ_IMAGE, "git-tree-image", name, source],
+      const r = await exec("bash", ["-c", READ_IMAGE, "git-tree-image", name, source, snapshot?.exact ? "exact" : ""],
         { cwd: p.root, on: p.on, timeout: 30000 });
       if (v.loadId !== id) return;
       if (r.code === 3) continue;

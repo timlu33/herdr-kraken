@@ -1,6 +1,6 @@
 # ADR-0011：以快照識別 Stash，獨立管理共享清單
 
-**狀態：提案，尚未實作管理器。** 基準 `8fe1d43`。現有 Graph、`is:stash` 和 [Stash 操作](../../git/stash.js) 保留；本決策不表示下列功能已交付。
+**狀態：已採納，A～H 已交付。** 原提案基準 `8fe1d43`。現有 Graph、`is:stash` 和 [Stash 操作](../../git/stash.js) 保留。下文的既有能力與差距指原提案時的 Graph 入口；管理器另在[寫入邊界](../../stash/guard.js)重驗工作樹與清單。
 
 ## 背景與問題
 
@@ -34,7 +34,7 @@
 flowchart TD
     A["工作樹 A"] --> L["共同的 Stash reflog"]
     B["工作樹 B"] --> L
-    L --> S["提案：選取物件 ID、位置與清單快照"]
+    L --> S["選取物件 ID、位置與清單快照"]
     T["明確選定的機器、工作樹與 HEAD"] --> V{"來源與寫入目標仍符合預覽？"}
     S --> V
     V -->|否| X["停止並要求重新預覽"]
@@ -67,9 +67,13 @@ flowchart TD
 
 提案以 `stash/` 協調視窗、清單與操作，依[功能模組分工](0003-feature-based-modules.md)與[浮層生命週期](0005-overlay-registry.md)重用既有能力。管理器只在開窗時讀清單，選取時查檔案，開檔才讀差異；手動或寫入後刷新，不增加背景輪詢。這可避免每筆都展開 Diff，但外部修改可能延遲顯示，虛擬清單也只能降低繪製成本，不能免除讀取完整 reflog 的成本。
 
+## 採納後的實作
+
+管理器和 Graph [共用 reflog 鎖、備份與替換](../../git/stash-files.js)，但不共用確認流程。[管理器](../../stash/actions.js)還核對原始 reflog 的內容與檔案身分。最後一筆用 `update-ref --stdin` 的 `prepare` 先鎖住 ref，再驗明清單才 `commit`，不沿用 Graph 釋鎖後刪除的方式。代價是需要支援交易的版本與 files 後端。整批不持有同一把鎖；每一步用預期結果驗證下一步，遇到其他變動停止。
+
 ## 驗證與重評
 
-以下為**提案驗收方式**，不是已通過的管理器測試。只在可丟棄的測試 repo 演練：
+以下為驗收方式，不代表所有情境已實測。只在可丟棄的測試 repo 演練：
 
 1. 從空清單開始，建立兩個 linked worktree，其中一個使用 detached HEAD。在 A 建立同時有 staged、unstaged、未追蹤與特殊檔名的快照。用 `git stash list --format='%gd %H %gs'` 記錄順序，以 `S=$(git rev-parse 'stash@{0}')` 固定最新一筆的完整 SHA，再分別比對 `git diff "$S^1" "$S"`、`git diff "$S^1" "$S^2"`、`git diff "$S^2" "$S"`；若有第三父提交，以 `git ls-tree -r "$S^3"` 核對額外檔案。
 2. 在 A 預覽後於 B 新增一筆不同內容的 Stash，確認 A 的過期 Drop 不會移除另一筆。接著以 `git stash store -m duplicate "$S"` 再放入先前的快照，確認清單有兩筆相同 SHA。無法辨識來源的改名或批次步驟應停止。另測改名失敗時原清單能否核對、備份位置是否足以診斷。

@@ -37,6 +37,8 @@ git clean -nd
 
 ## Stash：套用與移除不是同一步
 
+[Stash Manager](../features/stash-manager.zh-TW.md) 是獨立入口。所有寫入重驗工作樹與清單；改名、移除和批次清理還比對鎖內原始 reflog 的身分與內容，最後一筆由 Git 先 prepare 再重驗與 commit。**Clean Up…** 每筆獨立核對，部分完成不會全部復原。**Restore Files…** 只取完整檔案，改名只寫新路徑，刪除需額外核准，不會把被還原的檔案自動暫存。**New Stash… → All files** 會把忽略檔也存入物件庫並從工作樹移走，先確認不含憑證。以下表格與流程圖說明既有 Graph 快捷操作。
+
 變更列的 **Stash all changes** 使用 `stash push --include-untracked`，不含忽略檔。Stash 堆疊由同一 repo 的工作樹共用；`stash@{0}` 是會改變的位置。圖上的 Stash 操作使用主視窗當時的工作樹，並不自動切回建立 stash 的目錄或分支。
 
 | 動作 | 核對與失敗處理 |

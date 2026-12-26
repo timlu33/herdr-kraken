@@ -13,6 +13,7 @@ import { parsePatch, applyPartial } from "../staging/partial.js";
 import { readChanges } from "../staging/work-git.js";
 
 import { PLAIN, DIFF } from "../git/options.js";
+import { comparisonExec, diffArgs } from "../compare/compare-git.js";
 const SIGN_WIDTH = 24;
 const gutterWidth = (v, size) => Math.ceil(v.gutter * size * 0.62) + 8;
 // Diff colors (GitHub's): fixed, so added and removed lines stand out on any theme.
@@ -38,7 +39,7 @@ export async function closeDiff(v) {
 }
 // A search result can have a different file order from the graph (renames),
 // and a stash's untracked files come from a separate root commit.
-export function openDiff(root, on, r, file, files, index, { tree = false, syncGraph = true } = {}) {
+export function openDiff(root, on, r, file, files, index, { tree = false, syncGraph = true, snapshot } = {}) {
   if (!r || !file) return;
   const list = (files?.length ? files : [file]).map(f => ({ path: f.path, oldPath: f.oldPath, status: f.status,
     sourceHash: f.sourceHash, terms: f.terms, untracked: Boolean(f.untracked), scope: f.scope ?? r.scope }));
@@ -47,7 +48,7 @@ export function openDiff(root, on, r, file, files, index, { tree = false, syncGr
     props: {
       diff: true, root, on, hash: r.hash, short: r.short, subject: r.subject,
       path: file.path, work: Boolean(r.work), untracked: Boolean(file.untracked),
-      files: list, index: index ?? 0, tree, syncGraph,
+      files: list, index: index ?? 0, tree, syncGraph, diffSnapshot: snapshot,
     },
   });
 }
@@ -98,6 +99,10 @@ export function loadComparisonFile(v, snapshot, file, args, cx) {
 
 function loadDiff(v, cx, snapshot, file, args) {
   const p = props(), cur = file ?? v.files[v.index] ?? { path: p.path, untracked: Boolean(p.untracked) };
+  if (p.diffSnapshot) {
+    snapshot = p.diffSnapshot;
+    args ??= diffArgs(snapshot, cur);
+  }
   const work = !snapshot && p.work;
   const path = snapshot && cur.status === "D" ? cur.oldPath ?? cur.path : cur.path;
   const image = !cur.terms && IMAGE.exec(path);
@@ -133,7 +138,7 @@ function loadDiff(v, cx, snapshot, file, args) {
         : [...DIFF, "--no-renames",
           ...(cur.scope === "staged" ? ["--cached"] : cur.scope === "unstaged" ? [] : ["HEAD"]), "--", cur.path];
       const flags = displayFlags(v);
-      const r = await readPatch(exec, p, [args[0], ...flags, ...args.slice(1)], cur.terms);
+      const r = await readPatch(comparisonExec(exec, snapshot), p, [args[0], ...flags, ...args.slice(1)], cur.terms);
       if (v.loadId !== id) return;
       if (r.code !== 0) {
         const noIndex = args.indexOf("--no-index"), separator = args.indexOf("--");

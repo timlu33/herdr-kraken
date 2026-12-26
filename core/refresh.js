@@ -118,9 +118,9 @@ export function refresh(v, cx) {
       if (only && v.quick.current) v.quick = toggleFilter(v.quick, "current");
       quick = v.quick;
       const limit = v.limit ?? LIMIT;
-      const [refs, head, branch, log, upstream, counts, work, stash, hosting] = await Promise.all([
+      const [refs, revision, branch, log, upstream, counts, work, stash, hosting] = await Promise.all([
         git(["for-each-ref", "--format=%(refname) %(objectname)"]),
-        git(["rev-parse", "HEAD"]),
+        git(["rev-parse", "HEAD", "--path-format=absolute", "--git-common-dir"]),
         git(["branch", "--show-current"]),
         graphLog(git, only, quick, limit),
         git(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]),
@@ -133,7 +133,12 @@ export function refresh(v, cx) {
       v.shownOnly = only; v.shownQuick = quick;
       const previous = v.root === root && v.on === on ? v.remoteRefs : null;
       v.root = root; v.on = on; v.error = null;
-      v.stamp = `${refs.stdout}\n${head.stdout}`;
+      // The first line is still the HEAD used by poll. Linked worktrees share
+      // the second path, including when only a non-tip stash has changed.
+      const end = revision.stdout.indexOf("\n") + 1;
+      const head = revision.stdout.slice(0, end);
+      v.common = revision.code === 0 ? revision.stdout.slice(end).replace(/\n$/, "") : null;
+      v.stamp = `${refs.stdout}\n${head}`;
       // Branches by short name: remote ones ("origin/feature/x") for offering to delete them too,
       // local ones for telling whether a remote branch already has a local copy.
       const remoteRefs = new Map(), localRefs = new Set();
@@ -147,8 +152,8 @@ export function refresh(v, cx) {
       invalidateChangedRefs(root, on, previous, remoteRefs);
       v.remoteRefs = remoteRefs; v.localRefs = localRefs;
       v.hosting = hosting;
-      v.branch = branch.stdout.trim() || `detached at ${head.stdout.trim().slice(0, 7)}`;
-      v.headHash = head.stdout.trim();
+      v.branch = branch.stdout.trim() || `detached at ${head.trim().slice(0, 7)}`;
+      v.headHash = head.trim();
       v.detached = !branch.stdout.trim();
       // What Pull and Push would move: commits behind and ahead of the upstream.
       v.upstream = upstream.code === 0 ? upstream.stdout.trim() : null;
@@ -157,7 +162,7 @@ export function refresh(v, cx) {
       v.work = work; v.op = work?.op ?? null; v.dirty = false; v.statusAt = Date.now() + (on ? STATUS_REMOTE : STATUS_FALLBACK);
       watchRoot(v, root, on, cx);
       if (log.code !== 0) {
-        clearPage(v, cx, head.code !== 0 ? "No commits yet" : log.stderr.trim());
+        clearPage(v, cx, revision.code !== 0 ? "No commits yet" : log.stderr.trim());
         return;
       }
       const lines = log.stdout.split("\n").filter(Boolean);
@@ -215,6 +220,11 @@ function jumpTo(v, jump, cx) {
 }
 
 export function syncChanges(v, cx) {
+  const stashes = shared("git-tree.stashesChanged");
+  if (stashes && stashes.seq !== v.stashSeq && !v.loading && v.root && (stashes.on ?? null) === (v.on ?? null) &&
+      (stashes.root === v.root || (v.common && stashes.common === v.common))) {
+    v.stashSeq = stashes.seq; v.stamp = null; refresh(v, cx);
+  }
   const tagChange = shared("git-tree.tagsChanged");
   if (tagChange && tagChange.seq !== v.tagSeq && !v.loading && matchesJump(v, tagChange)) {
     v.tagSeq = tagChange.seq; v.stamp = null; refresh(v, cx);

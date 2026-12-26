@@ -2,6 +2,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { openManager } from "../refs/manager.js";
 import { openRecovery } from "../recovery/center.js";
+import { openStashes } from "../stash/manager.js";
 import { openTrees } from "../trees/manager.js";
 import { invalidateRequests } from "../providers/cache.js";
 import { openSearch, closeSearch } from "../graph/search.js";
@@ -46,6 +47,8 @@ export function toolbar(v, t) {
   .when(Boolean(v.root), e => e
     .child(div().id("git-tree-tags").flex_none().px(5).py(4).rounded(4).text_size(11).text_color(t.ansi3)
       .cursor_pointer().hover(s => s.bg(t.hover)).tooltip("Manage tags").on_click(() => openManager(v.root, v.on, "tags")).child("Tags"))
+    .child(div().id("git-tree-stashes").flex_none().px(4).py(4).rounded(4).text_size(11).cursor_pointer().hover(s => s.bg(t.hover))
+      .tooltip("Stash Manager").on_click(() => openStashes(v.root, v.on)).child("Stashes"))
     .child(div().id("git-tree-trees").flex_none().px(4).py(4).rounded(4).text_size(11).cursor_pointer().hover(s => s.bg(t.hover))
       .tooltip("Worktree Manager").on_click(() => openTrees(v.root,v.on)).child(v.width >= 720 ? "Worktrees" : "WT"))
     .child(h_flex().id("git-tree-recovery").flex_none().items_center().gap(4).px(4).py(4).rounded(4).text_size(11).text_color(t.muted)

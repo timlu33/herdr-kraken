@@ -1,6 +1,6 @@
 # Stash Manager：在共用清單中選取，對指定工作樹操作
 
-**提案，A～H 均未交付。** [ADR-0011](../adr/0011-stash-manager.md) 說明為何另開管理器；[物件研究](../research/git-objects.zh-TW.md) 說明快照來源；[安全原則](../safety/git-operation-safety.zh-TW.md) 適用所有寫入。以下畫面是設計稿，不是操作手冊。
+**A～H 已交付。** [操作手冊與實機畫面](../../README.zh-TW.md#stash-manager) · [ADR-0011](../adr/0011-stash-manager.md) · [物件研究](../research/git-objects.zh-TW.md) · [安全原則](../safety/git-operation-safety.zh-TW.md)。以下 SVG 為原始線框圖，與交付介面的差異見各節。
 
 ## 什麼問題值得另開一個視窗？
 
@@ -14,7 +14,7 @@
 
 從工具列開啟，或由 Graph 的 Stash 列帶入完整物件 ID 與原位置。開窗時固定 **機器、工作樹根目錄、分支或 detached HEAD 及其 OID**。切換 Herdr 焦點不改寫目標；要換工作樹就從另一個目標重新開啟。空清單提供建立入口；讀取失敗顯示錯誤和重新整理，不當成空清單。
 
-1. 在 `{root,on}` 執行 `git stash list --format=%gd%x00%H%x00%gs` 取得最新在前的原始順序。保留 selector、完整 OID、reflog 摘要及原序；排序與篩選只產生顯示順序。時間欄標明是 Stash commit 時間（額外讀 `%ct`），**不是**重新 store 的時間。來源分支只作提示，不可據此切換分支或決定刪除。
+1. 在 `{root,on}` 執行 `git stash list -z --format=%gd%x00%H%x00%gs%x00%ct%x00%P`，一次取得清單、時間和父項。保留 selector、完整 OID、reflog 摘要及原序；點 **Stack order** 切換時間排序，不改位置。時間是 Stash commit 時間，**不是**重新 store 的時間。來源分支只作提示，不可據此切換分支或決定刪除。
 2. 搜尋訊息、分支提示或 OID 前綴。相同 OID 可有多筆，不能以 OID 當唯一列鍵；重新整理後不把選取自動轉給相同位置的新項目。顯示清單用虛擬列；只為可視列分批補統計，待載入與零變更分開。單筆失敗不清空其餘項目。
 3. 選取後讀 `git rev-list --parents -n 1 <S>` 的直接父項，核實物件可讀並載入完整訊息。父項數量、物件或可見歷史不符合預期就停用依賴它的操作；不可把缺少基底當成空樹。Show in Graph 定位基底 B，找不到時保留詳情與可複製 OID。
 
@@ -39,22 +39,26 @@ flowchart LR
 
 ## 模組如何分工
 
-下圖為**擬議依賴**，虛線是需要適配的既有能力；`stash/` 尚非現有目錄。畫面送出意圖，不自行執行 Git。
+清單的 **Tracked** 數字只計 B → S 的變更路徑數，不會把同一檔的 staged 和 unstaged 加兩次。選定頁籤才讀取該組檔案，按檔案開啟獨立 Diff。**Restore Files…** 將檔案清單切換為勾選模式。畫面送出意圖，不自行執行 Git。
 
 ```mermaid
 flowchart TD
     Entry["Toolbar / Graph"] --> Registry["core/overlays.js 註冊"]
     Registry --> M["stash/manager.js · 目標、選取及請求版本"]
-    M --> V["view.js · 清單與預覽"]
+    M --> V["view.js、forms.js · 清單與預覽"]
     M --> R["stash-git.js · 清單與父樹"]
-    R -.-> Read["git/client.js · 讀取"]
-    M --> A["actions.js · 重驗與操作結果"]
-    A -.-> Guard["git/stash.js · 既有寫入保護"]
-    A --> C["create.js · 建立"]
-    A --> Restore["restore.js · 選檔"]
-    A --> H["cleanup.js · 批次計畫"]
-    M -.-> D["diff/ · 顯示"]
-    M -.-> Compare["compare/ · 端點比較"]
+    R --> Read["git/client.js · 讀取"]
+    M --> W["workflow.js · 確認與結果"]
+    W --> A["actions.js · 套用、改名、移除與批次計畫"]
+    W --> C["create.js · 建立與切換分支"]
+    W --> Restore["restore.js · 選檔"]
+    A --> Guard["guard.js · 重驗目標與原清單"]
+    C --> Guard
+    Restore --> Guard
+    A --> Locks["git/stash-files.js · 鎖與備份"]
+    M --> D["stash/compare.js"]
+    D --> Diff["diff/ · 顯示"]
+    D --> Compare["compare/ · 端點比較"]
 ```
 
 開窗讀清單，切列遞增詳情請求版本，回寫前比對視窗、目標、版本及選取；例如先選 A 再選 B，晚到的 A 不能覆蓋 B。相同樹的檔案統計可依完整端點快取，工作樹比較不沿用舊值。手動刷新或寫入後重讀，通知同機器同共用 Git 目錄的其他視窗失效，不增加 Graph 輪詢。遠端執行、版本檢查和檔案處理都在 `on`，不以本機路徑替代。
@@ -94,9 +98,9 @@ sequenceDiagram
 
 **既有能力不是完整保證。** [changeStash](../../git/stash.js) 需要目標機器的 Python 3 與 files 後端；Pop 在套用前查位置，套用時不持有 ref 鎖，之後與 Drop 一樣在鎖內檢查位置及 OID。Rename 才比完整訊息清單、要求 OID 唯一且拒絕簽名物件；新訊息產生新 OID，成功後不可沿用舊鍵。一般改寫會暫存原 reflog；最後一筆走釋鎖後的 `update-ref -d` 舊值檢查，不等於整份清單的原子比較。備份也不是永久撤銷功能。
 
-提案要求額外核對清單與工作樹，不能只在 UI 先讀一次再呼叫舊操作。刪除保護須在寫入邊界驗明**所選項目及預期清單**；相同 SHA 重複、最後一筆無法排除同值重建、鎖衝突或後端無法提供所需保證，就拒絕移除。已知不支援時在套用前停用 Pop，另提供明確的 Apply，不暗中降級。Drop 二次確認並列出訊息、OID 與共用範圍。無法確認實際結果時不要宣稱來源仍在。
+管理器的[寫入保護](../../stash/guard.js)在目標機器以 Python 3.8+ 重查工作樹路徑、共用目錄、HEAD、分支及清單。套用前另比對 [index 與工作檔指紋](../../stash/work-state.js)。[移除和改名](../../stash/actions.js)在鎖內核對**所選項目及預期清單**、原始 reflog 的檔案身分、時間與內容；相同 SHA 重複、鎖衝突或後端不支援，就拒絕移除。清空最後一筆用 Git 2.27+ 的 `update-ref --stdin` 交易，在 prepare 與 commit 之間重驗。已知不支援時 Pop 預覽會阻止送出；可另選 Apply，不暗中降級。Drop 須另行勾選，列出訊息、OID 與共用範圍。Git 工作目錄沒有全程鎖，核對後其他程序仍可能寫入，失聯不能推斷成功或失敗。
 
-下圖是擬議的視窗狀態，箭頭表示狀態轉移。只有 `Writing` 期間禁止關閉；圖中只畫出讀取與清單階段的關閉。
+下圖是視窗狀態。只有 `Writing` 期間禁止一般關閉；圖中只畫出讀取與清單階段的關閉。寫入回應後重讀並保留分步結果。
 
 ```mermaid
 stateDiagram-v2
@@ -157,7 +161,9 @@ Esc 先取消預覽；讀取中關閉只忽略晚到結果，釋放輸入與捲�
 
 例如最新到最舊為 A、B、C，選 A、C。刪 A 後預期為 B、C；若另一個終端插入 D，實際為 D、B、C，立即停止並列出 A 已刪、C 未處理。即使可搜尋到 C，也不延用舊授權。部分失敗不回滾他人變更、不自動重試、無定時清理。
 
-## 驗收矩陣（待實作後執行）
+## 驗收矩陣
+
+`node --test tests/stash-*.test.mjs tests/work-git.test.mjs tests/compare-git.test.mjs tests/menu.test.mjs`。下表也包含需另做的宿主、遠端和故障情境，不等於已執行報告。
 
 用隔離 repo，至少配置主工作樹、linked worktree 與 detached HEAD。保留每步前後的 `git stash list --format=%H%x00%gs`、HEAD、`git ls-files --stage -z`、追蹤與未追蹤檔案內容，不能只比狀態字母。[既有測試](../../tests/work-git.test.mjs) 涵蓋部分改名、位置移動與移除，不涵蓋管理器。
 

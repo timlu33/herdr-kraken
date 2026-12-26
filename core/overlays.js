@@ -14,6 +14,7 @@ import { initTagForm, renderTagForm, closeTagForm } from "../refs/tag-form.js";
 import { initTagDetails, renderTagDetails, closeTagDetails } from "../refs/tag-details.js";
 import { initReleaseNotes, renderReleaseNotes, closeReleaseNotes } from "../refs/release.js";
 import { initRecovery, renderRecovery, closeRecovery } from "../recovery/center.js";
+import { initStashes, renderStashes, closeStashes } from "../stash/manager.js";
 import { initTrees, renderTrees, closeTrees } from "../trees/manager.js";
 import { initCreate, renderCreate, closeCreate } from "../trees/create.js";
 import { initBranchActions, renderBranchActions, closeBranchActions } from "../refs/actions.js";
@@ -30,6 +31,7 @@ const routes = [
   ["releaseNotes", { init: initReleaseNotes, render: renderReleaseNotes, close: closeReleaseNotes }],
   ["releaseLine", { init: initReleaseLine, render: renderReleaseLine, close: closeReleaseLine }],
   ["recovery", { init: initRecovery, render: renderRecovery, close: closeRecovery }],
+  ["stashManager", { init: initStashes, render: renderStashes, close: closeStashes }],
   ["refsManager", { init: initManager, render: renderManager, close: closeManager }],
   ["menu", { init: initMenu, render: renderMenu, close: closeMenu }],
   ["diff", { init: initDiff, render: renderDiff, close: closeDiff }],
