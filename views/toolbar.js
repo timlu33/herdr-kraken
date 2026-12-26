@@ -1,5 +1,6 @@
 import { div, svg } from "gpui-kit";
-import { h_flex } from "gpui-base";
+import { h_flex, v_flex } from "gpui-base";
+import { closeOverlay, openOverlay, props, theme } from "herdr";
 import { openManager } from "../refs/manager.js";
 import { openRecovery } from "../recovery/center.js";
 import { openStashes } from "../stash/manager.js";
@@ -11,8 +12,8 @@ import { quickLabels } from "../graph/quick.js";
 
 function remoteButton(v, op, label, count, t) {
   const busy = v.remoteOp === op, idle = !v.remoteOp && v.root;
-  return h_flex().id(`git-tree-${op}`).h(24).px(7).gap(4).flex_none().items_center().rounded(6).text_size(11)
-    .border_1().border_color(t.border).text_color(idle ? t.foreground : t.dim)
+  return h_flex().id(`git-tree-${op}`).h(24).px(7).gap(4).flex_none().items_center().text_size(11)
+    .text_color(idle ? t.foreground : t.dim).tooltip(`${label} · ${v.branch || "HEAD"}`)
     .when(Boolean(idle), e => e.cursor_pointer().hover(s => s.bg(t.hover)))
     .on_click((_e, cx) => v.remote(op, cx))
     .child(busy ? `${label}…` : label)
@@ -32,39 +33,77 @@ export function quickBar(v, t) {
     .child(chip("reset", "Reset"));
 }
 
+const tools = [
+  ["tags", "Tags", (root, on) => openManager(root, on, "tags")],
+  ["stashes", "Stashes", openStashes],
+  ["trees", "Worktrees", openTrees],
+  ["recovery", "Reflog", openRecovery],
+];
+
+function toolButton([id, label, open], target, t, popup) {
+  return h_flex().id(`git-tree-${id}`).flex_none().items_center().gap(5).px(6).h(popup ? 30 : 26)
+    .rounded(5).text_size(popup ? 12 : 11).text_color(id === "tags" ? t.ansi3 : id === "recovery" ? t.muted : t.foreground)
+    .cursor_pointer().hover(s => s.bg(t.hover)).tooltip(id === "recovery" ? "Recovery Center · View reflog" : `Manage ${label}`)
+    .when(popup || id === "recovery", e => e.child(svg(id === "recovery" ? "mods/git-tree/recovery/history.svg" : `mods/git-tree/views/${id}.svg`).size(14)))
+    .child(label).on_click(() => {
+      if (popup) closeOverlay(target.overlay);
+      open(target.root, target.on);
+    });
+}
+
+export function initTools(v) {
+  v.target = props();
+}
+
+export function renderTools(v) {
+  const t = theme();
+  return v_flex().size_full().p(6).bg(t.popover)
+    .child(div().px(6).h(22).text_size(10).font_semibold().text_color(t.muted).child("REPOSITORY"))
+    .children(tools.filter(([id]) => id !== "stashes" || v.target.includeStashes)
+      .map(tool => toolButton(tool, v.target, t, true)));
+}
+
 export function toolbar(v, t) {
-  const commits = v.graphPage?.commits.length ?? 0;
   const active = Object.keys(v.quick);
-  // Narrow panels drop the commit count so the branch name keeps its room.
-  const wide = (v.width ?? 0) >= 640;
-  return h_flex().id("git-tree-toolbar").h(42).flex_none().px(14).gap(6).items_center().overflow_x_scroll().border_b(1).border_color(t.border)
-  .when(!v.root || v.width >= 510, e => e.child(div().flex_none().font_semibold().child("Git Tree")))
-  .when(Boolean(v.root) && wide, e => e.child(div().flex_none().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(`${commits}${v.limited ? "+" : ""} commits`)))
-  .child(h_flex().flex_1().min_w(60).justify_end()
-    .when(Boolean(v.root), e => e.child(div().id("git-tree-branches").min_w(0).px(5).py(4).rounded(4).cursor_pointer().hover(s => s.bg(t.hover))
-      .tooltip("Manage branches").on_click(() => openManager(v.root, v.on)).text_size(11).text_color(v.switching ? t.dim : t.ansi2)
-      .truncate().child(v.switching ? `switching to ${v.switching}…` : `${v.branch || "Branches"} ⌄`))))
-  .when(Boolean(v.root), e => e
-    .child(div().id("git-tree-tags").flex_none().px(5).py(4).rounded(4).text_size(11).text_color(t.ansi3)
-      .cursor_pointer().hover(s => s.bg(t.hover)).tooltip("Manage tags").on_click(() => openManager(v.root, v.on, "tags")).child("Tags"))
-    .child(div().id("git-tree-stashes").flex_none().px(4).py(4).rounded(4).text_size(11).cursor_pointer().hover(s => s.bg(t.hover))
-      .tooltip("Stash Manager").on_click(() => openStashes(v.root, v.on)).child("Stashes"))
-    .child(div().id("git-tree-trees").flex_none().px(4).py(4).rounded(4).text_size(11).cursor_pointer().hover(s => s.bg(t.hover))
-      .tooltip("Worktree Manager").on_click(() => openTrees(v.root,v.on)).child(v.width >= 720 ? "Worktrees" : "WT"))
-    .child(h_flex().id("git-tree-recovery").flex_none().items_center().gap(4).px(4).py(4).rounded(4).text_size(11).text_color(t.muted)
-      .cursor_pointer().hover(s => s.bg(t.hover)).tooltip("Recovery Center · View reflog").on_click(() => openRecovery(v.root, v.on))
-      .child(svg("mods/git-tree/recovery/history.svg").size(14)).when(v.width >= 620, el => el.child("Reflog")))
-    .child(remoteButton(v, "fetch", "Fetch", 0, t))
-    .child(remoteButton(v, "pull", "Pull ↓", v.behind, t))
-    .child(remoteButton(v, "push", "Push ↑", v.ahead, t)))
-  .when(Boolean(v.root), e => e.child(div().id("git-tree-quick").flex_none().px(5).py(4).rounded(4).text_size(11)
-    .text_color(v.quickOpen || active.length ? t.accent : t.foreground).when(v.quickOpen, x => x.bg(t.selected))
-    .cursor_pointer().hover(s => s.bg(t.hover)).tooltip(active.length ? active.map(k => quickLabels[k]).join(" · ") : "Quick Filters")
-    .on_click((_, cx) => { v.quickOpen = !v.quickOpen; cx.notify(); })
-    .child(`${v.width >= 710 ? "Quick Filters" : "Filters"}${active.length ? ` (${active.length})` : ""}`)))
-  .when(Boolean(v.root), e => e.child(div().id("git-tree-search").px(6).py(4).rounded(4).cursor_pointer().hover(s => s.bg(t.hover))
-    .on_click((_e, cx) => v.searching ? closeSearch(v, cx) : openSearch(v, cx))
-    .child(svg("mods/workspace-chrome/search.svg").size(13).text_color(v.searching ? t.accent : t.muted))))
-  .child(div().id("git-tree-reload").px(6).rounded(4).text_size(12).text_color(t.muted).cursor_pointer().hover(s => s.bg(t.hover))
-    .on_click((_e, cx) => { invalidateRequests(v.root, v.on); v.stamp = null; refresh(v, cx); }).child(v.loading ? "…" : "↻"));
+  const wide = v.width >= 800, medium = v.width >= 600;
+  const divider = () => div().flex_none().w(1).h(18).bg(t.border);
+  const icon = (id, tip, selected, click) => h_flex().id(`git-tree-${id}`).flex_none().size(26)
+    .items_center().justify_center().rounded(5).cursor_pointer().tooltip(tip).on_click(click)
+    .text_color(selected ? t.accent : t.muted).hover(s => s.bg(t.hover));
+  return h_flex().id("git-tree-toolbar").h(42).flex_none().px(medium ? 12 : 6).gap(medium ? 6 : 3)
+    .items_center().overflow_x_scroll().border_b(1).border_color(t.border)
+    .when(!v.root, e => e.child(div().flex_1()))
+    .when(Boolean(v.root), e => e
+      .child(h_flex().flex_1().min_w(40).child(h_flex().id("git-tree-branches").min_w(0).items_center().gap(5)
+        .px(4).h(26).rounded(5).cursor_pointer().hover(s => s.bg(t.hover))
+        .tooltip(v.branch ? `Manage branches · ${v.branch}` : "Manage branches")
+        .on_click(() => openManager(v.root, v.on)).text_size(12).font_semibold().text_color(v.switching ? t.dim : t.ansi2)
+        .child(svg("mods/git-tree/views/branch.svg").size(15).flex_none())
+        .child(div().min_w(0).truncate().child(v.switching ? `switching to ${v.switching}…` : v.branch || "Branches"))
+        .child(div().flex_none().child("⌄"))))
+      .child(divider())
+      .when(wide, x => x.children(tools.map(tool => toolButton(tool, v, t, false))))
+      .when(!wide, x => x
+        .when(medium, y => y.child(toolButton(tools[1], v, t, false)))
+        .child(div().id("git-tree-tools").flex_none().px(6).py(5).rounded(5).text_size(11)
+          .cursor_pointer().hover(s => s.bg(t.hover)).tooltip("Repository tools").child("Tools ⌄")
+          .on_click(() => openOverlay({ mod: "git-tree", kind: "popup", width: 170, height: medium ? 134 : 164,
+            props: { repositoryTools: true, root: v.root, on: v.on, includeStashes: !medium } }))))
+      .child(divider())
+      .child(h_flex().flex_none().items_center().border_1().border_color(t.border).rounded(6).overflow_hidden()
+        .child(remoteButton(v, "fetch", "Fetch", 0, t)).child(divider().h(24))
+        .child(remoteButton(v, "pull", "Pull ↓", v.behind, t)).child(divider().h(24))
+        .child(remoteButton(v, "push", "Push ↑", v.ahead, t)))
+      .child(divider())
+      .child(icon("quick", active.length ? `Quick Filters · ${active.map(k => quickLabels[k]).join(" · ")}` : "Quick Filters",
+        v.quickOpen || active.length, (_, cx) => { v.quickOpen = !v.quickOpen; cx.notify(); })
+        .relative().when(v.quickOpen || active.length > 0, x => x.bg(t.selected))
+        .child(svg("mods/git-tree/views/filter.svg").size(14))
+        .when(active.length > 0, x => x.child(div().absolute().top(-4).right(-3).rounded(7).px(4)
+          .text_size(10).bg(t.accent).text_color(t.accent_foreground).child(String(active.length)))))
+      .child(icon("search", "Search (/)", v.searching, (_, cx) => v.searching ? closeSearch(v, cx) : openSearch(v, cx))
+        .child(svg("mods/workspace-chrome/search.svg").size(14))))
+    .child(icon("reload", "Refresh graph", v.loading, (_, cx) => {
+      invalidateRequests(v.root, v.on); v.stamp = null; refresh(v, cx);
+    }).child(svg("mods/git-tree/views/refresh.svg").size(14).when(v.loading, x => x.spin(900))));
 }
