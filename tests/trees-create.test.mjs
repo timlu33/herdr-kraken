@@ -84,6 +84,41 @@ test("annotated tags peel to commits, and a new branch does not inherit an upstr
   assert.equal(readFileSync(join(path, "file"), "utf8"), "base");
 });
 
+test("release worktrees use the reviewed trunk or previous tip without switching the focused branch", async t => {
+  const { ctx, git, root, path, base, head, create } = fixture(t);
+  git("branch", "release/previous", base);
+  const trunk = await resolveSource(ctx, { hash: head });
+  const previous = await resolveSource(ctx, { hash: base });
+  git("commit", "--allow-empty", "-qm", "advance trunk");
+  const focused = git("rev-parse", "HEAD");
+  git("branch", "-f", "release/previous", head);
+  writeFileSync(join(root, "file"), "local edits");
+  await assert.rejects(create(previous, { name: "release/previous" }), /already exists/);
+  assert.equal(git("rev-parse", "release/previous"), head);
+  assert.equal(existsSync(path), false);
+  for (const [name, source, expected, folder] of [
+    ["release/recut", trunk, head, path],
+    ["release/next", previous, base, `${path}-next`],
+  ]) {
+    await create(source, { name, path: folder });
+    assert.equal(git("-C", folder, "symbolic-ref", "HEAD"), `refs/heads/${name}`);
+    assert.equal(git("-C", folder, "rev-parse", "HEAD"), expected);
+  }
+  assert.equal(git("symbolic-ref", "HEAD"), "refs/heads/main");
+  assert.equal(git("rev-parse", "HEAD"), focused);
+  assert.equal(readFileSync(join(root, "file"), "utf8"), "local edits");
+});
+
+test("a hook moving the newly created branch is not reported as a successful pinned checkout", async t => {
+  const { git, root, path, base, head, create } = fixture(t);
+  writeFileSync(join(root, ".git/hooks/post-checkout"), `#!/bin/sh
+if git symbolic-ref -q HEAD >/dev/null; then git update-ref HEAD ${head}; fi
+`, { mode: 0o755 });
+  await assert.rejects(create({ hash: base }, { name: "release/next" }), /changed during checkout/);
+  assert.equal(git("-C", path, "rev-parse", "HEAD"), head);
+  assert.equal(readFileSync(join(path, "file"), "utf8"), "base");
+});
+
 test("tracking uses the chosen remote branch, not its symbolic default or local namesake", async t => {
   const { ctx, git, base, head, create, path } = fixture(t);
   const ref = "refs/remotes/team/origin/feature/x";

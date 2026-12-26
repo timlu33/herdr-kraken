@@ -4,7 +4,7 @@ import { checking, closeOverlay, exec, notify, openOverlay, props, setShared, th
 import { listRevisions } from "../compare/compare-git.js";
 import { changeTag, createTag } from "./tag-git.js";
 import { HOLD_COLOR } from "./hold.js";
-import { createHold, holdPreview, listHoldTargets, readHoldTarget } from "./hold-create.js";
+import { createHold, holdPreview, listHoldTargets, reviewHoldTarget } from "./hold-create.js";
 
 export function openTagForm({ root, on }, hash = null) {
   return openOverlay({ mod: "git-tree", kind: "window", key: "git-tree-tag-form", width: 650, height: 500,
@@ -30,25 +30,27 @@ async function resolveTarget(ctx, { ref, sha }, hold) {
     sha = await git(ctx, ["rev-parse", `--disambiguate=${sha}`]);
     if (!sha || sha.includes("\n")) throw new Error("Enter a unique commit SHA.");
   }
-  if (hold) return readHoldTarget(ctx, sha);
+  if (hold) return reviewHoldTarget(ctx, sha);
   const output = await git(ctx, ["log", "-1", "--no-show-signature", "--no-notes", "--format=%H%x00%s", "--end-of-options", `${sha}^{commit}`, "--"]);
   const [hash, subject] = output.split("\0");
   if (!ref && hash !== sha) throw new Error("Enter a commit SHA, not a tag object SHA.");
   return { hash, subject };
 }
 
+const preview = (v, date) => holdPreview(v.name.value().trim(), date, v.names);
+
 export function initTagForm(v, cx) {
   const { root, on, hash, overlay, hold = false } = props();
   v.ctx = { root, on }; v.overlay = overlay; v.initial = hash;
   v.handle = cx.focus_handle(); v.handle.focus();
-  v.hold = hold; v.annotated = true; v.push = hold; v.remotes = [];
-  v.name = InputState.new({ placeholder: hold ? "Enter one Jira ID, e.g. JXDC-3801" : "v1.2.3" });
+  v.hold = hold; v.annotated = true; v.push = hold; v.remotes = []; v.names = [];
+  v.name = InputState.new({ placeholder: hold ? "Jira ID or short name, e.g. JXDC-3801 or login_refactor" : "v1.2.3" });
   v.message = TextareaState.new(hold ? { rows: 3, value: "Waiting for UAT", placeholder: "Why is this merge on hold?" }
     : { rows: 4, placeholder: "Release summary and details" });
   v.search = InputState.new({ placeholder: hold ? "Search recent merges or enter a merge SHA" : "Search branches and tags, or enter a commit SHA" });
   v.scroll = VirtualListScrollHandle.new();
   v.name.on("change", (_, cx) => {
-    if (hold) v.preview = holdPreview(v.name.value().trim());
+    if (hold) v.preview = preview(v);
     v.error = null; cx.notify();
   });
   v.message.on("change", (_, cx) => { v.error = null; cx.notify(); });
@@ -116,8 +118,9 @@ function select(v, item, cx) {
       if (v.closed) return;
       v.target = target;
       if (v.hold) {
-        v.name.set_value(target.id);
-        v.preview = holdPreview(target.id);
+        v.names = target.names;
+        v.name.set_value(target.label);
+        v.preview = preview(v);
       }
       if (v.picker) back(v, cx);
     } catch (e) { v.error = e.message; }
@@ -138,9 +141,9 @@ function submit(v, cx) {
   const name = v.name.value().trim();
   const date = v.hold ? new Date() : null;
   if (v.hold && !v.created) {
-    const preview = holdPreview(name, date);
-    if (preview !== v.preview) {
-      v.preview = preview; v.error = "The date changed. Review the updated tag name."; cx.notify(); return;
+    const current = preview(v, date);
+    if (current !== v.preview) {
+      v.preview = current; v.error = "The date changed. Review the updated tag name."; cx.notify(); return;
     }
   }
   const tag = v.hold ? { name: v.preview, hash: v.target.hash, message: v.message.value(), date }
@@ -163,6 +166,10 @@ function submit(v, cx) {
     } catch (e) {
       v.busy = null;
       v.error = v.created ? `Created ${tag.name} locally. Push to ${remote} failed: ${e.message}` : e.message;
+      if (e.names && !v.closed) {
+        v.names = v.names.concat(e.names); v.preview = preview(v, date);
+        v.error += " Review the updated tag name.";
+      }
       if (v.closed) notify({ title: v.error, level: "error" });
       else cx.notify();
     }
@@ -214,10 +221,10 @@ function form(v, t) {
     v.annotated = annotated; v.error = null; cx.notify();
   }, v.annotated === annotated);
   return v_flex().id("tag-fields").flex_1().min_h(0).overflow_y_scrollbar().p(16).gap(9)
-    .child(text(v.hold ? "Jira ID · required" : "Tag name", t.muted))
+    .child(text(v.hold ? "Hold label · required" : "Tag name", t.muted))
     .child(box(t).child(Input.new(v.name).w_full().h(21).disabled(!editable).text_color(t.foreground)))
     .when(v.hold, el => el.child(line().child(text("Annotated tag", t.muted))
-      .child(text(v.preview || "Enter one Jira ID to preview the tag.", v.preview ? HOLD_COLOR : t.muted))))
+      .child(text(v.preview || "Use letters, digits, dots, _ and - to preview the tag.", v.preview ? HOLD_COLOR : t.muted))))
     .child(text(v.hold ? "Merge commit" : "Target commit", t.muted))
     .child(line().id("tag-target").h(34).px(9).rounded(6).border_1().border_color(t.input)
       .when(editable, el => el.cursor_pointer().hover(s => s.bg(t.hover)).on_click((_, cx) => pickTarget(v, cx)))

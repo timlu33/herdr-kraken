@@ -57,7 +57,8 @@ export const changed = (c) => c.added + c.modified + c.deleted + c.conflicts > 0
 
 // Uncommitted-changes nodes, one per worktree with changes, joined to its HEAD by a dashed line:
 // the current worktree's on top, every other one just above its HEAD commit.
-// Not drawn when that HEAD isn't loaded (a branch filter without it), since the line would lead nowhere.
+// When that HEAD isn't loaded (older than the limit, or filtered out), the current one is drawn without
+// a line and the others aren't drawn. Before the first commit, `git rev-parse HEAD` prints "HEAD".
 export function withWork(commits, headHash, work, root) {
   if (!work || (!work.trees?.length && !changed(work))) return commits;
   const loaded = new Set(commits.map(c => c.hash));
@@ -66,7 +67,7 @@ export function withWork(commits, headHash, work, root) {
     counts: { added, modified, deleted, conflicts }, dir, branch });
   const above = new Map();
   for (const t of work?.trees ?? []) if (loaded.has(t.head)) above.set(t.head, [...(above.get(t.head) ?? []), wip(t.path, t.head, t.counts, t.branch)]);
-  const rows = work && headHash && loaded.has(headHash) && changed(work) ? [wip(root, headHash, work, null)] : [];
+  const rows = headHash && headHash !== "HEAD" && changed(work) ? [wip(root, headHash, work, null)] : [];
   for (const c of commits) rows.push(...(above.get(c.hash) ?? []), c);
   return rows;
 }
@@ -78,7 +79,7 @@ export function markWork(rows) {
   rows.forEach((w, at) => {
     if (!w.work) return;
     const lane = w.graph.out[0], head = w.parents[0];
-    if (w.graph.through.includes(lane)) return;
+    if (lane === undefined || w.graph.through.includes(lane)) return;
     for (let i = at + 1; i < rows.length; i++) {
       (rows[i].graph.dashed ??= []).push(lane);
       if (rows[i].hash === head || rows[i].graph.out.includes(lane)) break;

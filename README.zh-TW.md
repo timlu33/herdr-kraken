@@ -10,9 +10,9 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 
 ## 圖
 
-- **分支圖**：讀取 `git log --all --date-order` 的最新 500 筆 commit，依 lane 排出分支線與合併曲線，lane 顏色取自主題的 ANSI 色。HEAD 畫成空心圓環，其他 commit 畫成實心圓點。
+- **分支圖**：依 `--date-order` 讀取分支、遠端分支、tag 與各 worktree HEAD 可到達的最新 500 筆 commit，依 lane 排出分支線與合併曲線，lane 顏色取自主題的 ANSI 色。HEAD 畫成空心圓環，其他 commit 畫成實心圓點。只被其他 ref 保留的 commit（例如工具建立的 `refs/orca/*`，或 `refs/pull/*`、`refs/notes/*`）不顯示。
 - **Ref 標籤**：本地分支是綠色，遠端分支是青色，tag 是黃色，`hold/` 開頭的 tag 是橘色（見 [Release Hold](#release-hold-上版管制)）。目前所在的分支會加粗並標上 `●`。
-- **未提交的變更**：每個有變更的 worktree 都會在 HEAD 上方顯示虛線節點，標上分支、資料夾與新增 `+`、修改 `~`、刪除 `−`、衝突 `!` 的檔案數。點擊會開啟可拖曳的 staging popup，分成 **Unstaged Files** 與 **Staged Files**，可單檔或全部 Stage／Unstage；點檔案可預覽文字 diff 或圖片。**Discard** 需要確認，只丟棄未暫存內容、保留 staged 版本；未追蹤檔案則永久刪除。此處不允許丟棄衝突檔案。右鍵選單保留 Ask *agent* to commit、Stash 與 Discard all。
+- **未提交的變更**：每個有變更的 worktree 都會在 HEAD 上方顯示虛線節點，標上分支、資料夾與新增 `+`、修改 `~`、刪除 `−`、衝突 `!` 的檔案數。目前 worktree 的 HEAD 未載入時（早於已載入的 commit，或被篩選排除），該列仍顯示在最上方並標示 `HEAD not loaded`。點擊會開啟可拖曳的 staging popup，分成 **Unstaged Files** 與 **Staged Files**，可單檔或全部 Stage／Unstage；點檔案可預覽文字 diff 或圖片。**Discard** 需要確認，只丟棄未暫存內容、保留 staged 版本；未追蹤檔案則永久刪除。此處不允許丟棄衝突檔案。右鍵選單保留 Ask *agent* to commit、Stash 與 Discard all。
 - **Stash**：每個 stash 畫成空心方塊，放在它所基於的 commit 上方，用右側一條虛線 lane 接回那個 commit。
 - **載入更多**：歷史超過目前上限時，列表下方會出現一條「Load 500 more」，點了再多載 500 筆。
 
@@ -46,7 +46,7 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 | 操作 | 效果 |
 |---|---|
 | 單擊一列 | 選取並在下方顯示細節（hash、作者、日期、訊息，可選取複製）與變更檔案清單；再點一次收起 |
-| 點 Uncommitted changes | 開啟該 worktree 的 staging popup：Stage／Stage All、Unstage／Unstage All、確認後單檔 Discard、commit message 與 Commit all staged (N)，或請 AI 產生 commit message |
+| 點 Uncommitted changes | 開啟該 worktree 的 staging popup：Stage／Stage All、Unstage／Unstage All、確認後 Discard／Discard All（保留已暫存內容）、commit message 與 Commit all staged (N)，或請 AI 產生 commit message |
 | 點細節裡的檔名 | 在可拖曳的視窗裡打開該檔在這個 commit 的 diff（merge commit 對第一個 parent） |
 | 點細節裡的圖片檔 | 預覽該 commit 的圖片（未提交檔案則顯示工作目錄版本）；已刪除圖片顯示刪除前版本。支援 PNG、JPEG、GIF、WebP、BMP、ICO、TIFF、SVG，上限 10 MiB |
 | 點 Staging diff 行號旁的 ＋／− | 立即 Stage 或 Unstage 單行；連續替換區塊整組操作。只要其中一行時改點文字 |
@@ -168,10 +168,34 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 
 ![待 UAT 的上版管制清單](screenshot/demo-holds.png)
 
-- 右鍵點選**合入 trunk 的雙親 Merge Commit** → **Hold for Release…**，或從 **Tags → Holds → + New Hold** 開啟。確認合併 SHA、Jira ID 和原因；無法辨識時手動輸入 ID。例：12 月 22 日將 `feature/JXDC-3801_login_fix` 標為 `hold/1222_JXDC-3801`。日期代表首次 Hold，不會自動到期。
-- **Push tag to origin** 預設勾選，可能觸發 Tag Pipeline。已有同名標籤不會覆寫。若已設定 origin，取消推送仍會先連線查重。推送失敗保留本機附註標籤，可按 **Retry Push**。
+- 右鍵點選**合入 trunk 的雙親 Merge Commit** → **Hold for Release…**，或從 **Tags → Holds → + New Hold** 開啟。確認合併 SHA、標籤名稱和原因。名稱預設用來源分支的 Jira ID，沒有 ID 時用分支名，也可自行修改。例：12 月 22 日將 `feature/JXDC-3801_login_fix` 標為 `hold/1222_JXDC-3801`。日期代表首次 Hold，不會自動到期。
+- **Push tag to origin** 預設勾選，可能觸發 Tag Pipeline。已有同名標籤不會覆寫，會改用加上序號的名稱供你確認。同一筆 merge 只能有一個 Hold。若已設定 origin，取消推送仍會先連線查重。推送失敗保留本機附註標籤，可按 **Retry Push**。
 - 圖上本機 `hold/` 標籤以橘色顯示。右鍵可看詳情、用 **View Changes** 與第一親比較，或開啟 **Open Hold Manager**。可搜尋日期前綴、Jira ID、SHA 或本機附註。**Refresh origin** 查詢共享標籤；只有遠端有的標籤須先 Fetch 才能看原因。自動選擇上一版時略過 Hold。
 - UAT 通過後選 **Unhold**，核對範圍再按一次確認。兩側一致時先刪 origin 再刪本機；只有單側時只刪該側。物件衝突或預覽過期會停止。其他人的本機標籤不會同步刪除。不建立、Revert 或還原任何 Release Branch。
+
+### Release Line 上版內容核對
+
+![切版前預覽下一版](screenshot/demo-release-preview.png)
+
+![確認要排除的 Hold 與執行順序](screenshot/demo-release-exclude.png)
+
+![勾選要補回的 merge](screenshot/demo-release-line.png)
+
+![補回前確認目標、順序與預估衝突](screenshot/demo-release-restore.png)
+
+![批次停在衝突](screenshot/demo-release-stopped.png)
+
+- 從 **Tags → Holds → Release Line…** 開啟，或使用 **Branches** 的分支選單。每個 repo 首次使用時選擇 trunk，再選 Release Branch 或標籤。**Compare with** 可不選，通常選上一版。
+- 每筆合入 trunk 的雙親 merge 會依歷史中的 revert 和 cherry-pick，顯示為 **Included**、**Excluded**、**Restored** 或 **Not in line**。沒有 `-x` 的 cherry-pick 會用作者、作者時間和標題對回原 merge。線索不足時列入 **Needs review**。
+- **切版**：從 **Tags → Holds → Create Release…** 使用記住的 trunk 或本機 `trunk`。要從其他起點切版，先在 **Release Line** 設定 **Line** 和可選的 **Compare with**；能比較時會依預估衝突建議起點。按 **Create Release…** 選擇起始提交，輸入新分支名稱和獨立工作樹路徑。確認建立後自動顯示新 Line，不切換原工作樹。
+- **補回**：續接上一版時，Line 選已 checkout 的 Release Branch。**Select Suggested** 勾選 trunk 上沒有 Hold、這條線還沒有的 merge；點選該列或按空白鍵可增減。按 **Restore…** 檢視目標、順序與預估衝突，再確認一次才會執行 `git cherry-pick -x -m 1`，由舊到新，不推送。
+- **停在衝突**：上方出現與主畫面相同的[提示列](#衝突)，解決後按 Continue 做完剩餘項目。可以關閉視窗，重開後仍能接續。
+- **排除**：共用標記請先在 Holds 按 **Refresh origin**。在新分支選 **Exclude → Select Suggested**，勾選仍包含且有 Hold 的 merge，不含上一版已出貨或比較紀錄不明者。點選列或按空白鍵調整。**Review Exclude** 顯示目標、順序與預估衝突，再確認才會對原 merge 由新到舊執行 `git revert --no-edit -m 1`。不刪 Hold。切換 Exclude／Restore 會清空勾選。
+- **完成後**：以相同的比較對象核對內容，再建置與送測。
+- 確認 **Excluded in …, included now**：上一版排除，這次卻沒有 Hold。**Only on …, not in this line** 是直接改在上一版的修正，仍需要的話請帶回 trunk。
+- 先看 **On Hold but included**。**Already shipped, still on Hold** 是可能忘了 Unhold 的項目。也要看 **Other commits**：訊息已改寫的補回只會出現在這裡。
+- **Copy Report** 複製 Markdown。若 Release Branch 之後會刪除，請貼到能長期保存的地方。
+- 批次操作只在已 checkout 非 trunk 本機分支、追蹤檔與暫存區乾淨的工作樹執行。不自動推送。衝突預估需要 Git 2.45 以上。僅列 trunk 最近 500 筆雙親 merge，不支援 squash；推送前仍需建置與測試。
 
 ### AI Release Notes 版本說明
 
@@ -215,7 +239,7 @@ Commit：
 
 Stash:Apply 使用選取的 SHA。Pop 套用該 SHA,成功後才移除。Pop、Drop 會核對位置與 SHA,清單變動時請重新整理。仍可用 Copy stash SHA 複製版本。修改訊息會核對整份清單,替換前備份原始 reflog。Pop、Drop 與修改訊息需在 repo 所在機器安裝 Python 3.8+,且 Git 使用 files 格式的 refs。若中途異常關閉,請先檢查 stash 清單與工作目錄再重試;原始 reflog 備份可能保留在 Git 共用目錄的 `git-tree-backup-*`。
 
-在衝突檔案選擇 **Mark as Resolved…**,確認後暫存目前內容或刪除結果。偵測到疑似衝突標記時會額外警告。不會自動繼續 merge 或 rebase。
+在衝突檔案選擇 **Resolve Conflicts…** 開啟[衝突視窗](#衝突)，或選擇 **Mark as Resolved…**，確認後暫存目前內容或刪除結果。偵測到疑似衝突標記時會額外警告。不會自動繼續 merge 或 rebase。
 
 未提交的變更：Ask *agent* to commit、Stash all changes（`git stash push --include-untracked`）、Discard all changes（`git reset --hard HEAD` 再 `git clean -fd`：未追蹤的檔案會被刪除，被 ignore 的檔案保留）。
 
@@ -262,7 +286,7 @@ Stash:Apply 使用選取的 SHA。Pop 套用該 SHA,成功後才移除。Pop、D
 
 從 **Uncommitted changes** 開啟檔案後，按 Esc 關閉 diff，焦點會回到檔案清單。再按一次 Esc 即可關閉清單視窗。
 
-輸入路徑篩選兩份清單。勾選或 Cmd/Ctrl 點選切換，Shift 點選範圍；變更篩選會清除選取。**Stage visible**／**Unstage visible** 只處理符合篩選的檔案，不允許暫存衝突檔案。直接點檔名仍可預覽 Diff。
+輸入路徑篩選兩份清單。勾選或 Cmd/Ctrl 點選切換，Shift 點選範圍；變更篩選會清除選取。**Stage visible**／**Unstage visible** 只處理符合篩選的檔案，不允許暫存衝突檔案。直接點檔名仍可預覽 Diff；衝突檔案則開啟[衝突視窗](#衝突)。
 
 **Commit all staged (N)** 會提交全部暫存內容（N 個檔案），包含篩選隱藏的檔案。手動與 AI 草稿依機器、工作樹與分支（detached 時依 Commit）保存在本機 Herdr。關閉視窗或 hook 失敗不會清除，可按 **Clear draft** 刪除。AI 讀取固定的暫存快照；HEAD 或暫存內容變動時，需重新產生或檢查並確認草稿才能使用。
 
@@ -275,12 +299,26 @@ Stash:Apply 使用選取的 SHA。Pop 套用該 SHA,成功後才移除。Pop、D
 
 merge、rebase、cherry-pick 或 revert 停在衝突時，標題下方會出現一條提示，寫出是哪種操作、還有幾個衝突檔案：
 
-- **Open Changes**：開啟 staging popup 檢視衝突檔案；在編輯器解決後，可在這裡 Stage。
+- **Open Changes**：開啟 staging popup。點衝突檔案或 **Resolve…** 直接解決，也可以在其他編輯器改完後選 **Mark as Resolved…**。
 - **Continue**：所有衝突都解決並 stage 後才能按；沿用 git 準備好的訊息，不會開編輯器。merge 用 `git commit --no-edit` 完成。
 - **Skip _SHA_**：cherry-pick 沒有衝突且追蹤檔沒有變更時，取代 Continue。確認解法符合預期後再按，只跳過這筆，Git 會繼續套用後續提交。不會暫存未追蹤檔。若只有未暫存的追蹤檔變更，請先用 **Open Changes** 檢查。
-- **Abort**：隨時可以放棄這次操作。
+- **Abort**：放棄這次操作。批次若已完成一部分，會先顯示要移除幾筆提交，再按一次才執行。
+- **批次進度**：一次 cherry-pick 或 revert 多筆時，提示列會顯示已完成與剩餘筆數，從終端機開始的也適用。
+- **Stop Here**：保留已完成的提交，結束批次。出現在兩種情況：你已自行提交這一筆，此時 Git 無法再退回，Abort 會停用；或這一筆被本機檔案擋住，此時沒有 Continue，因為 Git 會不提示就略過它。移開檔案後，再執行剩下的項目。
 
 ![空的 cherry-pick 與要跳過的提交](screenshot/demo-empty-pick.png)
+
+**Resolve…** 一次處理一個檔案：
+
+![選邊並編輯結果](screenshot/demo-conflict.png)
+
+- **Accept Current**、**Accept Incoming**、**Accept Both** 會填入目前選取的衝突，也可以直接編輯結果。Rebase 時，Current 是要接上去的分支，Incoming 是正在重放的你的提交，標題會寫明。
+- **Ask *agent* to resolve** 把檔案目前的文字（含未儲存的編輯）交給 repo 中執行的 agent。建議與簡短說明只填入編輯器；它無法判斷的，或你在等待時改過的衝突，都會保留。**Undo AI** 可還原。
+- **Save** 只寫入檔案，仍維持衝突狀態。**Save & Mark as Resolved** 在沒有剩餘衝突時一併暫存該檔。兩者都不會繼續 merge 或 rebase。若讀取後檔案、HEAD 或 index 已變動，就不寫入。
+- 其中一側刪除檔案時，可保留檔案或選 **Delete File…**。
+- 支援 1 MiB 以內、換行一致的 UTF-8 文字檔，其餘請用編輯器處理。Repo 所在機器需有 Bash。
+
+![待審閱的 AI 建議](screenshot/demo-conflict-ai.png)
 
 ### 修改 commit 訊息
 
@@ -410,9 +448,10 @@ Git Tree 會放在 Herdr 預設 layout 右側的面板裡，tab bar 右上角、
 | `diff/diff.js`、`diff/diff-*.js`、`diff/pickaxe.js` | 共用差異工具列、雙欄排版、行內標記、圖片比較、檔案樹與程式碼搜尋命中行 |
 | `staging/work.js`／`staging/work-git.js` | Worktree staging popup 與單檔 Git 操作 |
 | `staging/partial.js` | 單行／hunk patch 與安全套用 Git 操作 |
-| `staging/resolve-git.js` | Mark as Resolved 的衝突檔案核對與暫存 |
+| `staging/conflict.js`、`staging/conflict-view.js`、`staging/conflict-text.js` | 衝突視窗、衝突標記解析與套用建議 |
+| `staging/resolve-git.js` | 衝突檔案的核對、寫入與暫存 |
 | `ai/ai-commit.js` | 共用的 Ask *agent* to commit prompt、目標選擇與送出 |
-| `ai/ai-draft.js`、`ai/ai-request.js`、`ai/ai-release.js` | 產生 Commit、MR / PR 和版本說明草稿的提示、結構化結果回傳與取消等待 |
+| `ai/ai-draft.js`、`ai/ai-request.js`、`ai/ai-release.js`、`ai/ai-conflict.js` | 產生 Commit、MR / PR、版本說明和衝突解法草稿的提示、結構化結果回傳與取消等待 |
 | `rebase/rebase.js` | Interactive rebase 視窗；以同一個 mod 的 window 開啟（`props.rebase`） |
 | `mod.json` | 放置設定與指令面板項目 |
 | `git-tree.svg` | 圖示 |

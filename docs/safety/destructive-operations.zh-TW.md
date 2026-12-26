@@ -21,7 +21,7 @@ git clean -nd
 | 入口 | 會改動什麼 | 要保留什麼就不能這樣做 |
 |---|---|---|
 | Staging → Unstage | 把所選內容移出 index，不還原工作檔。 | 若 index 裡有一份不同於 HEAD 和工作檔的版本，先保留該版本。 |
-| Staging → Discard | 確認後，追蹤檔以 **index** 為來源執行 `restore --worktree`；未追蹤檔則對該路徑 `clean -f`。衝突、子模組和巢狀 repo 有額外限制。 | 要留未暫存內容就不要確認。整檔只重查路徑與狀態，不逐位元組核對；只想刪一部分可用 Discard selected／hunk。 |
+| Staging → Discard、Discard All | 確認後，追蹤檔以 **index** 為來源執行 `restore --worktree`；未追蹤檔則對該路徑 `clean -f`。衝突、子模組和巢狀 repo 有額外限制。 | 要留未暫存內容就不要確認。整檔只重查路徑與狀態，不逐位元組核對，因此確認期間若有代理仍在編輯同一批檔案，新內容也會一併捨棄；Discard All 只處理確認時列出的檔案，之後新增的不受影響；只想刪一部分可用 Discard selected／hunk。 |
 | 變更列右鍵 → Discard all changes | 再次點選後，在該列工作樹先 `reset --hard HEAD`，成功才 `clean -fd`。丟棄已暫存和未暫存修改，再清除非忽略的未追蹤檔與目錄。 | 不受 Staging 篩選或勾選限制，沒有逐檔快照。`clean` 沒有 `-x`，但 hard reset 仍可能移除妨礙還原追蹤檔的路徑。第二步失敗不會撤銷第一步。 |
 | 檔案右鍵、File History → Restore this version／Restore HEAD version | 將歷史一般檔寫到目前的目標路徑，不改 index。預覽綁定來源、HEAD、index、檔案內容與權限；該路徑有未提交的變更時須再次確認，只有已暫存的變更或未追蹤的同名檔也算。 | 這不是「取消暫存」。先保留目前工作檔；不支援衝突、符號連結、子模組或穿越巢狀 repo。 |
 | Commit 右鍵 → Reset | `--soft` 移動 HEAD、保留 index 和工作檔；`--mixed` 另將 index 重設為目標；`--hard` 連工作檔一起重設。只有 hard 要再確認。 | 三者都可能讓原提交離開目前分支；hard 不等同於 Discard all，沒有接著跑全目錄 `clean`。 |
@@ -33,6 +33,7 @@ git clean -nd
 - **Amend**：[HEAD 訊息編輯](../../main.js) 重查 HEAD OID，使用 `--amend --only`，已暫存內容不併入；[Amend previous commit](../../staging/work.js) 會併入全部暫存內容，選擇保留舊訊息也一樣。兩者都可能改寫已發布歷史；追蹤 ref 的提示不是伺服器即時狀態。
 - **Rebase／Merge**：[Branch Manager](../../refs/action-git.js) 核對目前分支、HEAD 和所選 tip，用 OID 操作並停用 autostash；圖上拖曳則依選單中的 ref 執行，Merge 會先切到來源分支。[Interactive rebase](../../rebase/rebase.js) 對線性歷史使用 `-i --autostash`，有 Drop 時需再確認。不要在編排期間從別處切分支或提交；Start 沒有重查整份待重放清單。要在共享歷史抵銷一筆變更，可考慮 Revert，合併提交以第一個 parent 為主線。
 - **衝突**：[提示列](../../views/conflict.js) 的 Abort 放棄當次 merge、rebase、cherry-pick 或 revert，可能捨棄解衝突時的手動修改。要保留這些修改先另存。Abort 不是一般復原鍵，也不適用於 stash apply。cherry-pick 停下且追蹤檔沒有任何變更時，Continue 會換成 **Skip**：不套用這一筆，後面還有提交就接著套用；拒絕條件見[衝突狀態圖](git-operation-safety.zh-TW.md#衝突標記解決與繼續是兩個動作)。
+- **批次中斷**：Abort 會一併移除已完成的提交，因此先顯示筆數，再按一次才執行；要保留就用 **Stop Here**（若有提供）或在終端機執行 `--quit`。
 
 ## Stash：套用與移除不是同一步
 

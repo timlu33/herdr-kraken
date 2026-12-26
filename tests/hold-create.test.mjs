@@ -16,7 +16,7 @@ const hook = registerHooks({
     return name === "herdr" ? { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(host)}` } : next(name, context);
   },
 });
-const { createHold, holdPreview, listHoldTargets, readHoldTarget } = await import("../refs/hold-create.js");
+const { createHold, holdPreview, listHoldTargets, readHoldTarget, reviewHoldTarget } = await import("../refs/hold-create.js");
 const { changeTag, invalidateTags, remoteTags } = await import("../refs/tag-git.js");
 hook.deregister();
 
@@ -39,19 +39,20 @@ function fixture(t) {
   return { ctx, git, bare, commit, base, left, right, tag };
 }
 
-test("pick a real merge and suggest only the source issue; ambiguous and invalid IDs need manual input", async t => {
+test("pick a real merge and suggest a label from the source branch only; invalid labels have no preview", async t => {
   const { ctx, left, right, tag, commit } = fixture(t);
   const choices = await listHoldTargets(ctx);
   assert.deepEqual(choices.map(item => item.sha), [tag.hash]);
   const target = await readHoldTarget(ctx, choices[0].sha);
-  assert.equal(target.id, "JXDC-3801");
-  assert.equal(holdPreview(target.id, new Date(2026, 11, 22)), tag.name);
+  assert.equal(target.label, "JXDC-3801");
+  assert.equal(holdPreview(target.label, new Date(2026, 11, 22)), tag.name);
   const github = commit("Merge pull request #3 from team-42/feature/JXDC-7", left, right);
-  assert.equal((await readHoldTarget(ctx, github)).id, "JXDC-7");
-  for (const subject of ["Merge feature/plain into release/JXDC-23", "Merge feature/JXDC-12_APP-34 into trunk"]) {
-    assert.equal((await readHoldTarget(ctx, commit(subject, left, right))).id, "");
+  assert.equal((await readHoldTarget(ctx, github)).label, "JXDC-7");
+  for (const [subject, label] of [["Merge feature/plain into release/JXDC-23", "plain"],
+    ["Merge feature/jxdc-12_APP-34 into trunk", "JXDC-12_APP-34"], ["Login rework into trunk", ""]]) {
+    assert.equal((await readHoldTarget(ctx, commit(subject, left, right))).label, label);
   }
-  for (const bad of ["feature/JXDC-123", "JXDC-1 other", "APP-0", "APP-012", "42-12", ""]) assert.equal(holdPreview(bad), "");
+  for (const bad of ["feature/JXDC-123", "JXDC-1 other", "-x", ".x", "a..b", "a.", "a.lock", "登入", ""]) assert.equal(holdPreview(bad), "");
   assert.equal(holdPreview("app2-7", new Date(2026, 0, 2)), "hold/0102_APP2-7");
 });
 
@@ -75,7 +76,7 @@ test("a differently named remote never substitutes for origin; explicit local ho
   git("remote", "add", "upstream", bare);
   await assert.rejects(createHold(ctx, tag, true), /No origin/);
   await assert.rejects(createHold(ctx, { ...tag, message: "  \n" }, false), /reason/);
-  for (const name of ["release/1222_JXDC-3801", "hold/1222_feature/JXDC-3801", "hold/1221_JXDC-3801", "hold/1222_APP-0"]) {
+  for (const name of ["release/1222_JXDC-3801", "hold/1222_feature/JXDC-3801", "hold/1221_JXDC-3801", "hold/1222_"]) {
     await assert.rejects(createHold(ctx, { ...tag, name }, false), /Invalid hold tag/);
   }
   assert.equal(git("tag"), "");
@@ -83,20 +84,53 @@ test("a differently named remote never substitutes for origin; explicit local ho
   assert.equal(row.type, "annotated");
   assert.equal(row.message, tag.message);
   assert.equal(row.hash, tag.hash);
-  await assert.rejects(createHold(ctx, { ...tag, message: "replacement" }, false), /already exists locally/);
+  await assert.rejects(createHold(ctx, { ...tag, message: "replacement" }, false), /already on hold locally/);
   assert.equal(git("rev-parse", `refs/tags/${tag.name}`), row.oid);
   assert.equal(git("-C", bare, "tag"), "");
 });
 
 test("recheck origin even after a clean cache and block duplicate names before creating a local ref", async t => {
-  const { ctx, git, bare, tag } = fixture(t);
+  const { ctx, git, bare, left, tag } = fixture(t);
   git("init", "-q", "--bare", bare);
   git("remote", "add", "origin", bare);
   await remoteTags(ctx, "origin", true);
-  git("push", "-q", "origin", `${tag.hash}:refs/tags/${tag.name}`);
+  git("push", "-q", "origin", `${left}:refs/tags/${tag.name}`);
   for (const push of [true, false]) await assert.rejects(createHold(ctx, tag, push), /already exists on origin/);
   assert.equal(git("tag"), "");
-  assert.equal(git("-C", bare, "rev-parse", `refs/tags/${tag.name}`), tag.hash);
+  assert.equal(git("-C", bare, "rev-parse", `refs/tags/${tag.name}`), left);
+});
+
+test("one merge has one hold, under any name or date, locally or on origin", async t => {
+  const { ctx, git, bare, tag } = fixture(t);
+  git("init", "-q", "--bare", bare);
+  git("remote", "add", "origin", bare);
+  const next = { ...tag, name: "hold/1223_other", date: new Date(2026, 11, 23) };
+  git("push", "-q", "origin", `${tag.hash}:refs/tags/hold/1104_jxdc-3801`);
+  await assert.rejects(createHold(ctx, next, false), /already on hold on origin as hold\/1104_jxdc-3801/);
+  git("push", "-q", "origin", ":refs/tags/hold/1104_jxdc-3801");
+  git("tag", "v1", tag.hash);
+  assert.equal((await reviewHoldTarget(ctx, tag.hash)).label, "JXDC-3801");
+  await createHold(ctx, tag, false);
+  await assert.rejects(reviewHoldTarget(ctx, tag.hash), /already on hold locally as hold\/1222_JXDC-3801/);
+  await assert.rejects(createHold(ctx, next, false), /already on hold locally/);
+  assert.equal(git("tag"), `${tag.name}\nv1`);
+});
+
+test("another merge of the same issue gets a numbered name; letter case alone never makes a name free", async t => {
+  const { ctx, git, bare, commit, left, right, tag } = fixture(t);
+  git("init", "-q", "--bare", bare);
+  git("remote", "add", "origin", bare);
+  await createHold(ctx, tag, false);
+  const hash = commit("Merge branch 'feature/JXDC-3801_fix' into 'trunk'", left, right);
+  const { label, names } = await reviewHoldTarget(ctx, hash);
+  const name = holdPreview(label, tag.date, names);
+  assert.equal(name, "hold/1222_JXDC-3801_2");
+  git("push", "-q", "origin", `${left}:refs/tags/hold/1222_jxdc-3801_2`);
+  const taken = await createHold(ctx, { ...tag, name, hash }, false).catch(e => e);
+  assert.match(taken.message, /hold\/1222_JXDC-3801_2 already exists on origin/);
+  const free = holdPreview(label, tag.date, names.concat(taken.names));
+  assert.equal(free, "hold/1222_JXDC-3801_3");
+  assert.equal((await createHold(ctx, { ...tag, name: free, hash }, false)).hash, hash);
 });
 
 test("retry uses the original endpoint and annotated object after a failed push", async t => {

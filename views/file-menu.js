@@ -5,6 +5,7 @@ import { openHistory } from "../history/history.js";
 import { openAdvanced } from "../search/open.js";
 import { openRestore } from "../history/restore.js";
 import { applyResolve, previewResolve } from "../staging/resolve-git.js";
+import { openConflict } from "../staging/conflict.js";
 
 const OPEN = "git-tree.fileMenuOpen";
 const RESOLVE_OPEN = "git-tree.resolveOpen";
@@ -32,7 +33,10 @@ export function openFileMenu(c) {
   add("absolute", "Copy File Path", true);
   add("relative", "Copy Relative Path");
   add("name", "Copy File Name");
-  if (c.work && c.conflict) add("resolve", "Mark as Resolved…", true);
+  if (c.work && c.conflict) {
+    add("conflict", "Resolve Conflicts…", true);
+    add("resolve", "Mark as Resolved…");
+  }
   if (version && !c.conflict && (c.work || !c.deleted)) {
     add("restore", c.work ? `Restore ${c.hash.slice(0, 8)} version…` : "Restore this version…", true);
   }
@@ -125,6 +129,8 @@ function choose(v, item, cx) {
   }
   if (action === "search") {
     openAdvanced(c, c.path);
+  } else if (action === "conflict") {
+    openConflict(c, c.path, c.agent);
   } else if (action === "resolve") {
     openResolve(c);
   } else if (action === "restore") {

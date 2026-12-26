@@ -10,9 +10,9 @@ The screenshots use a demo repo (`acme-api`; authors and content are fictional).
 
 ## The graph
 
-- **Branch graph**: reads the latest 500 commits of `git log --all --date-order` and lays out branch lines and merge curves in lanes. Lane colors come from the theme's ANSI colors. HEAD is a hollow ring; other commits are solid dots.
+- **Branch graph**: reads the latest 500 commits reachable from branches, remote branches, tags and worktree HEADs in `--date-order`, and lays out branch lines and merge curves in lanes. Lane colors come from the theme's ANSI colors. HEAD is a hollow ring; other commits are solid dots. Commits kept only by other refs (such as a tool's `refs/orca/*`, or `refs/pull/*` and `refs/notes/*`) are not shown.
 - **Ref labels**: local branches are green, remote branches cyan, tags yellow and `hold/` tags orange (see [Release Hold](#release-hold)). The current branch is bold and marked with `●`.
-- **Uncommitted changes**: every changed worktree gets a dashed row above its HEAD, labeled with its branch and folder and counts of added `+`, modified `~`, deleted `−` and conflicted `!` files. Click it to open a draggable staging popup with separate **Unstaged Files** and **Staged Files** lists. Stage or unstage one file or all files; click a file for its text diff or image preview. **Discard** requires confirmation and only removes unstaged changes, preserving staged content; untracked files are permanently deleted. Conflicted files cannot be discarded here. Right-click the row for Ask *agent* to commit, Stash and Discard all.
+- **Uncommitted changes**: every changed worktree gets a dashed row above its HEAD, labeled with its branch and folder and counts of added `+`, modified `~`, deleted `−` and conflicted `!` files. If the current worktree's HEAD isn't loaded (older than the loaded commits, or filtered out), its row stays on top, marked `HEAD not loaded`. Click it to open a draggable staging popup with separate **Unstaged Files** and **Staged Files** lists. Stage or unstage one file or all files; click a file for its text diff or image preview. **Discard** requires confirmation and only removes unstaged changes, preserving staged content; untracked files are permanently deleted. Conflicted files cannot be discarded here. Right-click the row for Ask *agent* to commit, Stash and Discard all.
 - **Stashes**: each stash is a hollow square above the commit it is based on, joined to that commit by a dashed lane on the right.
 - **Load more**: when history exceeds the current limit, a "Load 500 more" row appears at the bottom.
 
@@ -46,7 +46,7 @@ The screenshots use a demo repo (`acme-api`; authors and content are fictional).
 | Action | Effect |
 |---|---|
 | Click a row | Select it and show details below (hash, author, date, message, selectable) and the changed files; click again to collapse |
-| Click Uncommitted changes | Open that worktree's staging popup: Stage / Stage All, Unstage / Unstage All, confirmed per-file Discard, commit message and Commit all staged (N), or ask AI for a commit message |
+| Click Uncommitted changes | Open that worktree's staging popup: Stage / Stage All, Unstage / Unstage All, confirmed Discard / Discard All (staged content is kept), commit message and Commit all staged (N), or ask AI for a commit message |
 | Click a file name in details | Open that file's diff for this commit in a draggable window (merge commits diff against the first parent) |
 | Click an image file in details | Preview the image at that commit (or the working copy for uncommitted files); deleted images show the previous version. Supports PNG, JPEG, GIF, WebP, BMP, ICO, TIFF and SVG, up to 10 MiB |
 | Click ＋/− beside a staging diff line | Immediately stage or unstage a line; consecutive replacements stay together. Click text instead to select just one side |
@@ -168,10 +168,34 @@ Click **Tags** in the graph header or switch from **Branches**. Search all tags 
 
 ![Release holds for pending UAT](screenshot/demo-holds.png)
 
-- Right-click the **two-parent merge into trunk** → **Hold for Release…**, or open **Tags → Holds → + New Hold**. Check the merge SHA, Jira ID and reason. Enter the ID manually if needed. `feature/JXDC-3801_login_fix` becomes `hold/1222_JXDC-3801` on December 22. The date marks the first hold, not an expiry.
-- **Push tag to origin** starts checked. This can trigger tag pipelines. An existing name is never replaced. When origin is configured, creation checks it for duplicates even for local-only holds. A failed push keeps the annotated local tag; use **Retry Push**.
+- Right-click the **two-parent merge into trunk** → **Hold for Release…**, or open **Tags → Holds → + New Hold**. Check the merge SHA, label and reason. The label defaults to the source branch's Jira IDs, or to the branch name without one; edit it if needed. `feature/JXDC-3801_login_fix` becomes `hold/1222_JXDC-3801` on December 22. The date marks the first hold, not an expiry.
+- **Push tag to origin** starts checked. This can trigger tag pipelines. An existing name is never replaced; the form offers a numbered name for you to review. A merge can have only one hold. When origin is configured, creation checks it for duplicates even for local-only holds. A failed push keeps the annotated local tag; use **Retry Push**.
 - Local `hold/` labels are orange. Right-click one for details, **View Changes** against the first parent, or **Open Hold Manager**. Search by date prefix, Jira ID, SHA or local annotation. **Refresh origin** checks the shared tags; fetch a remote-only tag to read its reason. Previous release selection ignores holds.
 - After UAT passes, choose **Unhold** and confirm the deletion scope. Matching tags are removed from origin first, then locally. A tag on just one side is removed only there. Conflicting objects or a changed preview stop deletion. Other clones keep their own local tags. No release branch is created, reverted or restored.
+
+### Release Line
+
+![Preview the next version before cutting it](screenshot/demo-release-preview.png)
+
+![Review held merges to revert](screenshot/demo-release-exclude.png)
+
+![Select merges to restore](screenshot/demo-release-line.png)
+
+![Review the target, order and expected conflicts](screenshot/demo-release-restore.png)
+
+![A batch stopped on a conflict](screenshot/demo-release-stopped.png)
+
+- Open **Tags → Holds → Release Line…**, or use a branch's menu in **Branches**. Choose the trunk once per repository, then the release branch or tag. **Compare with** is optional; choose the previous version.
+- Each two-parent trunk merge is shown as **Included**, **Excluded**, **Restored** or **Not in line**, following reverts and cherry-picks in the commit history. A cherry-pick without `-x` is matched by author, author time and title. Anything less certain is listed under **Needs review**.
+- **Create Release…** in **Tags → Holds** starts from your saved trunk or local `trunk`. In **Release Line**, set **Line** and optionally **Compare with** first to choose another starting point. The preview compares expected conflicts and suggests a cut when possible. Choose a commit, enter a new branch name and worktree path, then confirm. The new line opens without switching your original checkout.
+- **To restore**, continue the previous version and choose the checked-out release branch as the line. **Select Suggested** picks trunk merges that this line lacks and nobody holds; click a row or press Space to change it. **Restore…** shows the target, order and expected conflicts. Confirm once more to run `git cherry-pick -x -m 1`, oldest first. Nothing is pushed.
+- **When it stops on a conflict**, the same [bar](#conflicts) as in the main view appears. Resolve, then Continue with the rest. You can close the window and go on later.
+- **Exclude → Select Suggested** selects held merges still present, except previous shipments and uncertain comparisons. Refresh origin in Holds first for shared tags. Click rows or press Space to adjust. **Review Exclude** shows the target, newest-first order and expected conflicts. Confirm to run `git revert --no-edit -m 1` on the original merges. This never removes Hold tags. Switching between Exclude and Restore clears selection.
+- **Afterwards**, check the result with the same comparison, then build and test.
+- Confirm **Excluded in …, included now**: these were left out last time and have no hold now. **Only on …, not in this line** lists fixes made directly on the previous release; bring them back to the trunk if they are still needed.
+- Check **On Hold but included** first. **Already shipped, still on Hold** lists holds that may need Unhold. Also read **Other commits**: a restored change with a rewritten message appears only there.
+- **Copy Report** copies Markdown. Paste it somewhere lasting if the release branch will be deleted.
+- Batches require a clean tracked worktree on a local branch other than trunk. Nothing is automatically pushed. The conflict estimate needs Git 2.45 or later. Only the latest 500 two-parent trunk merges are listed; squash merges are unsupported. Build and test before pushing.
 
 ### AI Release Notes
 
@@ -215,7 +239,7 @@ Commit:
 
 Stash: Apply uses the selected SHA. Pop applies that SHA and removes the entry only on success. Pop and Drop check the slot and SHA; refresh if the list moved. Copy stash SHA remains available. Editing a message checks the entire stack and backs up the original reflog before replacement. Pop, Drop and editing require Python 3.8+ and file-based Git refs on the repository machine. After an interruption, check the stash list and working tree before retrying; the original reflog may remain as `git-tree-backup-*` in the Git common directory.
 
-For a conflicted working file, choose **Mark as Resolved…** to stage the current file or its deletion after confirmation. Suspected conflict markers trigger an extra warning. This does not continue a merge or rebase.
+For a conflicted working file, choose **Resolve Conflicts…** to open the [conflict window](#conflicts), or **Mark as Resolved…** to stage the current file or its deletion after confirmation. Suspected conflict markers trigger an extra warning. This does not continue a merge or rebase.
 
 Uncommitted changes: Ask *agent* to commit, Stash all changes (`git stash push --include-untracked`), Discard all changes (`git reset --hard HEAD` then `git clean -fd`: untracked files are deleted, ignored files are kept).
 
@@ -262,7 +286,7 @@ Right-click a source branch. If the lookup succeeds and finds no open request, c
 
 After opening a file in **Uncommitted changes**, press Esc to close the diff and return focus to the file list. Press Esc again to close the popup.
 
-Filter either list by path. Use checkboxes or Cmd/Ctrl-click to toggle files and Shift-click for a range. Changing the filter clears selection. **Stage visible** and **Unstage visible** only affect matching files; conflicts cannot be staged here. Clicking a filename still opens the diff.
+Filter either list by path. Use checkboxes or Cmd/Ctrl-click to toggle files and Shift-click for a range. Changing the filter clears selection. **Stage visible** and **Unstage visible** only affect matching files; conflicts cannot be staged here. Clicking a filename still opens the diff, or the [conflict window](#conflicts) for a conflicted file.
 
 **Commit all staged (N)** uses the entire index (N files), including hidden files. Drafts are saved locally in Herdr by machine, worktree and branch (commit when detached). Closing the window or failing a hook preserves the draft. **Clear draft** removes it. When HEAD or staged content changes, regenerate or review and acknowledge the draft before using it. AI reads a fixed staged snapshot.
 
@@ -275,12 +299,26 @@ Filter either list by path. Use checkboxes or Cmd/Ctrl-click to toggle files and
 
 When a merge, rebase, cherry-pick or revert stops on conflicts, a bar under the title names the operation and the number of conflicted files:
 
-- **Open Changes**: opens the staging popup to review conflicted files and stage them after resolving them in your editor.
+- **Open Changes**: opens the staging popup. Click a conflicted file or **Resolve…** to resolve it there, or edit it elsewhere and choose **Mark as Resolved…**.
 - **Continue**: enabled once all conflicts are resolved and staged; uses the message git prepared, without an editor. Merges finish with `git commit --no-edit`.
 - **Skip _SHA_** replaces Continue when a cherry-pick has no conflicts or tracked changes. Check that the resolution is what you want. Skip omits this commit and resumes any remaining picks. Untracked files are not staged. If tracked edits are unstaged and nothing is staged, use **Open Changes** to review them first.
-- **Abort**: abandons the operation at any time.
+- **Abort**: abandons the operation. If a batch already made commits, it first shows how many will be removed; press again to confirm.
+- **Batch progress**: when several commits are picked or reverted at once, the bar shows how many are done and left, including batches started in a terminal.
+- **Stop Here** keeps the finished commits and ends the batch. It appears when you committed this one yourself, since Git can no longer rewind and Abort is disabled; or when a local file blocks this one. In that case there is no Continue, because Git would skip it without a warning. Move the file, then run the rest again.
 
 ![Empty cherry-pick with the commit to skip](screenshot/demo-empty-pick.png)
+
+**Resolve…** handles one file at a time:
+
+![Choosing a side and editing the result](screenshot/demo-conflict.png)
+
+- **Accept Current**, **Accept Incoming** or **Accept Both** fills in the selected conflict. You can also edit the result directly. During a rebase, Current is the branch you are rebasing onto and Incoming is your commit being replayed; the headings say so.
+- **Ask *agent* to resolve** sends the file's current text, including unsaved edits, to the repository's running agent. Suggestions with a short explanation only fill in the editor. Conflicts it cannot decide, or that you changed meanwhile, are left alone. **Undo AI** restores the previous text.
+- **Save** writes the file and keeps it conflicted. **Save & Mark as Resolved** also stages that file, once no conflicts are left. Neither continues the operation. If the file, HEAD or index changed since it was read, nothing is written.
+- If one side deleted the file, keep it or choose **Delete File…**.
+- Text files up to 1 MiB in UTF-8 with consistent line endings are supported. Resolve others in your editor. Requires Bash on the repository machine.
+
+![AI suggestion to review](screenshot/demo-conflict-ai.png)
 
 ### Amending the message
 
@@ -410,9 +448,10 @@ See the [developer documentation (Traditional Chinese)](docs/README.md) for arch
 | `diff/diff.js`, `diff/diff-*.js`, `diff/pickaxe.js` | Shared diff controls, split layout, highlighting, image comparison, file tree and Code Search matches |
 | `staging/work.js` / `staging/work-git.js` | Worktree staging popup and per-file Git operations |
 | `staging/partial.js` | Single-line/hunk patches and guarded Git apply |
-| `staging/resolve-git.js` | Conflict file checks and staging for Mark as Resolved |
+| `staging/conflict.js`, `staging/conflict-view.js`, `staging/conflict-text.js` | Conflict window, conflict marker parsing and applying suggestions |
+| `staging/resolve-git.js` | Conflict file checks, guarded writes and staging |
 | `ai/ai-commit.js` | Shared Ask *agent* to commit prompt, target selection and dispatch |
-| `ai/ai-draft.js`, `ai/ai-request.js`, `ai/ai-release.js` | Draft-only commit, MR / PR and release notes prompts, structured results and cancellation |
+| `ai/ai-draft.js`, `ai/ai-request.js`, `ai/ai-release.js`, `ai/ai-conflict.js` | Draft-only commit, MR / PR, release notes and conflict prompts, structured results and cancellation |
 | `rebase/rebase.js` | Interactive rebase window; opened as a window of the same mod (`props.rebase`) |
 | `mod.json` | Placement settings and the command palette entry |
 | `git-tree.svg` | Icon |

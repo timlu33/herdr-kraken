@@ -6,18 +6,18 @@
 
 ## Cherry-pick 沒有可提交的差異
 
-解完衝突後保留目前分支的內容，或套用已存在的變更，都可能留下 `CHERRY_PICK_HEAD` 但沒有暫存差異。[工作樹摘要](../../git/worktree.js) 依目前工作樹的 porcelain 狀態區分衝突、已暫存、僅有未暫存的追蹤檔和空結果。[提示列](../../views/conflict.js) 只在最後一種情況將 Continue 換成 **Skip 加上短 SHA**。這不是判斷兩筆提交語意相同，不自動跳過或建立空提交。
+解完衝突後保留目前分支的內容，或套用已存在的變更，都可能留下 `CHERRY_PICK_HEAD` 但沒有暫存差異。[工作樹摘要](../../git/worktree.js) 依目前工作樹的 porcelain 狀態區分衝突、已暫存、僅有未暫存的追蹤檔和空結果。[提示列](../../views/conflict.js) 只在最後一種情況將 Continue 換成 **Skip 加上短 SHA**。這不是判斷兩筆提交語意相同，不自動跳過或建立空提交。批次停在其他位置時的按鈕，見 [Release Line 的中斷與恢復](release-line.zh-TW.md#g中斷與恢復)。
 
 驗收：保留我方內容並標記解決後，跳過單筆不移動 HEAD；若還有下一筆，Git 會接著套用。改成保留對方變更並暫存則可 Continue。預覽後修改追蹤檔或換掉待套用提交，舊的 Skip 必須拒絕，保留新內容並刷新。四種狀態如何轉移、Skip 何時拒絕，見[操作安全的狀態圖](../safety/git-operation-safety.zh-TW.md#衝突標記解決與繼續是兩個動作)。
 
 ## 哪些提交會進入圖中？
 
-[graph/quick.js](../../graph/quick.js) 預設讀 `git log --date-order --exclude=refs/stash --all`，另外讀 stash 清單，避免把 stash 的 index 等內部提交當成一般歷史。[git/log.js](../../git/log.js) 保留完整 SHA、父提交順序與 ref 類別。起始上限 500 筆，Git 多讀一筆以判斷是否顯示 **Load 500 more**；按下後提高上限、重讀並重排整段歷史，不是接上一張獨立的圖。
+[graph/quick.js](../../graph/quick.js) 預設讀 `git log --date-order --exclude=refs/* --all --branches --remotes --tags`：排除 `refs/*` 後，`--all` 只剩各工作樹的 HEAD，因此起點是分支、遠端分支、標籤與工作樹 HEAD。其他工具用自有 ref（如 `refs/orca/*`）保留的提交沒有標籤可說明來源，所以不畫，ref 本身不受影響。Stash 清單另外讀取，避免把 stash 的 index 等內部提交當成一般歷史。[git/log.js](../../git/log.js) 保留完整 SHA、父提交順序與 ref 類別。起始上限 500 筆，Git 多讀一筆以判斷是否顯示 **Load 500 more**；按下後提高上限、重讀並重排整段歷史，不是接上一張獨立的圖。
 
 ```mermaid
 flowchart TD
     Log["git log：歷史條件與上限加一"] --> Page["保留上限內的 commits 和完整父清單"]
-    Page --> Work["withWork：插入已載入 HEAD 的變更列"]
+    Page --> Work["withWork：插入各工作樹的變更列"]
     Status["各工作樹的路徑、HEAD、狀態計數"] --> Work
     Work --> Layout["layoutGraph：依等待中的 SHA 分配線道"]
     Layout --> Mark["markWork：標出工作樹虛線的終點"]
@@ -41,7 +41,7 @@ flowchart TD
 
 [graph/layout.js](../../graph/layout.js) 依子提交先於父提交的順序逐列處理。每條線道（lane）記住下一個要連到的 SHA。
 
-1. 先插入有變更且 HEAD 已載入的工作樹。當前工作樹放最上方，其他工作樹放在各自 HEAD 上方；即使共用 HEAD，也以路徑區別。
+1. 先插入有變更的工作樹。當前工作樹放最上方，HEAD 未載入時仍顯示，但不畫虛線並標示 `HEAD not loaded`；其他工作樹只在 HEAD 已載入時放在其上方。即使共用 HEAD，也以路徑區別。
 2. 找出等待本列 SHA 的欄位作為節點位置 `col`；沒有就用第一個空欄。通往本列的線記入 `into`，其他繼續穿過的線記入 `through`。
 3. 用 `out` 記往父提交的線。已有人等待同一父提交就共用該線，否則第一個父提交沿用本欄，其餘父提交取空欄。合併提交因此能分出多條線，遇到共同祖先又能合流。
 4. 工作樹的虛線到 HEAD 或接上真實歷史處為止。最後才把 stash 插在第一個父提交上方，共用最右側額外一欄，不改變已排好的分支線。
@@ -72,7 +72,7 @@ flowchart TD
 
 因此**兩個子提交不一定對應兩條 `into`**：B 的線已在上一列接回欄 0。加回工作樹後，另一工作樹的虛線只需彎入原本通往 B 的線，不應把 M → B 的歷史畫成虛線。同一基底上的多筆 stash 依清單順序共用側欄，不能從相鄰方塊推論它們互為父子。
 
-**斷線不等於根提交。** 若父提交超出頁面、被條件排除，或是 First Parent 略過的其他父提交，就不畫那條線，也不把下一筆可見提交冒充父提交。[graph/render.js](../../graph/render.js) 顯示 `hidden parent` 數量，原始父提交仍供操作和 diff 使用。工作樹的 HEAD 或 stash 基底未載入時，對應節點也不會出現。
+**斷線不等於根提交。** 若父提交超出頁面、被條件排除，或是 First Parent 略過的其他父提交，就不畫那條線，也不把下一筆可見提交冒充父提交。[graph/render.js](../../graph/render.js) 顯示 `hidden parent` 數量，原始父提交仍供操作和 diff 使用。其他工作樹的 HEAD 或 stash 基底未載入時，對應節點不會出現；當前工作樹的節點則保留，只省略連線。
 
 例如只剩 M、A、C 可見時，M 標示一個隱藏父提交，仍能查看它和第一個父提交 A 的差異。**First Parent** 只追各起點的第一親，即使 B 因另一個起點仍在圖上，M 也不會連向它；**Exclude Merge** 則可能直接移除 M 這一列。
 
@@ -87,6 +87,8 @@ flowchart TD
 ## 如何驗證
 
 在專案根目錄執行 `node --test tests/graph.test.mjs tests/graph-quick.test.mjs tests/work-git.test.mjs`；`work-git` 的 Stash 案例需要 Python 3.8+ 和 Git `files` refs 後端。核對上述四列只占兩欄，且兩份共用 HEAD 的工作樹仍有不同列。另在 Herdr 對有合併提交的分支開 **Current Branch Only**，依次切換 **First Parent** 和 **Exclude Merge**，用 `git show -s --format=%P <合併提交的完整SHA>` 核對第一親與隱藏數量；重設後，隱藏 stash 不應改動任何一般提交的線道。
+
+HEAD 未載入時，當前工作樹的變更列仍應在最上方。
 
 - [graph.test.mjs](../../tests/graph.test.mjs)：合併分岔與合流、共用 HEAD 的工作樹、stash 基底與寬字標籤。
 - [graph-quick.test.mjs](../../tests/graph-quick.test.mjs)：先篩選再分頁、隱藏父提交不亂接線、顯示切換及多次跳轉後復原。

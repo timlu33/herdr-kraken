@@ -3,6 +3,7 @@ import { initDiff, renderDiff, closeDiff } from "../diff/diff.js";
 import { initRebase, renderRebase, closeRebase } from "../rebase/rebase.js";
 import { initForce, renderForce } from "../remote/force.js";
 import { initWorkFiles, renderWorkFiles, closeWorkFiles } from "../staging/work.js";
+import { initConflict, renderConflict, closeConflict } from "../staging/conflict.js";
 import { initRequest, renderRequest, closeRequest } from "../providers/request.js";
 import { initCompare, renderCompare, closeCompare } from "../compare/compare.js";
 import { initFileMenu, renderFileMenu, closeFileMenu } from "../views/file-menu.js";
@@ -17,6 +18,7 @@ import { initTrees, renderTrees, closeTrees } from "../trees/manager.js";
 import { initCreate, renderCreate, closeCreate } from "../trees/create.js";
 import { initBranchActions, renderBranchActions, closeBranchActions } from "../refs/actions.js";
 import { initAdvanced, renderAdvanced, closeAdvanced } from "../search/manager.js";
+import { initReleaseLine, renderReleaseLine, closeReleaseLine } from "../release/manager.js";
 
 const routes = [
   ["advancedSearch", { init: initAdvanced, render: renderAdvanced, close: closeAdvanced }],
@@ -26,6 +28,7 @@ const routes = [
   ["tagForm", { init: initTagForm, render: renderTagForm, close: closeTagForm }],
   ["tagDetails", { init: initTagDetails, render: renderTagDetails, close: closeTagDetails }],
   ["releaseNotes", { init: initReleaseNotes, render: renderReleaseNotes, close: closeReleaseNotes }],
+  ["releaseLine", { init: initReleaseLine, render: renderReleaseLine, close: closeReleaseLine }],
   ["recovery", { init: initRecovery, render: renderRecovery, close: closeRecovery }],
   ["refsManager", { init: initManager, render: renderManager, close: closeManager }],
   ["menu", { init: initMenu, render: renderMenu, close: closeMenu }],
@@ -33,6 +36,7 @@ const routes = [
   ["rebase", { init: initRebase, render: renderRebase, close: closeRebase }],
   ["forcePush", { init: initForce, render: renderForce }],
   ["workFiles", { init: initWorkFiles, render: renderWorkFiles, close: closeWorkFiles }],
+  ["conflict", { init: initConflict, render: renderConflict, close: closeConflict }],
   ["createRequest", { init: initRequest, render: renderRequest, close: closeRequest }],
   ["compare", { init: initCompare, render: renderCompare, close: closeCompare }],
   ["fileMenu", { init: initFileMenu, render: renderFileMenu, close: closeFileMenu }],

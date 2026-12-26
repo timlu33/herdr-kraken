@@ -11,6 +11,7 @@ const ERRORS = {
   36: "The worktree path already exists. Choose a new folder.",
   37: "Choose an absolute path outside Git metadata, without . or .. components.",
   38: "The remote-tracking ref is ambiguous. Select a different branch.",
+  39: "The new worktree changed during checkout. Inspect its branch and HEAD before continuing.",
 };
 const PRELUDE = `set -eu -o pipefail
 export LC_ALL=C GIT_TERMINAL_PROMPT=0
@@ -166,6 +167,8 @@ case $mode in
       git -C "$path" switch --track -c "$name" "$ref"
     else
       git -C "$path" switch --no-track -c "$name" "$id"
+      # A post-checkout hook can move HEAD even when switch succeeds.
+      [[ $(git -C "$path" symbolic-ref -q HEAD) = "$target" && $(git -C "$path" rev-parse --verify HEAD) = "$id" ]] || exit 39
     fi
     ;;
 esac

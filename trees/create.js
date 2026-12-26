@@ -8,15 +8,17 @@ const modes = { new: "New Branch", existing: "Existing Local Branch", track: "Tr
 const needsName = mode => mode === "new" || mode === "track";
 const acceptsSHA = mode => mode === "new" || mode === "detached";
 
-export function openCreate({ root, on }, source) {
+export function openCreate({ root, on }, source, releaseRequest) {
   return openOverlay({ mod: "git-tree", kind: "window", key: "git-tree-create-worktree", width: 660, height: 500,
-    props: { treeCreate: true, root, on, source } });
+    props: { treeCreate: true, root, on, source, releaseRequest } });
 }
 
 export function initCreate(v, cx) {
-  const { root, on, source, overlay } = props();
-  v.ctx = { root, on }; v.overlay = overlay; v.open = true;
-  v.mode = source?.ref?.startsWith("refs/remotes/") ? "track" : "new";
+  const { root, on, source, overlay, releaseRequest } = props();
+  v.ctx = { root, on }; v.overlay = overlay; v.releaseRequest = releaseRequest;
+  v.open = releaseRequest == null;
+  const initial = releaseRequest == null ? source ?? { ref: "HEAD" } : { hash: source?.hash };
+  v.mode = initial.ref?.startsWith("refs/remotes/") ? "track" : "new";
   v.handle = cx.focus_handle(); v.handle.focus();
   v.scroll = VirtualListScrollHandle.new();
   v.search = InputState.new({ placeholder: "Search sources…" });
@@ -38,7 +40,7 @@ export function initCreate(v, cx) {
   if (checking()) return;
   v.busy = "Loading repository…";
   cx.spawn(async cx => {
-    const [defaults, target] = await Promise.allSettled([createDefaults(v.ctx), resolveSource(v.ctx, source ?? { ref: "HEAD" })]);
+    const [defaults, target] = await Promise.allSettled([createDefaults(v.ctx), resolveSource(v.ctx, initial)]);
     if (v.closed) return;
     v.defaults = defaults.value;
     if (target.value) {
@@ -145,6 +147,9 @@ function submit(v, cx) {
       if (!v.created) {
         v.created = await createWorktree(v.ctx, request);
         setShared("git-tree.treesChanged", { ...v.ctx, seq: Date.now() });
+        if (v.releaseRequest != null) setShared("git-tree.releaseCreated", {
+          ...v.ctx, request: v.releaseRequest, ref: `refs/heads/${request.name}`, hash: request.source.hash,
+        });
       }
       if (v.open) await openSpace(v.ctx, v.created, argv);
       notify({ title: "Worktree created", body: v.created, level: "success" });
@@ -191,13 +196,16 @@ function form(v, t) {
   const editable = !v.busy && !v.created, source = v.source;
   const label = source?.ref.replace(/^refs\/(heads|remotes|tags)\//, (_, kind) => ({ heads: "Local", remotes: "Remote", tags: "Tag" })[kind] + " · ");
   return v_flex().id("tree-create-fields").flex_1().min_h(0).overflow_y_scrollbar().p(16).gap(9)
-    .child(line().children(Object.keys(modes).map(mode => button(t, mode, modes[mode], editable, cx => changeMode(v, mode, cx), mode === v.mode))))
-    .child(text(v.mode === "existing" ? "Local branch" : v.mode === "track" ? "Remote branch" : "Create from", t.muted))
-    .child(line().id("tree-create-source").h(34).px(9).rounded(6).border_1().border_color(t.input)
-      .when(editable, el => el.cursor_pointer().hover(s => s.bg(t.hover)).on_click((_, cx) => pick(v, v.mode, cx)))
-      .child(text(source ? label || "Commit" : "Choose a source…", t.foreground).flex_1())
-      .when(!!source, el => el.tooltip(source.hash).child(text(source.hash.slice(0, 12), t.ansi2)))
-      .child(text("⌄", t.muted)))
+    .when(v.releaseRequest == null, el => el
+      .child(line().children(Object.keys(modes).map(mode => button(t, mode, modes[mode], editable, cx => changeMode(v, mode, cx), mode === v.mode))))
+      .child(text(v.mode === "existing" ? "Local branch" : v.mode === "track" ? "Remote branch" : "Create from", t.muted))
+      .child(line().id("tree-create-source").h(34).px(9).rounded(6).border_1().border_color(t.input)
+        .when(editable, el => el.cursor_pointer().hover(s => s.bg(t.hover)).on_click((_, cx) => pick(v, v.mode, cx)))
+        .child(text(source ? label || "Commit" : "Choose a source…", t.foreground).flex_1())
+        .when(!!source, el => el.tooltip(source.hash).child(text(source.hash.slice(0, 12), t.ansi2)))
+        .child(text("⌄", t.muted))))
+    .when(v.releaseRequest != null, el => el.child(text("Release starting commit", t.muted))
+      .child(text(source?.hash ?? "—", t.ansi2)))
     .when(needsName(v.mode), el => el.child(text("New branch name", t.muted)).child(field(t, v.name, editable)))
     .child(text("Worktree path", t.muted))
     .child(line().child(field(t, v.path, editable).flex_1())
@@ -226,7 +234,7 @@ export function renderCreate(v) {
       if (e.key === "escape" && !v.busy) { cx.stop_propagation(); close(cx); }
     })
     .child(line().h(44).px(14).bg(t.chrome).border_b(1).border_color(t.border)
-      .child(div().font_semibold().text_size(14).child(p ? `Choose Source · ${modes[p.mode]}` : "New Worktree"))
+      .child(div().font_semibold().text_size(14).child(p ? `Choose Source · ${modes[p.mode]}` : v.releaseRequest != null ? "New Release Worktree" : "New Worktree"))
       .child(text(v.ctx.root, t.muted).flex_1()).child(button(t, "close", p ? "Back" : "×", !v.busy, close)))
     .child(v_flex().flex_1().min_h(0).on_mouse_down("left", stop)
       .child(p ? picker(v, t) : form(v, t))

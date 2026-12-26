@@ -8,6 +8,7 @@ import { menuTargets, PROVIDER_CONFIG, readProviders } from "../providers/remote
 import { changeBranch, upstreamOptions } from "./action-git.js";
 import { openRecovery } from "../recovery/center.js";
 import { openCreate } from "../trees/create.js";
+import { openReleaseLine } from "../release/manager.js";
 export { renderBranchActions } from "./actions-view.js";
 
 function snapshot({ ref, name, branch, remote, hash, upstream, worktree, isDefault }) {
@@ -52,6 +53,7 @@ function items(p) {
   add("jump", "Show in Graph");
   add("only", "Show Only This Branch");
   if (!r.remote) add("reflog", "View Branch Reflog…");
+  add("release", "Release Line…");
   add("create", "Create Branch From Here…", { separator: true });
   add("tree", "New Worktree…");
   if (!r.remote) {
@@ -198,6 +200,7 @@ function choose(v, item, cx) {
     case "go": case "checkout": return checkout(v, cx);
     case "tree": openCreate({root,on},{ref:row.ref,hash:row.hash}); return navigate(p);
     case "reflog": openRecovery(root, on, row.ref); return navigate(p);
+    case "release": openReleaseLine({root,on}, row.ref); return navigate(p);
     case "create": case "track": case "rename": case "set": return form(v, item.op, cx);
     case "jump":
       setShared("git-tree.jump", { root, on, hash: row.hash, branchRef: row.ref, seq: Date.now() });

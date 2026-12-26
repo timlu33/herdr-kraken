@@ -8,6 +8,7 @@ import { readTags, remoteTags } from "./tag-git.js";
 import { mergeTags, filterTags } from "./tag-list.js";
 import { sortTags } from "./tag-versions.js";
 import { openHoldForm, openTagForm } from "./tag-form.js";
+import { openReleaseLine } from "../release/manager.js";
 import { tagsView } from "./tags-view.js";
 
 const CHANGED = "git-tree.tagsChanged";
@@ -84,6 +85,8 @@ function act(v, action, cx, value) {
   const r = v.visible[v.index];
   switch (action) {
     case "create": return v.holds ? openHoldForm(v.ctx) : openTagForm(v.ctx);
+    case "release": return openReleaseLine(v.ctx);
+    case "cut": return openReleaseLine(v.ctx, null, true);
     case "refresh": return load(v, cx);
     case "check": return load(v, cx, "check");
     case "remote": v.picking = !v.picking; cx.notify(); return;

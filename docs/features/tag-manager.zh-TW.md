@@ -33,7 +33,18 @@ flowchart TD
 
 ## Release Hold
 
-UAT 尚未通過時，從圖上選擇合入 trunk 的雙親 Merge Commit，不選來源分支 tip。以本機日期和 Jira ID [組出名稱](../../refs/hold.js)，建立 `hold/MMDD_JXDC-3801` 形式的附註標籤，訊息記錄原因；日期是第一次管制的日期，不會自動到期。請自行確認第一親是預期的 trunk。無法辨識單一 Jira ID 時手動輸入。同日同名或隔年撞名都不可覆蓋。這不會改變程式碼、建立 Release Branch 或執行 Revert。
+UAT 尚未通過時，從圖上選擇合入 trunk 的雙親 Merge Commit，不選來源分支 tip。建立 `hold/MMDD_<label>` 形式的附註標籤，訊息記錄原因；`MMDD` 用本機日期，日期依約定代表第一次管制的日期，不會自動到期。請自行確認第一親是預期的 trunk。這不會改變程式碼、建立 Release Branch 或執行 Revert。
+
+`label` [依來源分支帶入](../../refs/hold.js)，可自行修改，只接受英數字、`.`、`_` 和 `-`：
+
+| 來源分支 | 帶入的名稱 |
+| --- | --- |
+| 含一個 Jira ID | `hold/1222_JXDC-3801` |
+| 含多個 Jira ID | `hold/1222_JXDC-3801_JXDC-3802` |
+| 沒有 Jira ID | 去掉 `feature/`、`refactor/` 等類型前綴的分支名，例如 `hold/1222_login_form` |
+| 名稱已被使用 | 加上序號，例如 `hold/1222_JXDC-3801_2` |
+
+無法從 merge 訊息辨識來源分支或 Jira ID 時，須手動輸入。[建立流程](../../refs/hold-create.js)以 merge 為準：同一筆 merge 在本機或 origin 已有任何 Hold，就拒絕再建立。名稱比對不分大小寫，因為在不分大小寫的檔案系統上，只差大小寫的 ref 可能互相衝突。表單先依本機標籤編號；若送出時才發現 origin 有同名標籤，會更新預覽並要求重新確認，不會自動改名後寫入。
 
 Graph 以橘色顯示本機 `hold/` 標籤；Holds 分頁也可查詢 origin、搜尋及取回標籤。Graph 受載入頁面限制，Holds 不受此限制。舊式分支名稱標籤保留可見。建立時預設勾選推送到 origin；取消勾選只建本機，但只要設定了 origin 仍會連線查重，離線或撞名都擋下建立。沒有 origin 時須先取消勾選。推送可能觸發 CI。一般版本的 Previous Tag 不會自動選用 Hold。
 
@@ -43,15 +54,18 @@ Graph 以橘色顯示本機 `hold/` 標籤；Holds 分頁也可查詢 origin、�
 flowchart TD
     Pick["從圖上選 Merge，或在表單選近期 Merge、輸入 SHA"] --> Verify["讀原始物件：雙親 commit，非 stash"]
     Verify -->|不符| Pick
-    Verify -->|相符| Form["帶入單一 Jira ID，填原因，預覽名稱"]
+    Verify -->|相符且本機尚未管制| Form["編輯 label，填原因，預覽名稱"]
+    Verify -->|本機已有 Hold| None
     Form -->|取消| None["未建立標籤"]
-    Form -->|送出| Again["重驗日期與 Merge，再查本機同名"]
+    Form -->|送出| Again["重驗日期與 Merge，再查本機 Hold 與名稱"]
     Again -->|已跨日，顯示新名稱| Form
-    Again -->|不符或撞名| None
+    Again -->|目標不符或已有 Hold| None
+    Again -->|撞名，重新預覽| Form
     Again -->|沒有 origin，未勾推送| Create
-    Again -->|已設定 origin| Origin["連線查 origin 同名，未勾推送也查"]
-    Origin -->|離線或撞名| None
-    Origin -->|無同名| Create["建立附註標籤，只能新增"]
+    Again -->|已設定 origin| Origin["查 origin 的 Hold 與名稱，未勾推送也查"]
+    Origin -->|離線或已有 Hold| None
+    Origin -->|撞名，重新預覽| Form
+    Origin -->|未管制且無同名| Create["建立附註標籤，只能新增"]
     Create -->|途中撞名或寫入失敗| None
     Create -->|未勾推送| Only["只有本機標籤"]
     Create -->|已勾推送| Push["推送到查重時的端點"]
@@ -86,6 +100,28 @@ flowchart TD
 確認後無論成敗都會發出 `tagsChanged`，讓圖與清單重讀；刪除只要涉及遠端，失敗也會清掉 origin 的查詢快取。兩側物件不同時 Unhold 不處理，核對兩個原始 ID 後，從 Tags 分頁分別刪除本機或遠端。
 
 驗收：建立後核對附註物件及解開的 Merge SHA。預覽後換掉遠端同名附註，舊確認不得刪除任何一側。解除同步標籤後兩側都應消失，既有 Release Branch 的 ref、index 及工作檔不變。其他人的本機標籤不會自動消失；同步狀態不是 UAT 判定。重驗及兩側刪除不是單一交易，結果不明時重新查詢。
+
+使用時另有三項限制：
+
+- **同一 Jira ID 有多筆 merge**：每筆 merge 要各自建立 Hold，表單不會提醒其他 merge 尚未標記。先在 Graph 搜尋該 ID，確認沒有遺漏。
+- **他人解除後的殘留**：其他工作區留下的本機 Hold 會顯示 `Local only`，與從未推送的 Hold 無法區分。此時選 **Push Tag to origin** 會讓已解除的 Hold 重新出現。先向團隊確認；已解除就用 **Unhold** 清除本機標籤。
+- **兩側衝突**：[Unhold](../../refs/unhold.js) 會停止，Holds 也沒有單側刪除。改到 **Tags**，將 remote 設為 `origin` 並按 **Check remote**，核對兩個原始 ID 後刪除不要保留的一側。若另一側也要解除，再使用 Unhold。
+
+### 階段與狀態
+
+| 階段 | 功能 | 狀態 |
+| --- | --- | --- |
+| A | 自訂 Hold Tag 建立 | 已交付：[表單](../../refs/tag-form.js)、[目標核對與查重](../../refs/hold-create.js) |
+| B | Graph 視覺標記與右鍵操作 | 已交付：[標籤繪製](../../graph/render.js)、[右鍵項目](../../refs/tag-menu.js) |
+| C | Hold Manager 管理中心 | 已交付：[Holds 分頁](../../refs/tags.js) |
+| D | Unhold 解除管制 | 已交付：[預覽與刪除](../../refs/unhold.js) |
+| E | Release Branch 管理 | 已交付：[選擇起點建立獨立工作樹，開啟新 Line](release-line.zh-TW.md#階段) |
+| F | 批次 Revert Hold Commits | 已交付：[預覽、核對後按第一親由新到舊排除](release-line.zh-TW.md#fi批次排除與補回) |
+| G | 衝突處理與中斷恢復 | 已交付：[提示列](../../views/conflict.js)顯示批次進度，只提供[該狀態下安全的動作](release-line.zh-TW.md#g中斷與恢復) |
+| H | 上版排除報告 | 已交付：[Release Line 視窗與 Markdown 報告](release-line.zh-TW.md#h上版報告) |
+| I | 補回通過 UAT 的 merge | 已交付：[勾選、確認與批次 cherry-pick](release-line.zh-TW.md#fi批次排除與補回) |
+
+本節其他段落只描述 A～D。E～I 見 [Release Line](release-line.zh-TW.md)。
 
 ## 建立與同步的寫入邊界
 

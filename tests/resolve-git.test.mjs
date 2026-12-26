@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { applyResolve, previewResolve } from "../staging/resolve-git.js";
+import { applyResolve, deleteConflict, previewResolve, readConflict, writeConflict } from "../staging/resolve-git.js";
 
 function conflict(t, { path = "file.txt", deletion = false, link = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), "git-tree-resolve-"));
@@ -42,7 +42,7 @@ function conflict(t, { path = "file.txt", deletion = false, link = false } = {})
   const preview = () => previewResolve(exec, ctx);
   const apply = (snapshot, confirm) => applyResolve(exec, ctx, snapshot, confirm);
   const updateIndex = input => execFileSync("git", ["update-index", "--index-info"], { ...options, input });
-  return { root, file, ctx, git, write, unresolved, preview, apply, updateIndex };
+  return { root, file, ctx, exec, git, write, unresolved, preview, apply, updateIndex };
 }
 
 test("resolve only the literal file, preserving unrelated index and worktree edits and the merge in progress", async t => {
@@ -166,4 +166,80 @@ test("a regular working file cannot disguise an unmerged symbolic link", async t
   const { file, write, preview } = conflict(t, { link: true });
   rmSync(file); write("ordinary text\n");
   await assert.rejects(preview(), /symbolic link/);
+});
+
+test("read a conflict with its versions, save it unresolved, then save and stage the result", async t => {
+  const { root, file, ctx, exec, git, unresolved } = conflict(t, { path: "dir/檔 案.txt" });
+  chmodSync(file, 0o755);
+  const read = await readConflict(exec, ctx), index = readFileSync(join(root, ".git/index"));
+  assert.equal(read.text, readFileSync(file, "utf8"));
+  assert.deepEqual([1, 2, 3].map(n => git("cat-file", "blob", read.stages[n])), ["original", "ours", "theirs"]);
+  assert.equal(read.size, 7);
+  const text = `${"登入 %s \\n $HOME\n".repeat(1500)}${read.text}`;
+  await writeConflict(exec, ctx, read, text);
+  assert.equal(readFileSync(file, "utf8"), text);
+  assert.ok(unresolved());
+  assert.deepEqual(readFileSync(join(root, ".git/index")), index);
+  // The version read before saving no longer matches.
+  await assert.rejects(writeConflict(exec, ctx, read, "late\n"), /changed/);
+  const again = await readConflict(exec, ctx);
+  await assert.rejects(writeConflict(exec, ctx, again, text, { stage: true }), /remaining conflict markers/);
+  assert.equal(readFileSync(file, "utf8"), text);
+  await writeConflict(exec, ctx, again, "both\n", { stage: true });
+  assert.equal(readFileSync(file, "utf8"), "both\n");
+  assert.equal(unresolved(), "");
+  assert.equal(git("show", ":dir/檔 案.txt"), "both");
+  assert.equal(statSync(file).mode & 0o777, 0o755);
+  assert.deepEqual(readdirSync(join(root, "dir")), ["檔 案.txt"]);
+});
+
+test("an edit, a staged version or another writer's lock since reading keeps the file as it is", async t => {
+  const { root, file, ctx, exec, git, write, unresolved } = conflict(t);
+  const read = await readConflict(exec, ctx), stage = { stage: true };
+  write("edited elsewhere\n");
+  await assert.rejects(writeConflict(exec, ctx, read, "mine\n", stage), /changed/);
+  await assert.rejects(deleteConflict(exec, ctx, read), /changed/);
+  assert.equal(readFileSync(file, "utf8"), "edited elsewhere\n");
+  const again = await readConflict(exec, ctx), lock = join(root, ".git/index.lock");
+  writeFileSync(lock, "other");
+  await assert.rejects(writeConflict(exec, ctx, again, "mine\n", stage), /lock/);
+  assert.equal(readFileSync(lock, "utf8"), "other");
+  assert.equal(readFileSync(file, "utf8"), "edited elsewhere\n");
+  rmSync(lock);
+  assert.ok(unresolved());
+  git("add", "file.txt");
+  await assert.rejects(writeConflict(exec, ctx, again, "mine\n", stage), /no longer conflicted/);
+  assert.equal(readFileSync(file, "utf8"), "edited elsewhere\n");
+  assert.deepEqual(readdirSync(root).sort(), [".git", "file.txt"]);
+});
+
+test("CRLF files stay CRLF; mixed line endings and other encodings are refused before editing", async t => {
+  const { file, ctx, exec, git, write } = conflict(t);
+  write("a\r\nb\r\n");
+  const read = await readConflict(exec, ctx);
+  assert.equal(read.text, "a\nb\n");
+  write("a\r\nb\n");
+  await assert.rejects(readConflict(exec, ctx), /mixes line endings/);
+  write(Buffer.from([0x61, 0xff, 0x0a]));
+  await assert.rejects(readConflict(exec, ctx), /not valid UTF-8/);
+  write("a\r\nb\r\n");
+  await writeConflict(exec, ctx, read, "b\nc", { stage: true });
+  assert.equal(readFileSync(file, "utf8"), "b\r\nc");
+  assert.equal(git("ls-files", "--unmerged"), "");
+});
+
+test("a modify/delete conflict can be deleted after review, and a missing file is reported", async t => {
+  const { file, ctx, exec, git, unresolved } = conflict(t, { deletion: true });
+  const read = await readConflict(exec, ctx);
+  assert.deepEqual([read.text, Boolean(read.stages[1]), Boolean(read.stages[2]), read.stages[3]], ["ours\n", true, true, ""]);
+  await deleteConflict(exec, ctx, read);
+  assert.equal(existsSync(file), false);
+  assert.equal(unresolved(), "");
+  assert.equal(git("ls-files"), "");
+
+  const other = conflict(t);
+  rmSync(other.file);
+  const missing = await readConflict(other.exec, other.ctx);
+  assert.equal(missing.text, null);
+  await assert.rejects(writeConflict(other.exec, other.ctx, missing, "x\n"), /Review the file/);
 });

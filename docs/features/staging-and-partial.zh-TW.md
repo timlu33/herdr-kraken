@@ -24,7 +24,7 @@ flowchart LR
 | Staged → Unstage | 從 HEAD 還原 index；尚無首筆提交時用 `rm --cached`，保留工作檔 | 對 HEAD → index 的差異執行 `git apply --cached --reverse` |
 | Unstaged → Discard | 從 **index** 還原工作檔；未追蹤檔用 `git clean -f -- <路徑>` 刪除 | `git apply --reverse` 只改工作檔 |
 
-因此對 B 執行整檔 Discard 會回到 A，不會回到 HEAD。Discard 需確認，未追蹤檔刪除後沒有 Git 版本可還原。整檔操作會重讀狀態並核對路徑與狀態碼，但**相同狀態碼不代表內容相同**。有外部編輯時應先 Refresh。篩選後，批次操作只處理可見項目；若其中有衝突或巢狀儲存庫目錄，不能直接對全部可見項目操作。
+因此對 B 執行整檔 Discard 會回到 A，不會回到 HEAD。Discard 需確認，未追蹤檔刪除後沒有 Git 版本可還原。整檔操作會重讀狀態並核對路徑與狀態碼，但**相同狀態碼不代表內容相同**。有外部編輯時應先 Refresh。**Discard All** 對 Unstaged 區每個檔案套用同樣規則，不動 index 和忽略檔；要連已暫存內容一起捨棄，改用圖上變更列右鍵的 **Discard all changes**。整批先核對，任一檔案狀態改變、有衝突、是子模組或位於巢狀 repo 內，就全部不動；通過後先刪未追蹤檔，再還原追蹤檔，中途失敗不會回復已處理的部分。篩選後，批次操作只處理可見項目；若其中有衝突或巢狀儲存庫目錄，不能直接對全部可見項目操作。
 
 即使 B 恰好改回 H，兩區仍可能各有一份相反的差異，而 [Compare](compare.zh-TW.md) 的 HEAD → Working Tree 會顯示沒有淨變更。若這時直接 Commit，提交的是 A。要排除某一檔，需先 Unstage，不能只取消勾選或把它篩掉。
 
@@ -83,6 +83,7 @@ sequenceDiagram
 
 ## 衝突與提交的檢查不同
 
+- 點衝突檔案或 **Resolve…** 會開啟 [Conflict Resolver](conflict-resolver.zh-TW.md)，可選邊、編輯並請 AI 建議。
 - **Mark as Resolved…** 不是自動解衝突。[解析流程](../../staging/resolve-git.js) 只暫存已編輯的單一一般檔案或刪除結果。預覽綁定 HEAD、各衝突 stage、檔案內容與模式；取得 index 鎖後重驗，仍有疑似衝突標記需另行確認。此步驟不會自動繼續 merge 或 rebase。
 - 提交前重查無衝突、確有暫存變更，並比對目前分支、HEAD 與完整 `diff --cached --raw` 的指紋。即使路徑相同，重新暫存也可能使草稿過期，須複核或重新產生。Amend 可沿用原訊息或改用草稿；發布警告依本機遠端追蹤 ref 判斷，不自動推送。
 

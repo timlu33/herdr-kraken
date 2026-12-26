@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -162,4 +162,52 @@ test('amend detects published tip, preserves unstaged edits and supports both me
   git('add','.'); await commitStaged(...ctx,'replacement',await snapshot(),'amend');
   assert.equal(git('log','-1','--format=%B'),'replacement');
   assert.equal(git('rev-list','--count','HEAD'),'1');
+});
+
+test('discarding all keeps staged versions, ignored files and paths left out', async t => {
+  const {root,git,write,ctx,files} = fixture(t);
+  const read = name => readFileSync(join(root,name),'utf8');
+  mkdirSync(join(root,'dir')); mkdirSync(join(root,'swap'));
+  for (const name of ['a','gone','dir/deep','swap/file','hidden']) write(name,'base');
+  write('.gitignore','ignored'); git('add','.'); git('commit','-qm','base');
+  write('a','staged'); git('add','a'); write('a','working');
+  write('only-staged','kept'); git('add','only-staged');
+  rmSync(join(root,'gone')); rmSync(join(root,'dir'),{recursive:true});
+  rmSync(join(root,'swap'),{recursive:true}); write('swap','now a file');
+  mkdirSync(join(root,'new dir')); write('new dir/*','x'); write('-n','x'); write('ignored','x'); write('hidden','edited');
+  const index = git('ls-files','--stage'), list = (await files()).filter(f => (f.untracked || f.worktree !== ' ') && f.path !== 'hidden');
+  await applyChange(...ctx,'discard',list);
+  assert.equal(git('ls-files','--stage'),index);
+  assert.deepEqual(['a','only-staged','gone','dir/deep','swap/file','hidden','ignored'].map(read),['staged','kept','base','base','base','edited','x']);
+  assert.ok(!existsSync(join(root,'new dir/*')) && !existsSync(join(root,'-n')));
+});
+
+test('one stale, conflicted or nested file stops the whole discard before it writes', async t => {
+  const {root,git,write,ctx,files} = fixture(t);
+  write('a','base'); write('b','base'); mkdirSync(join(root,'sub')); write('sub/c','base');
+  git('add','.'); git('commit','-qm','base');
+  write('a','edited'); write('b','edited'); write('new','x'); write('sub/c','edited');
+  const refused = async (list, reason) => {
+    await assert.rejects(applyChange(...ctx,'discard',list),reason);
+    assert.equal(readFileSync(join(root,'a'),'utf8'),'edited');
+    assert.ok(existsSync(join(root,'new')));
+  };
+  const list = await files();
+  git('add','b');
+  await refused(list,/status changed.*b/);
+  git('restore','--staged','b');
+  await refused([...list,{path:'z',index:'U',worktree:'U',conflict:true}],/conflicted/);
+  await refused([],/No files/);
+  execFileSync('git',['init','-q'],{cwd:join(root,'sub')});
+  await refused([...list.filter(f => f.path !== 'sub/c'),{path:'sub/c',index:' ',worktree:'M',untracked:false,conflict:false}],/nested|status changed/);
+});
+
+test('a modified submodule stops the whole discard', async t => {
+  const {root,git,write,ctx,files} = fixture(t), other = fixture(t);
+  other.write('x','1'); other.git('add','.'); other.git('commit','-qm','one');
+  git('-c','protocol.file.allow=always','submodule','--quiet','add',other.root,'lib');
+  write('a','base'); git('add','.'); git('commit','-qm','base');
+  write('a','edited'); writeFileSync(join(root,'lib/x'),'2');
+  await assert.rejects(applyChange(...ctx,'discard',await files()),/submodule.*lib/);
+  assert.equal(readFileSync(join(root,'a'),'utf8'),'edited');
 });

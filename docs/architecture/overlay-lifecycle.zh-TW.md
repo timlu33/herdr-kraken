@@ -93,7 +93,7 @@ sequenceDiagram
 [renderWorkFiles](../../staging/work.js#L331-L372) 在左鍵按住移動時，以第一次記錄的座標判斷拖曳是否從內部開始；在視窗層收到左鍵放開後，清掉拖曳記號，再依序判斷：
 
 1. 從內部拖出、放開點在內部，或 `busy` 為真，保留視窗。AI 生成期間會設 `busy`；只是 `loading` 並不在這個條件中。
-2. 若這次 render 已看到子視窗，或放開時再查仍有子視窗，保留母窗。[childOpen](../../staging/work.js#L310-L316) 比對 `root` 與 `on`，涵蓋 `diffOpen`、`fileMenuOpen`、`resolveOpen`、`historyOpen`、`restoreOpen`。這是同一工作樹的共享標記，不是完整的視窗樹。
+2. 若這次 render 已看到子視窗，或放開時再查仍有子視窗，保留母窗。[childOpen](../../staging/work.js#L310-L316) 比對 `root` 與 `on`，涵蓋 `diffOpen`、`fileMenuOpen`、`resolveOpen`、`conflictOpen`、`historyOpen`、`restoreOpen`。這是同一工作樹的共享標記，不是完整的視窗樹。
 3. 其他情況才對母窗呼叫 `closeOverlay(p.overlay)`。Esc 另有順序：先取消捨棄確認、可取消的 Amend、檔案選取或篩選，最後才考慮關窗。
 
 GPUI 不允許在 render 或 layout 中改焦點，因此子窗由有變無時，母窗用 `timer.after(0, …)` 延後回焦並再次核對。這可避免剛開啟下一個子窗就被母窗搶焦。
