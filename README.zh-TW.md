@@ -14,6 +14,8 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 
 ![分支圖工具列](screenshot/toolbar.png)
 
+![收合的提交訊息與變更檔案](screenshot/message-bar.png)
+
 - **分支圖**：依 `--date-order` 讀取分支、遠端分支、tag 與各 worktree HEAD 可到達的最新 500 筆 commit，依 lane 排出分支線與合併曲線，lane 顏色取自主題的 ANSI 色。HEAD 畫成空心圓環，其他 commit 畫成實心圓點。只被其他 ref 保留的 commit（例如工具建立的 `refs/orca/*`，或 `refs/pull/*`、`refs/notes/*`）不顯示。
 - **Ref 標籤**：本地分支是綠色，遠端分支是青色，tag 是黃色，`hold/` 開頭的 tag 是橘色（見 [Release Hold](#release-hold-上版管制)）。目前所在的分支會加粗並標上 `●`。
 - **未提交的變更**：每個有變更的 worktree 都會在 HEAD 上方顯示虛線節點，標上分支、資料夾與新增 `+`、修改 `~`、刪除 `−`、衝突 `!` 的檔案數。目前 worktree 的 HEAD 未載入時（早於已載入的 commit，或被篩選排除），該列仍顯示在最上方並標示 `HEAD not loaded`。點擊會開啟可拖曳的 staging popup，分成 **Unstaged Files** 與 **Staged Files**，可單檔或全部 Stage／Unstage；點檔案可預覽文字 diff 或圖片。**Discard** 需要確認，只丟棄未暫存內容、保留 staged 版本；未追蹤檔案則永久刪除。此處不允許丟棄衝突檔案。右鍵選單保留 Ask *agent* to commit、Stash 與 Discard all。
@@ -49,7 +51,8 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 
 | 操作 | 效果 |
 |---|---|
-| 單擊一列 | 選取並在下方顯示細節（hash、作者、日期、訊息，可選取複製）與變更檔案清單；再點一次收起 |
+| 單擊一列 | 顯示變更檔案清單與檔案數、新增及刪除行數；再點一次取消選取 |
+| 點 **Commit Message** | 展開或收合可選取複製的完整資訊。預設收合，記住上次選擇。收合時拖曳上方分隔線可調整檔案清單高度。鉛筆直接開啟編輯器，不改變收合偏好。 |
 | 點 Uncommitted changes | 開啟該 worktree 的 staging popup：Stage／Stage All、Unstage／Unstage All、確認後 Discard／Discard All（保留已暫存內容）、commit message 與 Commit all staged (N)，或請 AI 產生 commit message |
 | 點細節裡的檔名 | 在可拖曳的視窗裡打開該檔在這個 commit 的 diff（merge commit 對第一個 parent） |
 | 點細節裡的圖片檔 | 預覽該 commit 的圖片（未提交檔案則顯示工作目錄版本）；已刪除圖片顯示刪除前版本。支援 PNG、JPEG、GIF、WebP、BMP、ICO、TIFF、SVG，上限 10 MiB |

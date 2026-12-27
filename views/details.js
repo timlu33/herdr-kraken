@@ -33,7 +33,10 @@ export function splitMove(v, ev, cx) {
   const s = v.split;
   if (ev.pressed_button !== "left") { v.split = null; cx.notify(); return; }
   const dy = ev.position.y / (settings().zoom ?? 1) - s.y;
-  if (s.which === "msg") {
+  if (s.which === "filesOnly") {
+    const files = Math.max(MIN_PANE, Math.min(s.files - dy, s.files + s.room));
+    localStorage.setItem("git-tree.h.files", String(Math.round(files)));
+  } else if (s.which === "msg") {
     // Graph above grows/shrinks; keep it at least MIN_PANE tall.
     const msg = Math.max(MIN_PANE, Math.min(s.msg - dy, s.msg + s.room));
     localStorage.setItem("git-tree.h.msg", String(Math.round(msg)));
@@ -101,24 +104,51 @@ function fileList(v, t) {
     }));
 }
 
+const MESSAGE_OPEN = "git-tree.messageOpen";
+
+function messageBar(v, t, open) {
+  const row = v.selectedRow();
+  const meta = [row?.stash || row?.short, row?.author, row?.when].filter(Boolean).join(" · ");
+  const compact = v.width < 430;
+  const label = row?.work ? "Changes" : compact ? "Message" : "Commit Message";
+  return h_flex().h(30).flex_none().items_center().px(6).gap(4).text_size(11).bg(t.surface)
+    .child(h_flex().id("git-tree-message-toggle").flex_1().min_w(0).h(26).px(5).gap(7).items_center()
+      .rounded(4).cursor_pointer().hover(s => s.bg(t.hover)).tooltip(meta || label)
+      .on_click((_, cx) => {
+        localStorage.setItem(MESSAGE_OPEN, String(!open));
+        cx.notify();
+      })
+      .child(div().flex_none().font_semibold().child(`${open ? "⌄" : "›"}  ${label}`))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(meta))
+      .when(Boolean(v.files && !v.filesFailed), e => {
+        let added = 0, deleted = 0;
+        for (const file of v.files) {
+          added += file.add ?? 0;
+          deleted += file.del ?? 0;
+        }
+        return e.child(div().flex_none().text_color(t.muted).child(`${v.files.length} file${v.files.length === 1 ? "" : "s"}`))
+          .child(div().flex_none().text_color(ADD).child(`+${added}`))
+          .child(div().flex_none().text_color(DEL).child(`−${deleted}`));
+      })
+      .when(Boolean(v.filesFailed), e => e.child(div().text_color(t.ansi1).child("Files unavailable")))
+      .when(Boolean(v.detail != null && v.message == null && !row?.work), e => e.child(div().text_color(t.ansi1).child("Message error"))))
+    .when(v.canAmend(), e => e.child(div().id("git-tree-amend").flex_none().p(4).rounded(5)
+      .cursor_pointer().hover(s => s.bg(t.hover)).tooltip(row?.stash ? "Edit stash message" : "Amend commit message")
+      .on_click((_e, cx) => v.startAmend(cx))
+      .child(svg("mods/workspace-chrome/square-pen.svg").size(13).text_color(t.muted))));
+}
+
 export function details(v, t) {
-  // Message and files each scroll within their own cap, so a long message never hides the files.
-  // A capped overflow_y_scrollbar() measures its content at the cap and never scrolls, so each area
-  // is overflow_y_scroll() with its bar placed over it.
-  return v_flex().id("git-tree-detail").flex_none()
-        .child(splitter(v, "git-tree-split-msg", "msg", t))
-        .child(v.editing ? amendEditor(v, t) : div().relative().flex_none()
-          .child(scrollArea(v, "git-tree-detail-msg", paneH(v, "msg"),
-            div().p(10).font_family(settings().font_family ?? "JetBrains Mono").text_size(11).text_color(t.muted)
-              // A fenced block keeps the message verbatim; its fence outruns any backticks in it.
-              .child(TextView.markdown(`git-tree-detail-${v.selected}`, fence(v.detail ?? "Loading…")).selectable(true))))
-          .when(v.canAmend(), e => e.child(div().id("git-tree-amend").absolute().top(6).right(12).p(4).rounded(5)
-            .bg(t.background).border_1().border_color(t.border).cursor_pointer().hover(s => s.bg(t.hover))
-            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-            .on_click((_e, cx) => v.startAmend(cx))
-            .child(svg("mods/workspace-chrome/square-pen.svg").size(13).text_color(t.muted)))))
-        .when(Boolean(v.files?.length), e => e
-          .child(splitter(v, "git-tree-split-files", "files", t))
+  const open = localStorage.getItem(MESSAGE_OPEN) === "true";
+  const files = Boolean(v.files?.length);
+  return v_flex().id("git-tree-detail").flex_none().border_t(1).border_color(t.border)
+        .when(!v.editing && (open || files), e => e.child(splitter(v, "git-tree-split-msg", open ? "msg" : "filesOnly", t)))
+        .child(v.editing ? amendEditor(v, t) : messageBar(v, t, open))
+        .when(open && !v.editing, e => e.child(scrollArea(v, "git-tree-detail-msg", paneH(v, "msg"),
+          div().p(10).font_family(settings().font_family ?? "JetBrains Mono").text_size(11).text_color(t.muted)
+            .child(TextView.markdown(`git-tree-detail-${v.selected}`, fence(v.detail ?? "Loading…")).selectable(true)))))
+        .when(files, e => e
+          .when(open && !v.editing, x => x.child(splitter(v, "git-tree-split-files", "files", t)))
           .child(div().relative().flex_none().pt(4)
             .track_focus(v.fileFocus)
             .on_mouse_down("left", () => v.fileFocus.focus())

@@ -173,6 +173,7 @@ export default class GitTree extends View {
   pick(hash, cx) {
     if (this.selected === hash) return;
     this.selected = hash; this.selectedFile = -1; this.detail = null; this.files = null; this.message = null; this.editing = null;
+    this.filesFailed = false;
     const w = this.rows.find(r => r.hash === hash && r.work);
     if (w) { this.loadWork(w, cx); cx.notify(); return; }
     const { root, on } = this;
@@ -184,7 +185,8 @@ export default class GitTree extends View {
       this.detail = r.code === 0 ? r.stdout.trimEnd() : r.stderr.trim();
       // The message alone, after the hash, author, date and blank line.
       this.message = r.code === 0 ? r.stdout.split("\n").slice(4).join("\n").trimEnd() : null;
-      this.files = files?.code === 0 ? parseNumstat(files.stdout) : [];
+      this.filesFailed = files?.code !== 0;
+      this.files = this.filesFailed ? [] : parseNumstat(files.stdout);
       cx.notify();
     });
     cx.notify();

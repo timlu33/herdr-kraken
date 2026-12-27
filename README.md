@@ -14,6 +14,8 @@ The branch opens branch management. Below 800 px, **Tools** groups Tags, Worktre
 
 ![Graph toolbar](screenshot/toolbar.png)
 
+![Collapsed commit message and changed files](screenshot/message-bar.png)
+
 - **Branch graph**: reads the latest 500 commits reachable from branches, remote branches, tags and worktree HEADs in `--date-order`, and lays out branch lines and merge curves in lanes. Lane colors come from the theme's ANSI colors. HEAD is a hollow ring; other commits are solid dots. Commits kept only by other refs (such as a tool's `refs/orca/*`, or `refs/pull/*` and `refs/notes/*`) are not shown.
 - **Ref labels**: local branches are green, remote branches cyan, tags yellow and `hold/` tags orange (see [Release Hold](#release-hold)). The current branch is bold and marked with `●`.
 - **Uncommitted changes**: every changed worktree gets a dashed row above its HEAD, labeled with its branch and folder and counts of added `+`, modified `~`, deleted `−` and conflicted `!` files. If the current worktree's HEAD isn't loaded (older than the loaded commits, or filtered out), its row stays on top, marked `HEAD not loaded`. Click it to open a draggable staging popup with separate **Unstaged Files** and **Staged Files** lists. Stage or unstage one file or all files; click a file for its text diff or image preview. **Discard** requires confirmation and only removes unstaged changes, preserving staged content; untracked files are permanently deleted. Conflicted files cannot be discarded here. Right-click the row for Ask *agent* to commit, Stash and Discard all.
@@ -49,7 +51,8 @@ The branch opens branch management. Below 800 px, **Tools** groups Tags, Worktre
 
 | Action | Effect |
 |---|---|
-| Click a row | Select it and show details below (hash, author, date, message, selectable) and the changed files; click again to collapse |
+| Click a row | Show changed files and a summary with file and line counts. Click the row again to deselect. |
+| Click **Commit Message** | Toggle selectable details. Initially collapsed; remembers your choice. Drag the top divider to resize the file list when collapsed. The pencil opens the editor directly without changing your preference. |
 | Click Uncommitted changes | Open that worktree's staging popup: Stage / Stage All, Unstage / Unstage All, confirmed Discard / Discard All (staged content is kept), commit message and Commit all staged (N), or ask AI for a commit message |
 | Click a file name in details | Open that file's diff for this commit in a draggable window (merge commits diff against the first parent) |
 | Click an image file in details | Preview the image at that commit (or the working copy for uncommitted files); deleted images show the previous version. Supports PNG, JPEG, GIF, WebP, BMP, ICO, TIFF and SVG, up to 10 MiB |
