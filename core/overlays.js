@@ -7,6 +7,7 @@ import { initConflict, renderConflict, closeConflict } from "../staging/conflict
 import { initRequest, renderRequest, closeRequest } from "../providers/request.js";
 import { initCompare, renderCompare, closeCompare } from "../compare/compare.js";
 import { initFileMenu, renderFileMenu, closeFileMenu } from "../views/file-menu.js";
+import { initTools, renderTools } from "../views/toolbar.js";
 import { initHistory, renderHistory, closeHistory } from "../history/history.js";
 import { initRestore, renderRestore, closeRestore } from "../history/restore.js";
 import { initManager, renderManager, closeManager } from "../refs/manager.js";
@@ -22,6 +23,7 @@ import { initAdvanced, renderAdvanced, closeAdvanced } from "../search/manager.j
 import { initReleaseLine, renderReleaseLine, closeReleaseLine } from "../release/manager.js";
 
 const routes = [
+  ["repositoryTools", { init: initTools, render: renderTools }],
   ["advancedSearch", { init: initAdvanced, render: renderAdvanced, close: closeAdvanced }],
   ["trees", { init: initTrees, render: renderTrees, close: closeTrees }],
   ["treeCreate", { init: initCreate, render: renderCreate, close: closeCreate }],
