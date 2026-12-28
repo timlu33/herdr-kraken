@@ -41,10 +41,22 @@ git branch --merged refs/remotes/origin/topic
 | 雙擊／Enter | 本機分支用 `switch --no-guess`。若已在另一工作樹使用，嘗試聚焦既有 Herdr 分頁，不強制重複簽出。遠端列優先使用同名且追蹤正確的本機分支；同名但追蹤不同時要求另取名稱。 |
 | New Branch／Rename | 從 HEAD 或所選提交建立並切換，不自動追蹤；追蹤遠端需走 `--track`。重新命名只改本機分支。 |
 | Set Upstream／Unset Upstream | 本機列可選非符號的 `refs/remotes/…` 或解除追蹤；遠端列的 **Set as Upstream of…** 改的是目前本機分支。只改追蹤設定，不推送、不把兩個 tip 對齊。若想同時建立本機分支並追蹤，改選 **Checkout as Local Branch…**。 |
-| Merge／Rebase | 把所選提交合併進目前分支，或把**目前分支**變基到所選提交。均使用 SHA、不自動 stash；rebase 不連帶更新其他 ref。遇到衝突須解決後繼續，或中止該操作。 |
+| Merge／Rebase | 右鍵選要更新的分支，確認後才寫入。均使用 SHA、不自動 stash；rebase 不連帶更新其他 ref。遇到衝突須解決後繼續，或中止該操作。 |
 | Fetch Branch／Delete Remote Branch | 先驗證 fetch refspec 能對應指定分支。單支 fetch 不帶標籤、不 prune。遠端刪除另要求唯一且相同的 fetch／push URL，並以 `--force-with-lease=<完整遠端分支 ref>:<已檢視 SHA>` 防止刪掉後來的新提交。沒收到刪除成功的回報時，不論被拒絕、逾時或斷線，都顯示 `Cannot confirm deletion of …`，代表**結果不明**，遠端可能已刪；先按工具列 **Fetch** 並 **Refresh** 清單核對，再決定是否重試。兩者的傳輸錯誤都只顯示固定訊息，不含遠端網址。 |
 
 分支管理器不會因為讀取分支就連線查 PR／MR。從選單選 **View / Create…** 才走[平台查詢](git-providers.zh-TW.md)。本機列的 **View Branch Reflog…** 則直接傳完整 ref 給[復原中心](recovery-center.zh-TW.md)，即使有同名標籤也不會改查標籤。
+
+### 從目前分支與所選分支選擇整合方向
+
+例如在 `feature/login` 右鍵 `develop`，不必先切換再找回原分支。Graph **只認游標下的分支標籤**，Branches 認所選列。兩個選單共用以下規則；不改拖曳、一般提交選單或互動式 rebase，不建立追蹤分支、不推送。
+
+- **Update current branch**：把 `develop` 合入 `feature/login`，或把 `feature/login` 變基到 `develop`。遠端追蹤分支只提供這一組。
+- **Update selected branch**：顯示自動切換提示。確認後先切到本機 `develop`，再把 `feature/login` 合入它，或把它變基到 `feature/login`。完成後不切回。其他工作樹已簽出的分支停用這一組。
+- 目前分支本身、detached HEAD 或缺少任一端版本時不提供整合。確認前可以取消；變基會提示改寫歷史。
+
+選單固定機器、工作樹、目前分支與 HEAD、所選完整 ref 與 tip，以及要更新哪一端。執行前重驗；自動切換要求工作樹乾淨（含未追蹤檔），切換後再核對兩端、HEAD 與工作樹，以防 checkout hook 改動。任何一步失敗就停止，已切換不自動復原。核對與 Git 寫入不是同一把鎖；若有其他程式同時改動或執行結果不明，先檢視 `git status` 和兩端歷史，不直接重試。
+
+驗收：用分岔的兩支分別走四種操作，只有選定的更新端移動；同列多個標籤不得取錯分支。取消、過期、其他工作樹占用與切換前有未提交內容時不得切換；切換後若版本變更不得繼續整合。衝突留在原工作樹，使用[衝突處理](conflict-resolver.zh-TW.md)接續。
 
 ## Clean Up… 為何會拒絕已合併的分支？
 

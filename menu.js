@@ -18,6 +18,7 @@ import { tagItems, chooseTag, graphTagItems } from "./refs/tag-menu.js";
 import { openHoldForm, openTagForm } from "./refs/tag-form.js";
 import { openHoldManager } from "./refs/manager.js";
 import { isHold } from "./refs/hold.js";
+import { integrationItems, integrationRow, performIntegration } from "./refs/integration.js";
 import { openCreate } from "./trees/create.js";
 
 // `git switch` refused because another worktree has the branch checked out: show the tab whose
@@ -98,6 +99,7 @@ function items(p) {
     // A merge commit needs a mainline: its first parent, as GitKraken does.
     const mainline = p.merge ? ["-m", "1"] : [];
     const list = [{ label: "Copy commit SHA", op: "copy", copy: p.hash }];
+    if (p.integration) list.push(...integrationItems(p.integration));
     const holdLabel = p.compareLabel?.kind === "tag" && isHold(p.compareLabel.name);
     if (holdLabel) for (const row of p.tags ?? []) list.push(...graphTagItems(row, p.remote));
     // Show only one branch's history (git log <branch>), or every branch again.
@@ -168,7 +170,8 @@ function items(p) {
 function open(p) {
   const list = items(p), seps = list.filter(it => it.separator).length;
   const extra = p.targets?.length === 1 && p.targets[0].branch ? 2 : 0;
-  if (list.length) openOverlay({ mod: "git-tree", kind: "popup", width: 340, height: Math.min(MENU_MAX, 34 + (list.length + extra) * 31 + seps * 9), props: p });
+  if (list.length) openOverlay({ mod: "git-tree", kind: "popup", width: p.integration ? 408 : 340,
+    height: p.integration ? MENU_MAX : Math.min(MENU_MAX, 34 + (list.length + extra) * 31 + seps * 9), props: p });
 }
 
 export function openTagMenu(ctx, row, remote, provider, compareBase) {
@@ -212,8 +215,10 @@ export function closeMenu(v) {
 
 // Runs here, then closes: closing first would cancel the git calls.
 function choose(v, i, cx) {
-  const p = props(), it = v.force && v.confirming === i ? v.force : (v.page?.items ?? v.list)[i];
-  if (!it || v.busy) return;
+  if (v.busy || v.closed) return;
+  if (v.confirming !== i) { v.force = null; v.confirming = -1; }
+  const p = props(), it = v.force ?? (v.page?.items ?? v.list)[i];
+  if (!it || it.disabled) return;
   if (it.op === "stashes") {
     openStashes(p.root, p.on, p.hash, p.stash);
     return closeOverlay(p.overlay);
@@ -241,6 +246,7 @@ function choose(v, i, cx) {
   }
   if (it.op === "tag") return chooseTag(v, p, it, i, cx);
   if (it.confirm && v.confirming !== i) { v.confirming = i; v.at = i; cx.notify(); return; }
+  if (it.op === "integrate") return performIntegration(v, p, it, cx);
   if (it.prompt) return askName(v, cx);
   if (it.copy) {
     cx.write_to_clipboard(it.copy);
@@ -403,7 +409,9 @@ export function renderMenu(v, _cx) {
     })
     .child(div().flex_none().px(8).pt(3).pb(5).text_size(11).text_color(t.dim).truncate()
       .child(v.checkingHost ? `Checking ${v.checkingHost}…` : v.page?.title ?? title))
-    .child(menuScroll("git-tree-menu-items", v.scroll, MENU_MAX - 34, list.map((it, i) => v_flex().flex_none()
+    .child(menuScroll("git-tree-menu-items", v.scroll, MENU_MAX - 34, list.map((it, i) => it.op === "integrate"
+      ? integrationRow(v, t, it, i, cx => choose(v, i, cx))
+      : v_flex().flex_none()
       .when(Boolean(it.separator), el => el.child(div().mx(7).my(4).h(1).bg(t.border)))
       .child(h_flex().id(`gm-${i}-${it.op}-${it.action ?? ""}`).h(it.detail ? 48 : 31).flex_none().px(8).gap(9).rounded(7).items_center()
         .text_color(v.busy ? t.dim : it.danger ? DEL : t.foreground)

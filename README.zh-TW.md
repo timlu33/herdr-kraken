@@ -62,6 +62,7 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 | HEAD 訊息右上角的編輯按鈕 | 修改訊息並 amend（見[修改 commit 訊息](#修改-commit-訊息)） |
 | 雙擊一列 | `git switch` 到該列的本地分支；只有遠端分支時建立追蹤它的本地分支 |
 | 右鍵一列 | 開啟該 commit（或 stash、未提交的變更）的選單；右鍵在某個標籤上時，選單只針對那個標籤 |
+| 右鍵點其他分支標籤 | 選擇要用 Merge 或 Rebase 更新哪個分支，再點一次確認 |
 | 拖曳本地分支標籤到另一列 | 跳出選單，選擇 rebase 到目標或把目標 merge 進來 |
 | 標題列 Fetch / Pull ↓ / Push ↑ | `fetch --all --prune`、`pull --ff-only`、`push`（沒有 upstream 時會設定）；按鈕上的數字是落後與超前 upstream 的 commit 數。分支改寫過而被拒絕的 push 會提供 force push（見 [Force push](#force-push)） |
 | 標題列放大鏡、`/` 或 ⌘F | 打開搜尋列 |
@@ -169,6 +170,10 @@ Herdr app 的 mod（mod 名稱是 `git-tree`），作用類似 GitKraken 的 Git
 - 搜尋名稱、upstream、SHA、作者或 commit 標題；可依本地／遠端、收藏、合併狀態、追蹤目標消失（**Gone**）、未設定追蹤（**No upstream**）、工作樹或 **Stale**（最後提交超過 90 天）篩選。支援按更新時間、名稱、超前或落後數排序。目前分支置頂，其次是 ★ 收藏。點選後在下方查看完整 ref、提交與工作樹資訊。
 - **Merged into** 只切換 Git 祖先關係的判定基準，不會執行合併。兩個合併篩選都排除基準本身；Squash Merge 可能仍顯示未合併。預設優先使用遠端預設分支，再找 main／master、目前或其他可用分支。同機器、同 repo 的工作樹共用收藏、排序、篩選及基準。
 - 雙擊或按 Enter 切換分支。右鍵或 **⋯** 可定位圖表、比較、建立、本地改名、設定或取消 upstream、合併、rebase、刪除及使用適用的 GitHub／GitLab 操作。改名不會修改遠端。其他工作樹使用中的分支可跳到已開啟的 Herdr 分頁或複製路徑。遠端分支可單獨 Fetch 或建立追蹤分支。遠端刪除核對預期 SHA；本地刪除使用 `git branch -d`。
+
+右鍵點圖上的**分支標籤**或 **Branches** 的分支列。例如目前在 `feature/login`，右鍵點 `develop`，選 **Update current branch** 會更新 `feature/login`；選 **Update selected branch** 則先切到 `develop`，完成後留在該分支。再點一次確認方向；Rebase 會改寫被更新分支的歷史。自動切換要求工作樹乾淨（含未追蹤檔），其他工作樹使用中的分支會停用這組操作。遠端追蹤分支只有第一組。兩者都不推送、不自動 stash。若 Git 停下，請核對目前分支，解決衝突或中止操作。
+
+![雙向 Merge 與 Rebase 選單](screenshot/demo-branch-integration.png)
 
 **Clean Up…** 依 **Merged into** 的目標列出所有本地分支，不沿用列表篩選。逐一勾選或按 **Select eligible**，再按 **Review** 核對分支名稱與 SHA，最後按 **Confirm delete**。上游消失、未設定上游或最後提交超過 90 天（日期標色）都不代表可刪除。只有分支 tip 已包含在目標歷史中才符合資格；Squash Merge 可能不符合。
 

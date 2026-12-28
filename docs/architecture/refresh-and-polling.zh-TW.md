@@ -48,7 +48,7 @@ sequenceDiagram
 
 | 訊號 | 判斷依據 | 代價與盲點 |
 |---|---|---|
-| refs 與 HEAD | [poll](../../core/refresh.js#L24-L43) 把 ref 名稱、物件 ID 的 stdout 與 HEAD 的 stdout 接成 `stamp`。 | 沒有比對 `branch --show-current`。若兩分支指向同一提交，外部切換後 refs 與工作樹摘要也不變，單靠輪詢無法區分。沒有執行 `fetch`。 |
+| refs 與 HEAD | [poll](../../core/refresh.js#L24-L43) 把 ref 名稱、物件 ID、是否有工作樹簽出與 HEAD 的 stdout 接成 `stamp`。 | 即使 linked worktree 乾淨，簽出狀態改變也會更新右鍵選單。只記占用與否，不記路徑、不執行 `fetch`。 |
 | 本機工作樹 | [watchRoot](../../core/refresh.js#L45-L61) 只監看目前根目錄；變動只標記 `dirty`。無通知時以 30 秒為後備期限。 | 同一根目錄不重複開監看。監看失敗時清掉仍屬於它的物件，期限仍有效；要等下次完整更新才有機會重建監看。其他連結工作樹沒有各自的監看。 |
 | 遠端工作樹 | `on` 為真值時不開監看，改用 6 秒期限。 | 期限到了也要等有效輪詢；往返時間、視窗失焦或載入中都會延後。這裡的遠端指 Herdr 執行機器，不是 Git 伺服器。 |
 | `work` 摘要 | [workState](../../git/worktree.js#L92-L99) 彙整目前的新增、修改、刪除、衝突數量，有沒有已暫存與未暫存的追蹤檔案（`staged`、`unstaged`），停止中的操作、`emptyPick`，以及有變更的其他工作樹；輪詢比較兩份 `JSON.stringify`。 | 不是檔案內容摘要。把已修改檔案再改一次，甚至替換為另一個同類變更，計數相同時未必重載。計數不變的暫存或取消暫存，只有讓 `staged` 或 `unstaged` 由無變有、由有變無時才看得出來。`dirty` 只保證符合重算條件。 |

@@ -12,6 +12,60 @@ git -c "remote.$remote.mirror=false" -c push.pushOption= -c credential.interacti
   --no-follow-tags --recurse-submodules=no "--force-with-lease=$target:$expected" -- "$remote" ":$target" >/dev/null
 `;
 
+// Keep checks and writes on the repository machine. A checkout hook may move
+// either tip, start another operation or leave edits behind, so check again.
+const INTEGRATE = `
+set -eu
+current=$1 head=$2 selected=$3 tip=$4 reverse=$5 op=$6
+dir=$(git rev-parse --absolute-git-dir)
+check() {
+  for marker in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply sequencer; do
+    if test -e "$dir/$marker"; then exit 31; fi
+  done
+  if test "$reverse" = yes; then
+    changes=$(git --no-optional-locks -c core.fsmonitor=false status --porcelain=v1 --untracked-files=normal --ignore-submodules=none)
+    test -z "$changes" || exit 32
+  fi
+  test "$(git symbolic-ref -q HEAD)" = "$1" &&
+    test "$(git show-ref --verify --hash -- "$current")" = "$head" &&
+    test "$(git show-ref --verify --hash -- "$selected")" = "$tip" || exit 33
+}
+check "$current"
+other=$tip
+if test "$reverse" = yes; then
+  git switch --no-guess --no-overwrite-ignore --no-recurse-submodules -- "\${selected#refs/heads/}"
+  check "$selected"
+  other=$head
+fi
+if test "$op" = merge; then
+  exec git merge --no-edit --no-autostash --no-overwrite-ignore "$other"
+else
+  exec git rebase --no-autostash --no-update-refs "$other"
+fi`;
+
+async function integrate(exec, { root, on }, { row, current, head, reverse }, op) {
+  const local = row.ref === `refs/heads/${row.name}`;
+  if (!current || !head || !row.hash || (local ? row.name === current : row.ref !== `refs/remotes/${row.name}`) ||
+      (reverse && (!local || row.worktree))) throw new Error("Cannot update this branch. Refresh and select another branch.");
+  const update = reverse ? row.name : current, other = reverse ? current : row.name;
+  const result = await exec("env", [...ENV, "sh", "-c", INTEGRATE, "git-tree-integrate",
+    `refs/heads/${current}`, head, row.ref, row.hash, reverse ? "yes" : "no", op],
+    { cwd: root, on, timeout: 120000 }).catch(() => {
+      throw new Error("Cannot confirm the result. Check git status and both branches before retrying.");
+    });
+  if (result.code === 0) return op === "merge" ? `Merged ${other} into ${update}` : `Rebased ${update} onto ${other}`;
+  const output = (result.stderr + result.stdout).trim();
+  const reason = {
+    31: "Finish the operation in progress first.",
+    32: "Auto switch requires a clean worktree, including untracked files.",
+    33: "A branch changed. Refresh and review both branches again.",
+  }[result.code];
+  const hint = /conflict|could not apply/i.test(output)
+    ? `\nResolve, then git ${op} --continue, or git ${op} --abort.`
+    : reverse ? "\nCheck git status: the branch may already have switched." : "";
+  throw new Error((reason || output.split("\n").slice(0, 6).join("\n") || `git ${op} failed`) + hint);
+}
+
 const CHANGED = "The branch changed. Refresh Branch Manager and try again.";
 const ENV = ["GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=false", "SSH_ASKPASS=false", "GIT_EDITOR=false", "LC_ALL=C"];
 
@@ -20,11 +74,7 @@ async function git(exec, { root, on }, args, failure) {
     { cwd: root, on, timeout: 120000 });
   if (r.code === 0) return r.stdout.trimEnd();
   const out = (r.stderr || r.stdout).trim().split("\n").slice(0, 6).join("\n");
-  const op = args[0];
-  if ((op === "merge" || op === "rebase") && /conflict|could not apply/i.test(r.stderr + r.stdout)) {
-    throw new Error(`${out}\nResolve, then git ${op} --continue, or git ${op} --abort.`);
-  }
-  throw new Error(failure || out || `git ${op} failed (exit ${r.code})`);
+  throw new Error(failure || out || `git ${args[0]} failed (exit ${r.code})`);
 }
 
 export async function upstreamOptions(exec, ctx) {
@@ -61,7 +111,9 @@ async function remoteChange(exec, ctx, row, op) {
 
 // The popup holds a snapshot. Check both ends before operating on the current
 // branch, and pass object IDs for the history operations, not ambiguous names.
-export async function changeBranch(exec, ctx, { row, current, head }, op, value) {
+export async function changeBranch(exec, ctx, snapshot, op, value) {
+  if (op === "merge" || op === "rebase") return integrate(exec, ctx, snapshot, op);
+  const { row, current, head } = snapshot;
   const run = (args, failure) => git(exec, ctx, args, failure);
   const remote = row?.ref.startsWith("refs/remotes/");
   if (op === "create" || op === "rename" || op === "track") {
@@ -70,7 +122,7 @@ export async function changeBranch(exec, ctx, { row, current, head }, op, value)
       throw new Error("Invalid branch name.");
   }
   if (row && await run(["show-ref", "--verify", "--hash", "--", row.ref], CHANGED) !== row.hash) throw new Error(CHANGED);
-  if (op === "merge" || op === "rebase" || op === "set-current") {
+  if (op === "set-current") {
     if (!current || !head || await run(["symbolic-ref", "--quiet", "HEAD"], CHANGED) !== `refs/heads/${current}` ||
         await run(["show-ref", "--verify", "--hash", "HEAD"], CHANGED) !== head) throw new Error(CHANGED);
   }
@@ -96,12 +148,6 @@ export async function changeBranch(exec, ctx, { row, current, head }, op, value)
     case "unset":
       await run(["branch", "--unset-upstream", "--", row.branch]);
       return `Unset upstream for ${row.branch}`;
-    case "merge":
-      await run(["merge", "--no-edit", "--no-autostash", row.hash]);
-      return `Merged ${row.name} into ${current}`;
-    case "rebase":
-      await run(["rebase", "--no-autostash", "--no-update-refs", row.hash]);
-      return `Rebased ${current} onto ${row.name}`;
     case "fetch":
       await remoteChange(exec, ctx, row, op);
       return `Fetched ${row.name}`;

@@ -32,6 +32,7 @@ const hook = registerHooks({ load(url, context, next) {
 } });
 const { overlayFor } = await import("../core/overlays.js");
 const { checkBranch } = await import("../providers/provider-menu.js");
+const { graphIntegration } = await import("../refs/integration.js");
 hook.deregister();
 
 // `late` answers the pending call and waits for the view's tasks, which can outlast the overlay by a moment.
@@ -41,7 +42,7 @@ function open(props) {
   const tasks = [], view = { redraws: 0 }, route = overlayFor(props);
   let answer;
   app.answer = new Promise((resolve, reject) => { answer = { resolve, reject }; });
-  const cx = { focus_handle: () => ({ focus() {} }), notify() { view.redraws++; }, spawn(task) { tasks.push(task(cx)); } };
+  const cx = { focus_handle: () => ({ focus() {} }), stop_propagation() {}, notify() { view.redraws++; }, spawn(task) { tasks.push(task(cx)); } };
   route.init(view, cx);
   return { view, route, cx, late: async (kind, value) => { answer[kind](value); await Promise.all(tasks); } };
 }
@@ -52,6 +53,55 @@ const enter = ({ view, route, cx }, match) => {
   view.at = view.list.findIndex(match);
   route.render(view, cx).on_key_down({ key: "enter" }, cx);
 };
+
+const graph = { branch: "feature/login", headHash: "b".repeat(40), checkedOut: new Set(["linked"]) };
+const selected = (name, kind = "local") => graphIntegration(graph, { kind, name }, commit.hash);
+const graphMenu = integration => open({ ...commit, integration });
+const managerMenu = snapshot => open({ branchActions: true, mode: "menu", root: commit.root, ...snapshot });
+const integrations = menu => menu.view.list.filter(item => item.op === "integrate");
+
+test("only a non-current branch label offers graph integration; plain rows and drag keep their own actions", () => {
+  for (const label of [null, { kind: "tag", name: "develop" }, { kind: "local", name: graph.branch }, { kind: "remote", name: "origin/HEAD" }]) {
+    assert.deepEqual(integrations(graphMenu(graphIntegration(graph, label, commit.hash))), []);
+  }
+  assert.equal(graphIntegration({ ...graph, detached: true }, { kind: "local", name: "develop" }, commit.hash), null);
+  const drop = open({ menu: "drop", src: "topic", target: { ref: "develop", label: "develop" } });
+  assert.deepEqual(drop.view.list.map(it => it.label), ["Rebase topic on develop", "Merge develop into topic"]);
+});
+
+for (const [name, show] of [["Graph", graphMenu], ["Branch Manager", managerMenu]]) {
+  test(`${name}: explicit directions, switch confirmation and keyboard cancellation`, () => {
+    const snapshot = selected("develop");
+    snapshot.row.branch = "develop";
+    const menu = show(snapshot);
+    assert.deepEqual(integrations(menu).map(it => it.label), [
+      "Merge develop into feature/login", "Rebase feature/login onto develop",
+      "Merge feature/login into develop", "Rebase develop onto feature/login",
+    ]);
+    const reverse = it => it.reverse && it.action === "rebase";
+    enter(menu, reverse);
+    assert.equal(menu.view.list[menu.view.confirming].confirm, "Switch to develop, then rewrite develop onto feature/login");
+    assert.ok(!menu.view.busy);
+    menu.route.render(menu.view, menu.cx).on_key_down({ key: "up" }, menu.cx);
+    assert.equal(menu.view.confirming, -1);
+    assert.ok(!menu.view.busy);
+  });
+
+  test(`${name}: remote is one-way, checked-out local cannot auto switch even via keyboard`, () => {
+    const remote = selected("origin/topic", "remote");
+    remote.row.remote = "origin"; remote.row.branch = "topic";
+    assert.deepEqual(integrations(show(remote)).map(it => it.label), [
+      "Merge origin/topic into feature/login", "Rebase feature/login onto origin/topic",
+    ]);
+    const linked = selected("linked");
+    linked.row.branch = "linked";
+    const menu = show(linked);
+    assert.deepEqual(integrations(menu).map(it => it.disabled), [false, false, true, true]);
+    enter(menu, it => it.reverse);
+    assert.equal(menu.view.confirming, -1);
+    assert.ok(!menu.view.busy);
+  });
+}
 
 test("closing a commit menu releases its scroll handle and the branch name field", () => {
   const menu = open(commit), { view, route } = menu;

@@ -32,7 +32,8 @@ function fixture(t) {
   const upstream = { branch, remote, name: `${remote}/${branch}`, ref: `refs/remotes/${remote}/${branch}`, hash: server };
   const local = name => ({ branch: name, name, remote: null, ref: `refs/heads/${name}`, hash: git("rev-parse", `refs/heads/${name}`) });
   const apply = (row, op, value, current = "main", head = base) => changeBranch(exec, ctx, { row, current, head }, op, value);
-  return { apply, git, bare, base, root, local, upstream, options: () => upstreamOptions(exec, ctx) };
+  const reverse = (row, op, head = base) => changeBranch(exec, ctx, { row, current: "main", head, reverse: true }, op);
+  return { apply, reverse, git, bare, base, root, local, upstream, options: () => upstreamOptions(exec, ctx) };
 }
 
 test("check out a remote as a tracking local, rename current and other branches without changing the server", async t => {
@@ -109,6 +110,91 @@ test("rebase only current onto the selected remote tip and report conflicts with
   const conflict = local("conflicting");
   await assert.rejects(apply(rebased, "rebase", null, conflict.name, conflict.hash), /git rebase --abort/);
   assert.equal(local("topic").hash, rebased.hash);
+});
+
+for (const op of ["merge", "rebase"]) test(`auto switch and ${op} update only the selected local branch`, async t => {
+  const { git, local, root, reverse, base } = fixture(t);
+  git("config", "rebase.updateRefs", "true");
+  git("switch", "-qc", "feature/login");
+  writeFileSync(join(root, "login"), "login\n"); git("add", "login"); git("commit", "-qm", "login");
+  const selected = local("feature/login");
+  git("branch", "sibling");
+  git("tag", selected.name, base);
+  git("switch", "-q", "main");
+  writeFileSync(join(root, "app"), "app\n"); git("add", "app"); git("commit", "-qm", "app");
+  const head = local("main").hash;
+  const title = await reverse(selected, op, head);
+  assert.equal(title, op === "merge" ? "Merged main into feature/login" : "Rebased feature/login onto main");
+  assert.equal(git("symbolic-ref", "HEAD"), selected.ref);
+  assert.equal(local("main").hash, head);
+  assert.equal(local("sibling").hash, selected.hash);
+  assert.equal(git("show", "-s", "--format=%P", "HEAD"), op === "merge" ? `${selected.hash} ${head}` : head);
+  assert.equal(git("ls-files"), "app\nlogin");
+  assert.equal(git("status", "--porcelain"), "");
+});
+
+test("auto switch rejects a remote, active branch, changed HEAD or tip, and a newly occupied worktree", async t => {
+  const { git, local, root, reverse, base, upstream } = fixture(t);
+  git("branch", "topic", upstream.hash);
+  const selected = local("topic");
+  await assert.rejects(reverse(upstream, "merge"), /Cannot update/);
+  await assert.rejects(reverse(local("main"), "merge"), /Cannot update/);
+  git("switch", "-qc", "same");
+  await assert.rejects(reverse(selected, "rebase"), /changed/);
+  assert.equal(git("branch", "--show-current"), "same");
+  git("switch", "-q", "main");
+  git("update-ref", selected.ref, base);
+  await assert.rejects(reverse(selected, "merge"), /changed/);
+  git("update-ref", selected.ref, upstream.hash);
+  git("worktree", "add", "-q", join(root, "..", "linked"), "topic");
+  await assert.rejects(reverse(selected, "rebase"), /worktree|checked out/);
+  assert.equal(git("branch", "--show-current"), "main");
+  assert.equal(local("topic").hash, upstream.hash);
+  assert.equal(git("status", "--porcelain"), "");
+});
+
+test("auto switch never carries local changes, including untracked files and staged changes", async t => {
+  const { git, local, root, reverse, upstream } = fixture(t);
+  git("branch", "topic", upstream.hash);
+  git("config", "status.showUntrackedFiles", "no");
+  const selected = local("topic");
+  writeFileSync(join(root, "mine"), "draft\n");
+  await assert.rejects(reverse(selected, "merge"), /clean worktree/);
+  git("add", "mine");
+  const index = git("write-tree");
+  await assert.rejects(reverse(selected, "rebase"), /clean worktree/);
+  assert.equal(git("write-tree"), index);
+  assert.equal(git("branch", "--show-current"), "main");
+  assert.equal(git("diff"), "");
+  assert.equal(git("show", ":mine"), "draft");
+});
+
+test("post-checkout changes invalidate approval without switching back or integrating the stale tip", async t => {
+  const { git, local, root, reverse, upstream, base } = fixture(t);
+  git("branch", "topic");
+  git("update-ref", "refs/heads/main", upstream.hash);
+  writeFileSync(join(root, ".git/hooks/post-checkout"), `#!/bin/sh\ngit update-ref refs/heads/main ${base}\n`, { mode: 0o755 });
+  await assert.rejects(reverse(local("topic"), "merge", upstream.hash), /changed/);
+  assert.equal(git("branch", "--show-current"), "topic");
+  assert.equal(local("topic").hash, base);
+  assert.equal(git("status", "--porcelain"), "");
+});
+
+test("a reverse merge conflict stays on the selected branch and supports abort", async t => {
+  const { git, local, root, reverse, base } = fixture(t);
+  for (const name of ["topic", "main"]) {
+    if (name === "topic") git("switch", "-qc", name, base);
+    else git("switch", "-q", name);
+    writeFileSync(join(root, "file"), name); git("add", "file"); git("commit", "-qm", name);
+  }
+  const topic = local("topic"), head = local("main").hash;
+  await assert.rejects(reverse(topic, "merge", head), /git merge --abort/);
+  assert.equal(git("symbolic-ref", "HEAD"), topic.ref);
+  assert.equal(git("rev-parse", "MERGE_HEAD"), head);
+  assert.equal(git("status", "--porcelain"), "AA file");
+  git("merge", "--abort");
+  assert.equal(git("rev-parse", "HEAD"), topic.hash);
+  assert.equal(git("status", "--porcelain"), "");
 });
 
 test("single-branch fetch and leased remote deletion leave unrelated branches and tags untouched", async t => {

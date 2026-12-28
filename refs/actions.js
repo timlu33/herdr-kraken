@@ -6,6 +6,7 @@ import { chooseProvider, providerItems } from "../providers/provider-menu.js";
 import { invalidateRequests } from "../providers/cache.js";
 import { menuTargets, PROVIDER_CONFIG, readProviders } from "../providers/remote.js";
 import { changeBranch, upstreamOptions } from "./action-git.js";
+import { integrationItems, performIntegration } from "./integration.js";
 import { openRecovery } from "../recovery/center.js";
 import { openCreate } from "../trees/create.js";
 import { openReleaseLine } from "../release/manager.js";
@@ -45,6 +46,10 @@ function items(p) {
   } else if (checkout && checkout.branch !== current) {
     add("checkout", `Checkout ${checkout.name}`);
   }
+  if (!active) {
+    add("compare", current ? "Compare with Current Branch" : "Compare with HEAD", { separator: true });
+    list.push(...integrationItems(p));
+  }
   if (checkout?.worktree) {
     add("copy", "Copy Worktree Path", { copy: checkout.worktree });
     if (!on) add("reveal", "Reveal in Finder");
@@ -63,13 +68,6 @@ function items(p) {
   } else if (configured) {
     if (current && head) add("set-current", `Set as Upstream of ${current}`, { confirm: `Confirm: ${current} will track ${r.name}` });
     add("fetch", "Fetch Branch");
-  }
-  if (!active) {
-    add("compare", current ? "Compare with Current Branch" : "Compare with HEAD", { separator: true });
-    if (current && head) {
-      add("merge", `Merge into ${current}…`, { confirm: `Confirm: merge ${r.name} into ${current}` });
-      add("rebase", `Rebase ${current} onto This Branch…`, { confirm: `Confirm: rewrite ${current} onto ${r.name}` });
-    }
   }
   add("copy", "Copy Branch Name", { copy: r.name });
   if (!active && !r.isDefault && !r.worktree && (!r.remote || configured)) {
@@ -185,7 +183,7 @@ function checkout(v, cx) {
 }
 
 function choose(v, item, cx) {
-  if (!item || v.busy || v.closed) return;
+  if (!item || item.disabled || v.busy || v.closed) return;
   const p = v.p, { root, on, row } = p;
   const i = (v.page?.items ?? v.list).indexOf(item);
   if (i < 0) return;
@@ -198,6 +196,7 @@ function choose(v, item, cx) {
   }
   switch (item.op) {
     case "go": case "checkout": return checkout(v, cx);
+    case "integrate": return performIntegration(v, p, item, cx);
     case "tree": openCreate({root,on},{ref:row.ref,hash:row.hash}); return navigate(p);
     case "reflog": openRecovery(root, on, row.ref); return navigate(p);
     case "release": openReleaseLine({root,on}, row.ref); return navigate(p);
@@ -236,7 +235,6 @@ function perform(v, op, label, cx, value) {
     } catch (e) {
       const body = e.message ?? String(e);
       if (v.form && !v.closed) { v.busy = null; v.error = body; cx.notify(); return; }
-      if (op === "merge" || op === "rebase") setShared("git-tree.branchesChanged", { root, on, seq: Date.now() });
       notify({ title: `${label} failed`, body, level: "error", timeout: 15000 });
     }
     if (!v.closed) closeOverlay(overlay);

@@ -66,6 +66,11 @@ flowchart LR
     MENU --> MS["views/menu-scroll.js"]
     MENU --> HOLD["refs/hold.js"]
     ACT --> AV["refs/actions-view.js"]
+    MENU --> INT["refs/integration.js"]
+    ACT --> INT
+    AV --> INT
+    INT --> AG["refs/action-git.js"]
+    ACT --> AG
     AV --> MS
     TM --> HOLD
     HC["refs/hold-create.js"] --> HOLD

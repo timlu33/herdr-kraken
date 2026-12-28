@@ -23,6 +23,7 @@ import { onKey } from "./graph/keyboard.js";
 import { press, dragMove, dragEnd, dropTarget, labelAt } from "./graph/drag.js";
 import { poll, refresh, loadMore, syncChanges } from "./core/refresh.js";
 import { overlayFor } from "./core/overlays.js";
+import { graphIntegration } from "./refs/integration.js";
 
 // The branch a double-click switches to: a local one first, else a remote to track.
 function switchTarget(row) {
@@ -323,6 +324,7 @@ export default class GitTree extends View {
     const branch = this.branch?.startsWith("detached") ? null : this.branch;
     openCommitMenu(this.root, this.on, r, {
       compareLabel: under, compareBase: selectedBase(this.root, this.on),
+      integration: graphIntegration(this, under, r.hash),
       branch, deletable, filterable, only: this.shownOnly, remotes: remotePicked, tags, remote, agent, requests, targets,
       // Interactive rebase rewrites the current branch after this commit: it needs a branch, an ancestor of HEAD, and no stopped operation.
       rebase: Boolean(branch && !r.head && !this.op && this.isAncestor(r.hash)),

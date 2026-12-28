@@ -62,6 +62,7 @@ The branch opens branch management. Below 800 px, **Tools** groups Tags, Worktre
 | Edit button on HEAD's message | Edit the message and amend it (see [Amending the message](#amending-the-message)) |
 | Double-click a row | `git switch` to the row's local branch; if only a remote branch exists, create a local branch tracking it |
 | Right-click a row | Open the menu for that commit (or stash, or the uncommitted changes); on a label, the menu targets only that label |
+| Right-click another branch label | Choose which branch to update by Merge or Rebase. Click again to confirm. |
 | Drag a local branch label onto another row | Choose to rebase onto the target or merge the target in |
 | Title bar Fetch / Pull ↓ / Push ↑ | `fetch --all --prune`, `pull --ff-only`, `push` (sets upstream if missing); the numbers are commits behind and ahead of upstream. A push rejected because the branch was rewritten offers a force push (see [Force push](#force-push)) |
 | Title bar magnifier, `/` or ⌘F | Open the search bar |
@@ -169,6 +170,10 @@ Click the branch name in the Git Tree header (also available on detached HEAD). 
 - Search names, upstreams, SHA, author or commit subject. Filter by location, favorites, merge status, missing upstream (**Gone**), **No upstream**, worktree or **Stale** (last commit over 90 days ago). Sort by last update, name, ahead or behind. Current branch first, then ★ favorites. Select a row to see its full ref, commit and worktree below.
 - **Merged into** chooses the target for Git ancestry checks, not a merge operation. The target itself is excluded from both merge filters. Squash merges may still appear unmerged. The initial target prefers the remote default, then main/master, current or another available branch. Linked worktrees share favorites, sorting, filter and target per machine and repository.
 - Double-click or press Enter to check out a branch. Right-click or use **⋯** for graph navigation, compare, create, local rename, upstream settings, merge, rebase, deletion and applicable GitHub/GitLab actions. Renaming does not rename the remote. For branches in another worktree, jump to its open Herdr tab or copy the path. Individual remote branches can be fetched or checked out with tracking. Remote deletion checks the expected SHA; local deletion uses `git branch -d`.
+
+Right-click a branch **label** in the graph or a row in **Branches**. With `feature/login` checked out and `develop` selected, **Update current branch** changes `feature/login`. **Update selected branch** switches to `develop` before integrating and stays there. Confirm the direction with a second click; rebase rewrites the branch being updated. Auto switch requires a clean worktree (including untracked files) and is disabled for branches checked out elsewhere. Remote-tracking branches only offer the first group. Neither action pushes or auto-stashes. If Git stops, check the current branch and resolve or abort the operation.
+
+![Merge or rebase in either direction](screenshot/demo-branch-integration.png)
 
 **Clean Up…** lists all local branches against the **Merged into** target, regardless of the list filter. Select individual rows or **Select eligible**, then **Review** the names and tips before **Confirm delete**. A missing upstream, no upstream or a commit over 90 days old (highlighted date) is not proof of a merge. Only branches whose tips are ancestors of the target qualify. Squash merges may not qualify.
 

@@ -3,6 +3,7 @@ import { h_flex, v_flex, Input, Scrollbar, v_virtual_list } from "gpui-base";
 import { closeOverlay, theme } from "herdr";
 import { DEL } from "../diff/diff.js";
 import { menuScroll } from "../views/menu-scroll.js";
+import { integrationRow } from "./integration.js";
 
 const text = (value, color) => div().min_w(0).truncate().text_color(color).child(value);
 const ROW = 30;
@@ -72,6 +73,7 @@ export function renderBranchActions(v, _cx) {
   return root.p(5)
     .child(text(v.busy ? `${v.busy}…` : title, t.muted).flex_none().px(8).pt(3).pb(5).text_size(11.5))
     .child(menuScroll("branch-action-items", v.scroll, 510, list.map((it, i) => {
+        if (it.op === "integrate") return integrationRow(v, t, it, i, cx => v.choose(it, cx));
         const armed = v.confirming === i;
         const label = it.op === "back" ? "Back to branch menu" : armed ? it.confirm : it.label;
         return v_flex().flex_none().when(Boolean(it.separator), el => el.child(div().mx(7).my(4).h(1).bg(t.border)))

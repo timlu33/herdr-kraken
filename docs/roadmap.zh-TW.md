@@ -12,6 +12,7 @@
 | 控制提交邊界 | `2ed60cc`、`d217829`、`4c35e09` | 跨 hunk 局部操作、批次暫存、草稿、Amend、Force Push／Stash／衝突保護 |
 | 處理空的 cherry-pick | `8497208` | 提供經核對的單筆 Skip，不自動跳過；見[提示列與驗收](features/git-graph.zh-TW.md#cherry-pick-沒有可提交的差異) |
 | 分支與版本管理 | `ac22dc3`、`f95fe9c`、`2d5d036`、`442ba57` | Branch A～D、Tag F～I、已合併分支清理 E、AI 版本說明 J |
+| 不用手動換分支就能雙向整合 | [分支右鍵選單](features/branch-manager.zh-TW.md#從目前分支與所選分支選擇整合方向) | Graph 與 Branches 共用 Merge／Rebase；更新所選本機分支須確認自動切換，拖曳不變 |
 | UAT 上版管制 | `87ef2ef` | [Release Hold A～D](features/tag-manager.zh-TW.md#release-hold)：Merge 標記、Graph 選單、Holds 清單與 origin 同步、解除；不建立或修改 Release Branch |
 | 讓長選單能捲到最後一項 | `fdd6956` | 提交選單與分支操作選單共用捲動區，捲軸和方向鍵都能到末項 |
 | 核對這一版包含什麼、下一版從哪裡開始 | [Release Line](features/release-line.zh-TW.md) | 淨狀態、版本比較、切版前預覽與 Markdown 報告；只列 trunk 最近 500 筆雙親 merge |

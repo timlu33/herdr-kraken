@@ -12,6 +12,8 @@ import { visitResult, restoreGraph } from "../graph/visit.js";
 // How often `git status` reruns with no change seen: a watched local repo rarely needs it,
 // a remote one (no watch) still wants to notice edits made there.
 const STATUS_FALLBACK = 30000, STATUS_REMOTE = 6000;
+// Include occupancy in the stamp even for clean linked worktrees. Paths can contain newlines.
+const REFS = ["for-each-ref", "--format=%(refname) %(objectname)%(if)%(worktreepath)%(then) used%(end)"];
 
 // A branch filter, set from the commit menu (another view) through shared state, per repo.
 function branchFilter(v, root = v.root, on = v.on) {
@@ -30,7 +32,7 @@ export function poll(v, cx) {
   cx.spawn(async cx => {
     try {
       const [r, head, work] = await Promise.all([
-        gitResult(exec, { root, on }, ["for-each-ref", "--format=%(refname) %(objectname)"]).catch(() => null),
+        gitResult(exec, { root, on }, REFS).catch(() => null),
         gitResult(exec, { root, on }, ["rev-parse", "HEAD"]).catch(() => null),
         status ? workState(root, on) : v.work,
       ]);
@@ -119,7 +121,7 @@ export function refresh(v, cx) {
       quick = v.quick;
       const limit = v.limit ?? LIMIT;
       const [refs, revision, branch, log, upstream, counts, work, stash, hosting] = await Promise.all([
-        git(["for-each-ref", "--format=%(refname) %(objectname)"]),
+        git(REFS),
         git(["rev-parse", "HEAD", "--path-format=absolute", "--git-common-dir"]),
         git(["branch", "--show-current"]),
         graphLog(git, only, quick, limit),
@@ -141,16 +143,18 @@ export function refresh(v, cx) {
       v.stamp = `${refs.stdout}\n${head}`;
       // Branches by short name: remote ones ("origin/feature/x") for offering to delete them too,
       // local ones for telling whether a remote branch already has a local copy.
-      const remoteRefs = new Map(), localRefs = new Set();
+      const remoteRefs = new Map(), localRefs = new Set(), checkedOut = new Set();
       v.tagObjects = new Map();
       for (const line of refs.stdout.split("\n")) {
-        const [ref, hash] = line.split(" ");
+        const [ref, hash, used] = line.split(" ");
         if (ref.startsWith("refs/remotes/")) remoteRefs.set(ref.slice(13), hash);
-        else if (ref.startsWith("refs/heads/")) localRefs.add(ref.slice(11));
-        else if (ref.startsWith("refs/tags/")) v.tagObjects.set(ref.slice(10), hash);
+        else if (ref.startsWith("refs/heads/")) {
+          localRefs.add(ref.slice(11));
+          if (used) checkedOut.add(ref.slice(11));
+        } else if (ref.startsWith("refs/tags/")) v.tagObjects.set(ref.slice(10), hash);
       }
       invalidateChangedRefs(root, on, previous, remoteRefs);
-      v.remoteRefs = remoteRefs; v.localRefs = localRefs;
+      v.remoteRefs = remoteRefs; v.localRefs = localRefs; v.checkedOut = checkedOut;
       v.hosting = hosting;
       v.branch = branch.stdout.trim() || `detached at ${head.trim().slice(0, 7)}`;
       v.headHash = head.trim();
